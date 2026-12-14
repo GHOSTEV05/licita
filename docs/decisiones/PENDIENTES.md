@@ -16,138 +16,17 @@ Decisiones 🔴 **BLOQUEANTES** que solo Santiago puede tomar. Para responder: e
 | D-008 | Nube / hosting | C — PaaS (Railway/Render) + Postgres gestionado | F2-T11, F3-T07 | ✅ [ADR-0009](adr/0009-hosting-paas.md) |
 | D-009 | Observabilidad de LLM | A — Langfuse | F8-T02 | ✅ [ADR-0010](adr/0010-observabilidad-llm-langfuse.md) |
 | D-010 | Facturación electrónica DIAN | A al inicio → B al automatizar (validar con contador) | F7-T03 | ✅ [ADR-0011](adr/0011-facturacion-electronica-dian.md) |
-| D-011 | Modalidades que cubre el MVP | Recomendación: B — licitación, menor cuantía, concurso de méritos y mínima cuantía | F1-T09, F5-T01, F4-T07 | ⏳ |
-| D-012 | Alcance del score | Recomendación: B — habilitantes + factores legales | F1-T09, F5-T07 | ⏳ |
-| D-013 | Proponentes plurales (consorcio/UT) | Recomendación: A en el MVP, modelo preparado para B | F1-T09, F5-T07 | ⏳ |
-| D-014 | Obtención del perfil RUP | Recomendación: A manual → B PDF con IA tras F1-T10 | F1-T09, F6-T02 | ⏳ |
-| D-015 | Régimen especial y SECOP I en la ingesta | Recomendación: B — SECOP II completo con régimen especial marcado | F4-T04 | ⏳ |
+| D-011 | Modalidades que cubre el MVP | B — Licitación, menor cuantía, concurso de méritos y mínima cuantía | F1-T09, F5-T01, F4-T07 | ✅ [ADR-0012](adr/0012-modalidades-mvp.md) |
+| D-012 | Alcance del score | B — Habilitantes + factores legales | F1-T09, F5-T07 | ✅ [ADR-0013](adr/0013-alcance-score-habilitantes-factores-legales.md) |
+| D-013 | Proponentes plurales (consorcio/UT) | A — Fuera del MVP, modelo preparado | F1-T09, F5-T07 | ✅ [ADR-0014](adr/0014-proponentes-plurales-fuera-del-mvp.md) |
+| D-014 | Obtención del perfil RUP | A → B — Manual, luego PDF con IA | F1-T09, F6-T02 | ✅ [ADR-0015](adr/0015-perfil-rup-manual-luego-pdf.md) |
+| D-015 | Régimen especial y SECOP I en la ingesta | B — SECOP II con régimen especial marcado | F4-T04 | ✅ [ADR-0016](adr/0016-ingesta-secop2-regimen-especial-marcado.md) |
 
 ---
 
 ## Pendientes
 
-### D-011 — Modalidades que cubre el MVP
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-14
-- **Categoría:** negocio
-- **Bloquea:** F1-T09, F5-T01, F4-T07
-
-**Contexto**
-El ADR-0006 fijó el alcance B en el sector tecnología/software, pero no dice qué modalidades de selección cubren el análisis de pliego y el score. Cada modalidad tiene documentos y reglas distintos (ver [dominio.md §2](../negocio/dominio.md#2-modalidades-de-selección)). La mínima cuantía usa invitaciones cortas, el concurso de méritos evalúa calidad y no precio, y la subasta inversa decide casi solo por precio. Esta decisión define el conjunto dorado de evals (F5-T01) y los filtros (F4-T07).
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | Solo **licitación pública** y **selección abreviada de menor cuantía** | Pliegos completos y estructura homogénea; conjunto dorado más fácil y evals más estables | Deja fuera la mínima cuantía, donde compiten muchas pymes pequeñas | Bajo; añadir modalidades después = ampliar evals |
-| B | A + **concurso de méritos** + **mínima cuantía** | Cubre la mayoría de procesos a los que se presenta una pyme de TI; más volumen para alertas | Documentos más variados; conjunto dorado más grande (estratificado por modalidad) | Medio |
-| C | Todas las competitivas; **subasta inversa** solo con habilitantes | Máxima cobertura | La más costosa de evaluar; la subasta aporta poco al score | Alto |
-
-**Recomendación de Claude:** **B**, porque la mínima cuantía y la menor cuantía son donde más compite una pyme de TI. El conjunto dorado se estratifica por modalidad y se reportan métricas por modalidad. Si el tiempo aprieta, se empieza con A y se añade B en una segunda iteración de evals.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
-
-### D-012 — Alcance del score: habilitación o también puntaje
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-14
-- **Categoría:** negocio
-- **Bloquea:** F1-T09, F5-T07
-
-**Contexto**
-Los habilitantes deciden si la oferta se evalúa; los factores de ponderación dan el puntaje ([dominio.md §4](../negocio/dominio.md#4-requisitos-habilitantes-frente-a-factores-de-ponderación)). Algunos factores siguen reglas legales deterministas: industria nacional (Ley 816), mipyme y emprendimientos de mujeres (Ley 2069 / Decreto 1860), discapacidad (Decreto 287/2026) y la resta por multas (Ley 2195, art. 58). Otros, como calidad y precio, dependen de la oferta concreta. Esta decisión define qué promete el producto y qué se mide en las evals.
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Solo habilitantes** | Simple, verificable y fácil de citar | Responde «¿puedo presentarme?» pero no «¿tengo opción de ganar?» | Bajo |
-| B | Habilitantes + **factores con reglas legales** (industria nacional, mipyme, mujeres, discapacidad, multas) | Más valor y aún determinista y citable; diferencia frente a alertas simples | Requiere que el perfil capture esos atributos (que también son datos de la empresa) | Medio |
-| C | B + **estimación de calidad y precio** | Visión completa | Depende de la oferta que aún no existe; difícil de evaluar y fácil de prometer de más | Alto |
-
-**Recomendación de Claude:** **B**. Los factores legales se calculan con reglas deterministas y se citan con el pliego y la norma, así que suben el valor sin sacrificar la explicabilidad. Calidad y precio quedan fuera del MVP.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
-
-### D-013 — Proponentes plurales (consorcio / unión temporal)
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-14
-- **Categoría:** negocio
-- **Bloquea:** F1-T09, F5-T07
-
-**Contexto**
-Muchas pymes se presentan en consorcio o unión temporal para sumar experiencia e indicadores. Las reglas para sumarlos las fija cada pliego (ponderadas por porcentaje de participación, suma simple…), y algunas fórmulas generales están «⚠ por verificar» ([dominio.md §5](../negocio/dominio.md#5-rup-unspsc-y-proponentes-plurales)). Admitirlos cambia el modelo de datos del perfil y la lógica del score.
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Fuera del MVP**: solo proponente individual | Simple; el score se valida más rápido | No cubre un caso frecuente; el usuario debe calcular el consorcio a mano | Bajo si el modelo de datos ya prevé integrantes |
-| B | **Simulación básica**: integrantes con porcentaje, metodología tomada del pliego | Responde «¿con quién me asocio?», que es una propuesta de valor fuerte | La extracción debe captar la regla del pliego; más casos de prueba | Medio |
-| C | **Completo**: reglas de experiencia e indicadores por pliego, varias configuraciones | Máximo valor | Alto riesgo de errores; evals complejas | Alto |
-
-**Recomendación de Claude:** **A en el MVP, con el modelo de datos preparado para B** (un proponente tiene uno o varios integrantes con participación). Así se valida primero el score individual y B llega como mejora visible poco después.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
-
-### D-014 — Cómo se obtiene el perfil RUP de la empresa
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-14
-- **Categoría:** datos
-- **Bloquea:** F1-T09, F6-T02
-
-**Contexto**
-El score necesita el perfil de la empresa: indicadores financieros y organizacionales, clasificación UNSPSC y experiencia en SMMLV. Esa información está en el certificado RUP que expide la Cámara de Comercio. El certificado también contiene datos personales (representante legal, socios), regulados por la **Ley 1581**. Una integración con RUES o con un proveedor de datos podría tener costo y condiciones de uso.
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Captura manual** por el usuario en el onboarding | Sin costo; el usuario controla qué entrega; mínimos datos personales | Fricción en el onboarding; errores de digitación | Bajo |
-| B | **Carga del certificado RUP en PDF** con extracción por IA y confirmación del usuario | Onboarding rápido; buena demostración de IA para el portafolio | Trata datos personales del certificado (requiere aviso, autorización y minimización); el PDF se envía al LLM (transferencia internacional) | Medio |
-| C | **Integración con RUES** u otro proveedor de datos | Datos oficiales y actualizables | Posible costo y condiciones contractuales; disponibilidad de API por verificar | Alto / desconocido |
-
-**Recomendación de Claude:** **A en el MVP y B como evolución**, una vez que F1-T10 defina aviso, autorización y minimización (por ejemplo, descartar los datos de socios y quedarse solo con indicadores, UNSPSC y experiencia). C se reevalúa cuando haya clientes que paguen.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
-
-### D-015 — Cobertura de la ingesta: régimen especial y SECOP I
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-14
-- **Categoría:** datos
-- **Bloquea:** F4-T04
-
-**Contexto**
-Las entidades de **régimen especial** (empresas de servicios públicos, universidades públicas, ESE…) contratan con sus propios manuales y no con el Estatuto General (Ley 80). Muchas publican en SECOP II y compran bastante tecnología. **SECOP I** es la plataforma anterior: todavía tiene registros, pero su uso va en retirada. La investigación de fuentes (F4-T01) aporta datos de volumen para esta decisión y no queda bloqueada.
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Solo SECOP II, régimen general** | Reglas homogéneas (Decreto 1082) y un score más confiable | Pierde oportunidades reales de TI de entidades de régimen especial | Bajo |
-| B | **SECOP II completo**, con el régimen especial **marcado** y un aviso en el score | Más oportunidades; el usuario sabe que las reglas pueden ser distintas | El score debe tratar con más cuidado reglas atípicas | Medio |
-| C | B + **SECOP I** | Máxima cobertura histórica | Otro esquema de datos; poco valor para oportunidades vigentes | Alto |
-
-**Recomendación de Claude:** **B**. La ingesta y las alertas ganan volumen a bajo costo, y el score indica cuándo un proceso no sigue el Estatuto General. SECOP I solo valdría para análisis histórico, que no forma parte del MVP.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+_Ninguna por ahora._
 
 ---
 
@@ -403,4 +282,124 @@ Si Licita cobra en Colombia, debe expedir factura electrónica válida ante la D
 **Recomendación de Claude:** **A** mientras haya pocos clientes y **B** al automatizar las suscripciones; validar antes con un contador la figura con la que vas a facturar.
 
 **Decisión de Santiago:** A → B — Facturador gratuito DIAN al inicio; proveedor autorizado con API al automatizar. Validar antes con contador. (2026-12-14)
+
+---
+
+### D-011 — Modalidades que cubre el MVP
+
+- **Estado:** ✅ Resuelta → [ADR-0012](adr/0012-modalidades-mvp.md)
+- **Fecha:** 2026-12-14
+- **Categoría:** negocio
+- **Bloquea:** F1-T09, F5-T01, F4-T07
+
+**Contexto**
+El ADR-0006 fijó el alcance B en el sector tecnología/software, pero no dice qué modalidades de selección cubren el análisis de pliego y el score. Cada modalidad tiene documentos y reglas distintos (ver [dominio.md §2](../negocio/dominio.md#2-modalidades-de-selección)). La mínima cuantía usa invitaciones cortas, el concurso de méritos evalúa calidad y no precio, y la subasta inversa decide casi solo por precio. Esta decisión define el conjunto dorado de evals (F5-T01) y los filtros (F4-T07).
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | Solo **licitación pública** y **selección abreviada de menor cuantía** | Pliegos completos y estructura homogénea; conjunto dorado más fácil y evals más estables | Deja fuera la mínima cuantía, donde compiten muchas pymes pequeñas | Bajo; añadir modalidades después = ampliar evals |
+| B | A + **concurso de méritos** + **mínima cuantía** | Cubre la mayoría de procesos a los que se presenta una pyme de TI; más volumen para alertas | Documentos más variados; conjunto dorado más grande (estratificado por modalidad) | Medio |
+| C | Todas las competitivas; **subasta inversa** solo con habilitantes | Máxima cobertura | La más costosa de evaluar; la subasta aporta poco al score | Alto |
+
+**Recomendación de Claude:** **B**, porque la mínima cuantía y la menor cuantía son donde más compite una pyme de TI. El conjunto dorado se estratifica por modalidad y se reportan métricas por modalidad. Si el tiempo aprieta, se empieza con A y se añade B en una segunda iteración de evals.
+
+**Decisión de Santiago:** B — Licitación pública, selección abreviada de menor cuantía, concurso de méritos y mínima cuantía. (2026-12-14)
+
+---
+
+### D-012 — Alcance del score: habilitación o también puntaje
+
+- **Estado:** ✅ Resuelta → [ADR-0013](adr/0013-alcance-score-habilitantes-factores-legales.md)
+- **Fecha:** 2026-12-14
+- **Categoría:** negocio
+- **Bloquea:** F1-T09, F5-T07
+
+**Contexto**
+Los habilitantes deciden si la oferta se evalúa; los factores de ponderación dan el puntaje ([dominio.md §4](../negocio/dominio.md#4-requisitos-habilitantes-frente-a-factores-de-ponderación)). Algunos factores siguen reglas legales deterministas: industria nacional (Ley 816), mipyme y emprendimientos de mujeres (Ley 2069 / Decreto 1860), discapacidad (Decreto 287/2026) y la resta por multas (Ley 2195, art. 58). Otros, como calidad y precio, dependen de la oferta concreta. Esta decisión define qué promete el producto y qué se mide en las evals.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Solo habilitantes** | Simple, verificable y fácil de citar | Responde «¿puedo presentarme?» pero no «¿tengo opción de ganar?» | Bajo |
+| B | Habilitantes + **factores con reglas legales** (industria nacional, mipyme, mujeres, discapacidad, multas) | Más valor y aún determinista y citable; diferencia frente a alertas simples | Requiere que el perfil capture esos atributos (que también son datos de la empresa) | Medio |
+| C | B + **estimación de calidad y precio** | Visión completa | Depende de la oferta que aún no existe; difícil de evaluar y fácil de prometer de más | Alto |
+
+**Recomendación de Claude:** **B**. Los factores legales se calculan con reglas deterministas y se citan con el pliego y la norma, así que suben el valor sin sacrificar la explicabilidad. Calidad y precio quedan fuera del MVP.
+
+**Decisión de Santiago:** B — Habilitantes + factores con reglas legales (industria nacional, mipyme, mujeres, discapacidad, multas). (2026-12-14)
+
+---
+
+### D-013 — Proponentes plurales (consorcio / unión temporal)
+
+- **Estado:** ✅ Resuelta → [ADR-0014](adr/0014-proponentes-plurales-fuera-del-mvp.md)
+- **Fecha:** 2026-12-14
+- **Categoría:** negocio
+- **Bloquea:** F1-T09, F5-T07
+
+**Contexto**
+Muchas pymes se presentan en consorcio o unión temporal para sumar experiencia e indicadores. Las reglas para sumarlos las fija cada pliego (ponderadas por porcentaje de participación, suma simple…), y algunas fórmulas generales están «⚠ por verificar» ([dominio.md §5](../negocio/dominio.md#5-rup-unspsc-y-proponentes-plurales)). Admitirlos cambia el modelo de datos del perfil y la lógica del score.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Fuera del MVP**: solo proponente individual | Simple; el score se valida más rápido | No cubre un caso frecuente; el usuario debe calcular el consorcio a mano | Bajo si el modelo de datos ya prevé integrantes |
+| B | **Simulación básica**: integrantes con porcentaje, metodología tomada del pliego | Responde «¿con quién me asocio?», que es una propuesta de valor fuerte | La extracción debe captar la regla del pliego; más casos de prueba | Medio |
+| C | **Completo**: reglas de experiencia e indicadores por pliego, varias configuraciones | Máximo valor | Alto riesgo de errores; evals complejas | Alto |
+
+**Recomendación de Claude:** **A en el MVP, con el modelo de datos preparado para B** (un proponente tiene uno o varios integrantes con participación). Así se valida primero el score individual y B llega como mejora visible poco después.
+
+**Decisión de Santiago:** A — Fuera del MVP (solo proponente individual), con el modelo de datos preparado para integrantes con participación. (2026-12-14)
+
+---
+
+### D-014 — Cómo se obtiene el perfil RUP de la empresa
+
+- **Estado:** ✅ Resuelta → [ADR-0015](adr/0015-perfil-rup-manual-luego-pdf.md)
+- **Fecha:** 2026-12-14
+- **Categoría:** datos
+- **Bloquea:** F1-T09, F6-T02
+
+**Contexto**
+El score necesita el perfil de la empresa: indicadores financieros y organizacionales, clasificación UNSPSC y experiencia en SMMLV. Esa información está en el certificado RUP que expide la Cámara de Comercio. El certificado también contiene datos personales (representante legal, socios), regulados por la **Ley 1581**. Una integración con RUES o con un proveedor de datos podría tener costo y condiciones de uso.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Captura manual** por el usuario en el onboarding | Sin costo; el usuario controla qué entrega; mínimos datos personales | Fricción en el onboarding; errores de digitación | Bajo |
+| B | **Carga del certificado RUP en PDF** con extracción por IA y confirmación del usuario | Onboarding rápido; buena demostración de IA para el portafolio | Trata datos personales del certificado (requiere aviso, autorización y minimización); el PDF se envía al LLM (transferencia internacional) | Medio |
+| C | **Integración con RUES** u otro proveedor de datos | Datos oficiales y actualizables | Posible costo y condiciones contractuales; disponibilidad de API por verificar | Alto / desconocido |
+
+**Recomendación de Claude:** **A en el MVP y B como evolución**, una vez que F1-T10 defina aviso, autorización y minimización (por ejemplo, descartar los datos de socios y quedarse solo con indicadores, UNSPSC y experiencia). C se reevalúa cuando haya clientes que paguen.
+
+**Decisión de Santiago:** A → B — Captura manual en el MVP; carga del PDF del RUP con IA después de que F1-T10 defina autorización y minimización. (2026-12-14)
+
+---
+
+### D-015 — Cobertura de la ingesta: régimen especial y SECOP I
+
+- **Estado:** ✅ Resuelta → [ADR-0016](adr/0016-ingesta-secop2-regimen-especial-marcado.md)
+- **Fecha:** 2026-12-14
+- **Categoría:** datos
+- **Bloquea:** F4-T04
+
+**Contexto**
+Las entidades de **régimen especial** (empresas de servicios públicos, universidades públicas, ESE…) contratan con sus propios manuales y no con el Estatuto General (Ley 80). Muchas publican en SECOP II y compran bastante tecnología. **SECOP I** es la plataforma anterior: todavía tiene registros, pero su uso va en retirada. La investigación de fuentes (F4-T01) aporta datos de volumen para esta decisión y no queda bloqueada.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Solo SECOP II, régimen general** | Reglas homogéneas (Decreto 1082) y un score más confiable | Pierde oportunidades reales de TI de entidades de régimen especial | Bajo |
+| B | **SECOP II completo**, con el régimen especial **marcado** y un aviso en el score | Más oportunidades; el usuario sabe que las reglas pueden ser distintas | El score debe tratar con más cuidado reglas atípicas | Medio |
+| C | B + **SECOP I** | Máxima cobertura histórica | Otro esquema de datos; poco valor para oportunidades vigentes | Alto |
+
+**Recomendación de Claude:** **B**. La ingesta y las alertas ganan volumen a bajo costo, y el score indica cuándo un proceso no sigue el Estatuto General. SECOP I solo valdría para análisis histórico, que no forma parte del MVP.
+
+**Decisión de Santiago:** B — SECOP II completo, con el régimen especial marcado y aviso en el score. (2026-12-14)
 
