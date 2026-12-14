@@ -5,3 +5,13 @@ Formato [MADR](https://adr.github.io/madr/). Plantilla: [0000-plantilla-madr.md]
 | ADR | Título | Estado | Fecha |
 |---|---|---|---|
 | [0001](0001-registrar-decisiones-con-adr-madr.md) | Registrar decisiones con clasificación 🔴/🟡/🟢 y ADR en formato MADR | aceptado | 2026-12-14 |
+| [0002](0002-backend-node-typescript-fastify.md) | Backend en Node.js + TypeScript con Fastify, con puertos y adaptadores | aceptado | 2026-12-14 |
+| [0003](0003-frontend-nextjs.md) | Frontend en Next.js, usado solo como frontend | aceptado | 2026-12-14 |
+| [0004](0004-postgresql-pgvector.md) | PostgreSQL + pgvector como base de datos y vector store | aceptado | 2026-12-14 |
+| [0005](0005-llm-multiproveedor-claude-principal.md) | LLM multi-proveedor con abstracción y Claude como principal | aceptado | 2026-12-14 |
+| [0006](0006-alcance-mvp-sector-tecnologia.md) | Alcance del MVP: análisis + score con citas, sector tecnología/software | aceptado | 2026-12-14 |
+| [0007](0007-precios-freemium-cop.md) | Modelo de precios freemium con niveles mensuales en COP | aceptado | 2026-12-14 |
+| [0008](0008-pasarela-pagos-wompi.md) | Pasarela de pagos Wompi (condicionada a verificación) | aceptado | 2026-12-14 |
+| [0009](0009-hosting-paas.md) | Hosting en PaaS (Railway/Render) con Postgres gestionado | aceptado | 2026-12-14 |
+| [0010](0010-observabilidad-llm-langfuse.md) | Observabilidad de LLM con Langfuse + OpenTelemetry | aceptado | 2026-12-14 |
+| [0011](0011-facturacion-electronica-dian.md) | Facturación electrónica DIAN: facturador gratuito → proveedor con API | aceptado | 2026-12-14 |
