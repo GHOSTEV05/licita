@@ -7,7 +7,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `
 
 ## Fase 1 — Negocio y requisitos
 
-- [ ] **F1-T01** Glosario y modelo del dominio de contratación pública (SECOP II, modalidades, habilitantes, RUP, UNSPSC, OCDS) en `docs/negocio/dominio.md`. CA: fuentes normativas citadas; glosario de CLAUDE.md ampliado y coherente.
+- [x] **F1-T01** Glosario y modelo del dominio de contratación pública (SECOP II, modalidades, habilitantes, RUP, UNSPSC, OCDS) en `docs/negocio/dominio.md`. CA: fuentes normativas citadas; glosario de CLAUDE.md ampliado y coherente. ✅ 2026-12-14
 - [ ] **F1-T02** Análisis de competidores y alternativas (servicios de alertas de licitaciones, consultores, búsqueda manual en SECOP) en `docs/negocio/competencia.md`. CA: ≥5 alternativas con precio público si existe, fuentes y diferenciadores. dep: F1-T01
 - [ ] **F1-T03** Lean Canvas en `docs/negocio/lean-canvas.md`. CA: 9 bloques; supuestos marcados; precios como opciones con referencia a D-006. dep: F1-T02
 - [ ] **F1-T04** Business Model Canvas en `docs/negocio/business-model-canvas.md`. CA: 9 bloques, coherente con Lean Canvas. dep: F1-T03
