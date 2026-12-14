@@ -15,7 +15,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `
 - [ ] **F1-T06** BPMN 2.0 «as-is» y «to-be» del proceso de una pyme para encontrar, evaluar y presentarse a un proceso, en `docs/requisitos/bpmn/`. CA: XML BPMN 2.0 válido (abre en bpmn.io) + descripción. dep: F1-T05
 - [ ] **F1-T07** Historias de usuario con criterios de aceptación (Gherkin) en `docs/requisitos/historias.md`. dep: F1-T06
 - [ ] **F1-T08** SRS ISO/IEC/IEEE 29148 (borrador con todos los requisitos candidatos) en `docs/requisitos/SRS.md`. CA: RF/RNF con ID, verificables, mapeados a ISO 25010, trazados a historias. dep: F1-T07
-- [ ] **F1-T09** Priorización MoSCoW del SRS según el alcance del MVP. dep: F1-T08 [BLOQUEADA por D-011, D-012, D-013, D-014]
+- [ ] **F1-T09** Priorización MoSCoW del SRS según el alcance del MVP. dep: F1-T08
 - [ ] **F1-T10** Análisis legal inicial: Ley 1581 (datos de contactos de empresas, RUP), términos de uso de datos abiertos de SECOP, `docs/legal/tratamiento-datos.md`. CA: obligaciones listadas y supuestos marcados para revisión de un abogado.
 
 ## Fase 2 — Arquitectura y seguridad
@@ -47,20 +47,20 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `
 - [ ] **F4-T01** Investigación de fuentes: conjuntos de datos de SECOP II en datos.gov.co (API Socrata/SODA), publicación OCDS, límites, frecuencia y licencias, en `docs/datos/fuentes-secop.md`. CA: ejemplos reales de respuesta guardados como fixtures.
 - [ ] **F4-T02** Mapeo de campos SECOP → OCDS → modelo de dominio en `docs/datos/ocds-mapeo.md`. dep: F4-T01, F2-T03
 - [ ] **F4-T03** Cliente de la API de datos abiertos con paginación, reintentos y límites de tasa. dep: F4-T01, F3-T02
-- [ ] **F4-T04** Normalización y persistencia de procesos, entidades y UNSPSC; idempotencia. dep: F4-T02, F4-T03, F3-T04 [BLOQUEADA por D-015]
+- [ ] **F4-T04** Normalización y persistencia de procesos, entidades y UNSPSC; idempotencia. dep: F4-T02, F4-T03, F3-T04
 - [ ] **F4-T05** Descarga y almacenamiento de documentos del proceso (pliegos, adendas) con control de versiones. dep: F4-T04
 - [ ] **F4-T06** Programación de la ingesta incremental y detección de adendas. dep: F4-T05
-- [ ] **F4-T07** Búsqueda y filtros (texto, UNSPSC, cuantía, ubicación, modalidad, fechas). dep: F4-T04 [BLOQUEADA por D-011]
+- [ ] **F4-T07** Búsqueda y filtros (texto, UNSPSC, cuantía, ubicación, modalidad, fechas). dep: F4-T04
 
 ## Fase 5 — Motor de IA
 
-- [ ] **F5-T01** Conjunto dorado de evals: 20-30 pliegos reales anotados a mano (requisitos habilitantes, experiencia, factores) en `evals/`. CA: guía de anotación y formato documentados. dep: F4-T01 [BLOQUEADA por D-011]
+- [ ] **F5-T01** Conjunto dorado de evals: 20-30 pliegos reales anotados a mano (requisitos habilitantes, experiencia, factores) en `evals/`. CA: guía de anotación y formato documentados. dep: F4-T01
 - [ ] **F5-T02** Esquema de salida estructurada de requisitos (JSON Schema) y del perfil de empresa. dep: F2-T03
 - [ ] **F5-T03** Parsing de PDF con páginas y secciones (incluye PDFs escaneados/OCR). dep: F4-T05
 - [ ] **F5-T04** Interfaces `LlmClient` / `EmbeddingStore` y adaptador del proveedor elegido. dep: F3-T01
 - [ ] **F5-T05** Chunking, embeddings e indexación de pliegos. dep: F5-T03, F5-T04
 - [ ] **F5-T06** Extracción estructurada de requisitos con citas, prompts versionados y defensa contra prompt injection. dep: F5-T02, F5-T05
-- [ ] **F5-T07** Scoring de compatibilidad explicable (reglas deterministas + LLM) con citas. dep: F5-T06 [BLOQUEADA por D-012, D-013]
+- [ ] **F5-T07** Scoring de compatibilidad explicable (reglas deterministas + LLM) con citas. dep: F5-T06
 - [ ] **F5-T08** Runner de evals, métricas y umbral de regresión en CI. dep: F5-T01, F5-T06
 - [ ] **F5-T09** Medición y control de costos (tokens por pliego, caché, presupuestos por tenant) en `docs/ia/costos.md`. dep: F5-T06
 - [ ] **F5-T10** Alertas de oportunidades (coincidencia perfil ↔ proceso, canales y frecuencia). dep: F5-T07, F4-T06
@@ -68,7 +68,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `
 ## Fase 6 — Frontend
 
 - [ ] **F6-T01** Sistema de diseño y layout accesible (WCAG 2.2 AA).
-- [ ] **F6-T02** Registro, inicio de sesión y onboarding con perfil de empresa (RUP, UNSPSC, indicadores, experiencia). dep: F6-T01, F3-T06 [BLOQUEADA por D-014]
+- [ ] **F6-T02** Registro, inicio de sesión y onboarding con perfil de empresa (RUP, UNSPSC, indicadores, experiencia). dep: F6-T01, F3-T06
 - [ ] **F6-T03** Búsqueda y listado de procesos. dep: F6-T01, F4-T07
 - [ ] **F6-T04** Detalle del proceso con requisitos extraídos, score, explicación y citas navegables al PDF. dep: F6-T03, F5-T07
 - [ ] **F6-T05** Configuración de alertas y notificaciones. dep: F6-T02, F5-T10

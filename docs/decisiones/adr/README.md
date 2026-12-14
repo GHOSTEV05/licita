@@ -15,3 +15,8 @@ Formato [MADR](https://adr.github.io/madr/). Plantilla: [0000-plantilla-madr.md]
 | [0009](0009-hosting-paas.md) | Hosting en PaaS (Railway/Render) con Postgres gestionado | aceptado | 2026-12-14 |
 | [0010](0010-observabilidad-llm-langfuse.md) | Observabilidad de LLM con Langfuse + OpenTelemetry | aceptado | 2026-12-14 |
 | [0011](0011-facturacion-electronica-dian.md) | Facturación electrónica DIAN: facturador gratuito → proveedor con API | aceptado | 2026-12-14 |
+| [0012](0012-modalidades-mvp.md) | Modalidades del MVP: licitación, menor cuantía, concurso de méritos y mínima cuantía | aceptado | 2026-12-14 |
+| [0013](0013-alcance-score-habilitantes-factores-legales.md) | El score estima habilitantes y factores con reglas legales | aceptado | 2026-12-14 |
+| [0014](0014-proponentes-plurales-fuera-del-mvp.md) | Proponentes plurales fuera del MVP, con el modelo preparado | aceptado | 2026-12-14 |
+| [0015](0015-perfil-rup-manual-luego-pdf.md) | Perfil RUP por captura manual y luego PDF con IA | aceptado | 2026-12-14 |
+| [0016](0016-ingesta-secop2-regimen-especial-marcado.md) | Ingesta de SECOP II completo con régimen especial marcado | aceptado | 2026-12-14 |
