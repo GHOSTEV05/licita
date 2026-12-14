@@ -33,6 +33,7 @@ Opción elegida: "**B — Habilitantes + factores con reglas legales (industria 
 
 * Buena, porque el score responde si la empresa queda habilitada y cuántos puntos legales puede sumar, con cita al pliego y a la norma (Ley 816/2003, Ley 2069/2020 y Decreto 1860/2021, Decreto 287/2026, Ley 2195/2022 art. 58).
 * Mala, porque el perfil de empresa debe capturar más atributos (condición de mipyme, emprendimiento de mujeres, personal con discapacidad, multas en el último año, origen nacional de los bienes y servicios).
+* Mala, porque algunos atributos (discapacidad, mujer cabeza de familia, población étnica) son **datos sensibles** si identifican a personas (Ley 1581, arts. 5 y 6). Mitigación ([LEG-07](../../legal/tratamiento-datos.md)): capturarlos solo como indicadores booleanos a nivel de empresa, con su soporte documental y sin identificar personas. Debe validarlo el abogado (pregunta 19 de la §9).
 * Calidad y precio quedan fuera del MVP. La UI debe decir explícitamente que el puntaje mostrado es parcial.
 
 ### Confirmación
