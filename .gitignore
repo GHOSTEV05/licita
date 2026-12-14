@@ -1,0 +1,37 @@
+# Secretos
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+credentials*.json
+secrets/
+
+# Dependencias y builds
+node_modules/
+dist/
+build/
+.next/
+coverage/
+.turbo/
+*.tsbuildinfo
+
+# Python (por si aplica)
+__pycache__/
+.venv/
+
+# Datos locales
+data/raw/
+data/pliegos/
+*.log
+
+# Sistema / editor
+.DS_Store
+Thumbs.db
+.idea/
+
+# Claude Code local
+.claude/settings.local.json
