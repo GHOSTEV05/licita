@@ -4,26 +4,39 @@ Decisiones 🔴 **BLOQUEANTES** que solo Santiago puede tomar. Para responder: e
 
 ## Resumen
 
-| ID | Decisión | Recomendación | Bloquea | Estado |
+| ID | Decisión | Opción elegida | Bloqueaba | Estado |
 |---|---|---|---|---|
-| D-001 | Stack backend | A — Node.js + TypeScript (Fastify) | F2-T11, F3-T01, F5-T04 (+ dependientes) | ⏳ |
-| D-002 | Stack frontend | A — Next.js (React + TS) | F2-T11, F3-T01, F6-T01 | ⏳ |
-| D-003 | Base de datos y vector store | A — PostgreSQL + pgvector | F2-T11, F3-T04, F5-T04 | ⏳ |
-| D-004 | Proveedor de LLM | D — Claude detrás de una capa de abstracción | F5-T04 | ⏳ |
-| D-005 | Alcance del MVP | B — Búsqueda + análisis de pliego + score, sector piloto | F1-T09 | ⏳ |
-| D-006 | Modelo de precios | A — Freemium + niveles mensuales en COP | F7-T01 | ⏳ |
-| D-007 | Pasarela de pagos colombiana | A — Wompi (verificar cobro recurrente) | F7-T02 | ⏳ |
-| D-008 | Nube / hosting | C — PaaS (Railway/Render) + Postgres gestionado | F2-T11, F3-T07 | ⏳ |
-| D-009 | Observabilidad de LLM | A — Langfuse | F8-T02 | ⏳ |
-| D-010 | Facturación electrónica DIAN | A al inicio → B al automatizar (validar con contador) | F7-T03 | ⏳ |
+| D-001 | Stack backend | A — Node.js + TypeScript (Fastify) | F2-T11, F3-T01, F5-T04 (+ dependientes) | ✅ [ADR-0002](adr/0002-backend-node-typescript-fastify.md) |
+| D-002 | Stack frontend | A — Next.js (React + TS) | F2-T11, F3-T01, F6-T01 | ✅ [ADR-0003](adr/0003-frontend-nextjs.md) |
+| D-003 | Base de datos y vector store | A — PostgreSQL + pgvector | F2-T11, F3-T04, F5-T04 | ✅ [ADR-0004](adr/0004-postgresql-pgvector.md) |
+| D-004 | Proveedor de LLM | D — Claude detrás de una capa de abstracción | F5-T04 | ✅ [ADR-0005](adr/0005-llm-multiproveedor-claude-principal.md) |
+| D-005 | Alcance del MVP | B — Búsqueda + análisis de pliego + score, sector piloto | F1-T09 | ✅ [ADR-0006](adr/0006-alcance-mvp-sector-tecnologia.md) |
+| D-006 | Modelo de precios | A — Freemium + niveles mensuales en COP | F7-T01 | ✅ [ADR-0007](adr/0007-precios-freemium-cop.md) |
+| D-007 | Pasarela de pagos colombiana | A — Wompi (verificar cobro recurrente) | F7-T02 | ✅ [ADR-0008](adr/0008-pasarela-pagos-wompi.md) |
+| D-008 | Nube / hosting | C — PaaS (Railway/Render) + Postgres gestionado | F2-T11, F3-T07 | ✅ [ADR-0009](adr/0009-hosting-paas.md) |
+| D-009 | Observabilidad de LLM | A — Langfuse | F8-T02 | ✅ [ADR-0010](adr/0010-observabilidad-llm-langfuse.md) |
+| D-010 | Facturación electrónica DIAN | A al inicio → B al automatizar (validar con contador) | F7-T03 | ✅ [ADR-0011](adr/0011-facturacion-electronica-dian.md) |
 
 ---
 
 ## Pendientes
 
+_Ninguna por ahora._
+
+---
+
+## Provisionales 🟡
+
+Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuando quieras.
+
+| Fecha | Decisión | Default elegido | Dónde | Revisar cuando |
+|---|---|---|---|---|
+
+## Resueltas
+
 ### D-001 — Stack backend
 
-- **Estado:** ⏳ Pendiente
+- **Estado:** ✅ Resuelta → [ADR-0002](adr/0002-backend-node-typescript-fastify.md)
 - **Fecha:** 2026-12-14
 - **Categoría:** stack
 - **Bloquea:** F2-T11, F3-T01, F5-T04 (y por dependencia casi todas las fases 3-8)
@@ -43,14 +56,13 @@ Sub-elección dentro de A (se puede decidir junto): **Fastify** (ligero, rápido
 
 **Recomendación de Claude:** **A con Fastify**, diseñado con puertos y adaptadores para que el procesamiento de PDF pueda moverse a un worker Python (opción C) solo si las evals muestran que el parsing en Node no alcanza. Cumple tu objetivo de aprendizaje sin cerrar la puerta.
 
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "A con Fastify") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+**Decisión de Santiago:** A con Fastify (Node.js + TypeScript), con puertos y adaptadores para poder mover el procesamiento de PDF a un worker Python si las evals lo exigen. (2026-12-14)
 
 ---
 
 ### D-002 — Stack frontend
 
-- **Estado:** ⏳ Pendiente
+- **Estado:** ✅ Resuelta → [ADR-0003](adr/0003-frontend-nextjs.md)
 - **Fecha:** 2026-12-14
 - **Categoría:** stack
 - **Bloquea:** F2-T11, F3-T01, F6-T01 (y toda la fase 6)
@@ -68,14 +80,13 @@ La UI necesita: onboarding de perfil de empresa, búsqueda con filtros, detalle 
 
 **Recomendación de Claude:** **A — Next.js**, usado solo como frontend (la lógica de negocio vive en el backend de D-001). Es lo más valioso para el portafolio y resuelve landing + app en un proyecto.
 
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+**Decisión de Santiago:** A — Next.js (React + TS), usado solo como frontend. (2026-12-14)
 
 ---
 
 ### D-003 — Base de datos y vector store
 
-- **Estado:** ⏳ Pendiente
+- **Estado:** ✅ Resuelta → [ADR-0004](adr/0004-postgresql-pgvector.md)
 - **Fecha:** 2026-12-14
 - **Categoría:** datos
 - **Bloquea:** F2-T11, F3-T04, F5-T04 (y la persistencia de las fases 4-7)
@@ -93,14 +104,13 @@ Datos relacionales (empresas, usuarios, procesos, requisitos, suscripciones) + e
 
 **Recomendación de Claude:** **A — PostgreSQL + pgvector**. Simplicidad operativa, RLS para multi-tenant y es la habilidad más transferible. Dónde se aloja se decide en D-008 (Supabase o Neon son compatibles con esta opción).
 
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+**Decisión de Santiago:** A — PostgreSQL + pgvector. (2026-12-14)
 
 ---
 
 ### D-004 — Proveedor de LLM
 
-- **Estado:** ⏳ Pendiente
+- **Estado:** ✅ Resuelta → [ADR-0005](adr/0005-llm-multiproveedor-claude-principal.md)
 - **Fecha:** 2026-12-14
 - **Categoría:** IA
 - **Bloquea:** F5-T04 (y por dependencia F5-T05 a F5-T10)
@@ -119,14 +129,13 @@ Tareas: extracción estructurada de requisitos de pliegos largos (decenas a cien
 
 **Recomendación de Claude:** **D con Claude como principal** para extracción y scoring, y el proveedor de embeddings elegido por evals (🟡 provisional). La interfaz `LlmClient` permite medir con el conjunto dorado y cambiar de modelo sin reescribir. Hay un posible conflicto de interés porque yo soy Claude: por eso la recomendación descansa en que las evals decidan con datos.
 
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+**Decisión de Santiago:** D — Multi-proveedor con capa de abstracción (LlmClient), Claude como principal; el proveedor de embeddings lo deciden las evals. (2026-12-14)
 
 ---
 
 ### D-005 — Alcance del MVP
 
-- **Estado:** ⏳ Pendiente
+- **Estado:** ✅ Resuelta → [ADR-0006](adr/0006-alcance-mvp-sector-tecnologia.md)
 - **Fecha:** 2026-12-14
 - **Categoría:** negocio
 - **Bloquea:** F1-T09 (priorización del SRS y, en la práctica, el orden de las fases 4-7)
@@ -144,14 +153,13 @@ Hay que equilibrar tiempo de una persona, valor para el portafolio (la parte de 
 
 **Recomendación de Claude:** **B**, con alertas simples por correo y pagos dejados para la fase 7. Si eliges B, indica también el **sector piloto**.
 
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (y sector piloto si aplica). Luego ejecuta /aplicar-decisiones. -->
+**Decisión de Santiago:** B — Búsqueda + análisis de pliego + score con citas, sector piloto tecnología/software; alertas simples por correo; pagos en fase 7. (2026-12-14)
 
 ---
 
 ### D-006 — Modelo de precios
 
-- **Estado:** ⏳ Pendiente
+- **Estado:** ✅ Resuelta → [ADR-0007](adr/0007-precios-freemium-cop.md)
 - **Fecha:** 2026-12-14
 - **Categoría:** negocio
 - **Bloquea:** F7-T01 (y por dependencia F7-T02, F7-T04)
@@ -169,14 +177,13 @@ El costo variable principal es el análisis de pliegos con LLM (tokens). Las pym
 
 **Recomendación de Claude:** **A**, con un cupo mensual de análisis por plan y posibilidad de evolucionar a C. Cifras concretas después de F1-T02 y de medir el costo por pliego (F5-T09).
 
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+**Decisión de Santiago:** A — Freemium + niveles mensuales en COP con cupo de análisis por plan; cifras después de F1-T02 y F5-T09. (2026-12-14)
 
 ---
 
 ### D-007 — Pasarela de pagos colombiana
 
-- **Estado:** ⏳ Pendiente
+- **Estado:** ✅ Resuelta → [ADR-0008](adr/0008-pasarela-pagos-wompi.md)
 - **Fecha:** 2026-12-14
 - **Categoría:** pagos
 - **Bloquea:** F7-T02
@@ -195,14 +202,13 @@ Se necesita cobrar suscripciones en COP con medios locales (tarjeta, PSE, Nequi/
 
 **Recomendación de Claude:** **A — Wompi**, implementando la suscripción con tarjeta tokenizada detrás de una interfaz `PaymentGateway`, **condicionado a verificar** en su documentación vigente el cobro recurrente y los requisitos de afiliación (persona natural o jurídica). Si eso falla, B.
 
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+**Decisión de Santiago:** A — Wompi con tarjeta tokenizada detrás de PaymentGateway, condicionado a verificar cobro recurrente y afiliación; si falla, ePayco. (2026-12-14)
 
 ---
 
 ### D-008 — Nube / hosting
 
-- **Estado:** ⏳ Pendiente
+- **Estado:** ✅ Resuelta → [ADR-0009](adr/0009-hosting-paas.md)
 - **Fecha:** 2026-12-14
 - **Categoría:** infraestructura
 - **Bloquea:** F2-T11, F3-T07 (y por dependencia la fase 8)
@@ -221,14 +227,13 @@ Presupuesto inicial bajo, una persona operando, cargas: API, workers de ingesta/
 
 **Recomendación de Claude:** **C para el MVP**, con todo en contenedores y la infraestructura descrita como código, para poder migrar a AWS (A) cuando haya clientes o si quieres esa experiencia en el portafolio.
 
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+**Decisión de Santiago:** C — PaaS (Railway/Render) + Postgres gestionado + almacenamiento S3-compatible, en contenedores e IaC para migrar a AWS después. (2026-12-14)
 
 ---
 
 ### D-009 — Observabilidad de LLM
 
-- **Estado:** ⏳ Pendiente
+- **Estado:** ✅ Resuelta → [ADR-0010](adr/0010-observabilidad-llm-langfuse.md)
 - **Fecha:** 2026-12-14
 - **Categoría:** IA
 - **Bloquea:** F8-T02
@@ -247,14 +252,13 @@ Se necesita trazar cada llamada al LLM (prompt, versión, modelo, tokens, costo,
 
 **Recomendación de Claude:** **A — Langfuse**, instrumentado a través de una interfaz propia para poder emitir también OpenTelemetry.
 
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+**Decisión de Santiago:** A — Langfuse, instrumentado detrás de una interfaz propia que también emita OpenTelemetry. (2026-12-14)
 
 ---
 
 ### D-010 — Facturación electrónica DIAN
 
-- **Estado:** ⏳ Pendiente
+- **Estado:** ✅ Resuelta → [ADR-0011](adr/0011-facturacion-electronica-dian.md)
 - **Fecha:** 2026-12-14
 - **Categoría:** legal
 - **Bloquea:** F7-T03
@@ -272,18 +276,5 @@ Si Licita cobra en Colombia, debe expedir factura electrónica válida ante la D
 
 **Recomendación de Claude:** **A** mientras haya pocos clientes y **B** al automatizar las suscripciones; validar antes con un contador la figura con la que vas a facturar.
 
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+**Decisión de Santiago:** A → B — Facturador gratuito DIAN al inicio; proveedor autorizado con API al automatizar. Validar antes con contador. (2026-12-14)
 
----
-
-## Provisionales 🟡
-
-Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuando quieras.
-
-| Fecha | Decisión | Default elegido | Dónde | Revisar cuando |
-|---|---|---|---|---|
-
-## Resueltas
-
-<!-- /aplicar-decisiones mueve aquí las entradas resueltas, con enlace a su ADR. -->

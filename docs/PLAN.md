@@ -15,7 +15,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `
 - [ ] **F1-T06** BPMN 2.0 «as-is» y «to-be» del proceso de una pyme para encontrar, evaluar y presentarse a un proceso, en `docs/requisitos/bpmn/`. CA: XML BPMN 2.0 válido (abre en bpmn.io) + descripción. dep: F1-T05
 - [ ] **F1-T07** Historias de usuario con criterios de aceptación (Gherkin) en `docs/requisitos/historias.md`. dep: F1-T06
 - [ ] **F1-T08** SRS ISO/IEC/IEEE 29148 (borrador con todos los requisitos candidatos) en `docs/requisitos/SRS.md`. CA: RF/RNF con ID, verificables, mapeados a ISO 25010, trazados a historias. dep: F1-T07
-- [ ] **F1-T09** Priorización MoSCoW del SRS según el alcance del MVP. dep: F1-T08 [BLOQUEADA por D-005]
+- [ ] **F1-T09** Priorización MoSCoW del SRS según el alcance del MVP. dep: F1-T08
 - [ ] **F1-T10** Análisis legal inicial: Ley 1581 (datos de contactos de empresas, RUP), términos de uso de datos abiertos de SECOP, `docs/legal/tratamiento-datos.md`. CA: obligaciones listadas y supuestos marcados para revisión de un abogado.
 
 ## Fase 2 — Arquitectura y seguridad
@@ -30,17 +30,17 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `
 - [ ] **F2-T08** Gestión de riesgos de IA (referencia ISO/IEC 42001 + NIST AI RMF: gobernar, mapear, medir, gestionar) en `docs/ia/gestion-riesgos-ia.md`. dep: F2-T07
 - [ ] **F2-T09** Estrategia de pruebas ISO/IEC/IEEE 29119 en `docs/calidad/estrategia-pruebas.md` (sin herramientas concretas). dep: F2-T04
 - [ ] **F2-T10** Borrador de contrato API OpenAPI 3.1 en `docs/api/openapi.yaml`. dep: F2-T03
-- [ ] **F2-T11** arc42 secciones 6-12 con tecnologías concretas, C4 nivel 3 y diagrama de despliegue. dep: F2-T02 [BLOQUEADA por D-001, D-002, D-003, D-008]
+- [ ] **F2-T11** arc42 secciones 6-12 con tecnologías concretas, C4 nivel 3 y diagrama de despliegue. dep: F2-T02
 
 ## Fase 3 — Esqueleto e infraestructura
 
-- [ ] **F3-T01** Estructura del repositorio (monorepo o no), gestor de paquetes, TypeScript estricto, lint y formato. [BLOQUEADA por D-001, D-002]
+- [ ] **F3-T01** Estructura del repositorio (monorepo o no), gestor de paquetes, TypeScript estricto, lint y formato.
 - [ ] **F3-T02** Framework de pruebas y primeras pruebas de humo. dep: F3-T01
 - [ ] **F3-T03** CI (lint, typecheck, test, build, auditoría de dependencias, escaneo de secretos). dep: F3-T02
-- [ ] **F3-T04** Base de datos local en contenedor, migraciones y semilla. dep: F3-T01 [BLOQUEADA por D-003]
+- [ ] **F3-T04** Base de datos local en contenedor, migraciones y semilla. dep: F3-T01
 - [ ] **F3-T05** Configuración y gestión de secretos por entorno (validación de variables al arrancar). dep: F3-T01
 - [ ] **F3-T06** Autenticación y multi-tenant (empresa/usuarios/roles) según ASVS L2. dep: F3-T04, F2-T06
-- [ ] **F3-T07** Contenedores de la app y entorno de staging. dep: F3-T03 [BLOQUEADA por D-008]
+- [ ] **F3-T07** Contenedores de la app y entorno de staging. dep: F3-T03
 
 ## Fase 4 — Ingesta SECOP
 
@@ -57,7 +57,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `
 - [ ] **F5-T01** Conjunto dorado de evals: 20-30 pliegos reales anotados a mano (requisitos habilitantes, experiencia, factores) en `evals/`. CA: guía de anotación y formato documentados. dep: F4-T01
 - [ ] **F5-T02** Esquema de salida estructurada de requisitos (JSON Schema) y del perfil de empresa. dep: F2-T03
 - [ ] **F5-T03** Parsing de PDF con páginas y secciones (incluye PDFs escaneados/OCR). dep: F4-T05
-- [ ] **F5-T04** Interfaces `LlmClient` / `EmbeddingStore` y adaptador del proveedor elegido. dep: F3-T01 [BLOQUEADA por D-004, D-003]
+- [ ] **F5-T04** Interfaces `LlmClient` / `EmbeddingStore` y adaptador del proveedor elegido. dep: F3-T01
 - [ ] **F5-T05** Chunking, embeddings e indexación de pliegos. dep: F5-T03, F5-T04
 - [ ] **F5-T06** Extracción estructurada de requisitos con citas, prompts versionados y defensa contra prompt injection. dep: F5-T02, F5-T05
 - [ ] **F5-T07** Scoring de compatibilidad explicable (reglas deterministas + LLM) con citas. dep: F5-T06
@@ -67,7 +67,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `
 
 ## Fase 6 — Frontend
 
-- [ ] **F6-T01** Sistema de diseño y layout accesible (WCAG 2.2 AA). [BLOQUEADA por D-002]
+- [ ] **F6-T01** Sistema de diseño y layout accesible (WCAG 2.2 AA).
 - [ ] **F6-T02** Registro, inicio de sesión y onboarding con perfil de empresa (RUP, UNSPSC, indicadores, experiencia). dep: F6-T01, F3-T06
 - [ ] **F6-T03** Búsqueda y listado de procesos. dep: F6-T01, F4-T07
 - [ ] **F6-T04** Detalle del proceso con requisitos extraídos, score, explicación y citas navegables al PDF. dep: F6-T03, F5-T07
@@ -76,16 +76,16 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `
 
 ## Fase 7 — Suscripciones y facturación
 
-- [ ] **F7-T01** Definición de planes y límites (consumo por plan). [BLOQUEADA por D-006]
-- [ ] **F7-T02** Integración con la pasarela de pagos (suscripciones, webhooks firmados, idempotencia). dep: F7-T01, F3-T06 [BLOQUEADA por D-007]
-- [ ] **F7-T03** Facturación electrónica DIAN. dep: F7-T02 [BLOQUEADA por D-010]
+- [ ] **F7-T01** Definición de planes y límites (consumo por plan).
+- [ ] **F7-T02** Integración con la pasarela de pagos (suscripciones, webhooks firmados, idempotencia). dep: F7-T01, F3-T06
+- [ ] **F7-T03** Facturación electrónica DIAN. dep: F7-T02
 - [ ] **F7-T04** Aplicación de límites por plan y medición de uso. dep: F7-T01, F5-T09
 - [ ] **F7-T05** Páginas legales: términos, política de tratamiento de datos (Ley 1581), aviso de privacidad. dep: F1-T10
 
 ## Fase 8 — Calidad, observabilidad y despliegue
 
 - [ ] **F8-T01** Observabilidad de la app (logs estructurados, métricas, trazas). dep: F3-T07
-- [ ] **F8-T02** Observabilidad LLM (trazas de prompts, costos, calidad). dep: F5-T06 [BLOQUEADA por D-009]
+- [ ] **F8-T02** Observabilidad LLM (trazas de prompts, costos, calidad). dep: F5-T06
 - [ ] **F8-T03** Despliegue a producción con CD, backups y recuperación. dep: F3-T07
 - [ ] **F8-T04** Pruebas de carga y de seguridad (DAST) + cierre de la matriz ASVS L2. dep: F8-T03
 - [ ] **F8-T05** Runbooks y gestión de incidentes en `docs/operacion/`. dep: F8-T03
