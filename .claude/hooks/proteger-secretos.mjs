@@ -50,6 +50,23 @@ function addForzado(cmd) {
   );
 }
 
+// Intentos de saltarse o desactivar los hooks de Git (.githooks/).
+function evadeHooks(cmd) {
+  if (/core\.hookspath|GIT_CONFIG/i.test(cmd)) return true;
+  return [...segmentosGit(cmd, "commit"), ...segmentosGit(cmd, "push"), ...segmentosGit(cmd, "merge")].some((seg) =>
+    seg.split(" ").some((t) => t === "--no-verify" || /^-[a-zA-Z]*n[a-zA-Z]*$/.test(t))
+  );
+}
+
+// Los hooks de Git deben estar activos antes de commit, merge o push.
+function hooksActivos() {
+  try {
+    return execFileSync("git", ["config", "--get", "core.hooksPath"], { encoding: "utf8" }).trim() === ".githooks";
+  } catch {
+    return false;
+  }
+}
+
 let entrada = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (c) => (entrada += c));
@@ -71,6 +88,17 @@ process.stdin.on("end", () => {
     if (pushNoPermitido(cmd)) {
       process.stderr.write(
         "Bloqueado por la política de Licita: solo se permite `git push origin main` o `git push -u origin main`, sin opciones extra.\n"
+      );
+      process.exit(2);
+    }
+    if (evadeHooks(cmd)) {
+      process.stderr.write("Bloqueado por la política de Licita: no se permite saltarse ni cambiar los hooks de Git.\n");
+      process.exit(2);
+    }
+    const usaGitSensible = ["commit", "push", "merge"].some((v) => segmentosGit(cmd, v).length);
+    if (usaGitSensible && !hooksActivos()) {
+      process.stderr.write(
+        "Bloqueado por la política de Licita: los hooks de Git no están activos. Ejecuta git config core.hooksPath .githooks (ver README).\n"
       );
       process.exit(2);
     }
