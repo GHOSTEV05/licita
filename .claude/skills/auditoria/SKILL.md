@@ -17,5 +17,5 @@ Alcance pedido: $ARGUMENTS
 3. Lanza el subagente **`auditor-seguridad`** con: el rango, la lista de archivos, el contexto del producto (una línea), y la instrucción de leer `docs/seguridad/` existente (modelo de amenazas, ASVS) para no repetir hallazgos ya aceptados.
 4. Guarda el informe tal cual en `docs/seguridad/auditoria-AAAA-MM-DD.md` (si existe, sufijo `-2`, `-3`…), con cabecera: fecha, alcance (rango y commits), auditor, estándares aplicados.
 5. Si hay hallazgos **Críticos o Altos**: agrégalos como tareas nuevas en `docs/PLAN.md` (fase actual) con ID y enlace al informe. No los corrijas dentro de esta skill.
-6. Commit: `docs(seguridad): informe de auditoría AAAA-MM-DD`. Si se fusiona a `main`, haz `git push origin main`.
+6. Commit: `docs(seguridad): informe de auditoría AAAA-MM-DD`. Sube la rama con `git push -u origin <rama>`; Santiago fusiona el pull request.
 7. Informa: riesgo global, número de hallazgos por severidad, tareas creadas, ruta del informe.
