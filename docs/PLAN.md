@@ -46,7 +46,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 - [ ] **F4-T05** Obtención y almacenamiento del pliego: descarga por datos abiertos si F4-T01 la confirma; si no, **carga manual del PDF** asociada al proceso, con enlace a SECOP. dep: F4-T04
 - [ ] **F5-T02** Esquema de salida estructurada (requisitos, fechas, presupuesto, citas con página) y del perfil de empresa. dep: F2-T03
 - [ ] **F5-T03** Lectura de PDF con número de página y secciones (**sin OCR** en el MVP). dep: F4-T05
-- [ ] **F5-T04** Interfaz `LlmClient` y adaptador de Claude. CA: **el modelo, el esfuerzo y los límites salen de la configuración**; las pruebas usan un `FakeLlmClient` con datos de ejemplo y **nunca llaman a la API real**; caché de análisis por huella del PDF + versión del prompt + modelo. dep: F3-T05
+- [x] **F5-T04** Interfaz `LlmClient` y adaptador de Claude. CA: **el modelo, el esfuerzo y los límites salen de la configuración**; las pruebas usan un `FakeLlmClient` con datos de ejemplo y **nunca llaman a la API real**; caché de análisis por huella del PDF + versión del prompt + modelo. dep: F3-T05 ✅ 2026-12-14 — `apps/api/src/ai/`; caché en memoria (la persistente llega con F5-T06); 14 pruebas sin red.
 
 ## Semana 3 — 28 de diciembre a 3 de enero: motor de IA y búsqueda
 
