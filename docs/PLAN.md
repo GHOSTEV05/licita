@@ -42,7 +42,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 
 - [ ] **F4-T02** Mapeo **mínimo** de campos SECOP → modelo de dominio en `docs/datos/ocds-mapeo.md` (el mapeo OCDS completo es post-MVP). dep: F4-T01, F2-T03
 - [x] **F4-T03** Cliente de la API de datos abiertos con paginación, reintentos y límites de tasa. dep: F4-T01, F3-T02 ✅ 2026-12-14 — `apps/api/src/infra/secop/`; 11 pruebas con fetch falso; el conjunto de datos tiene ~5 días de retraso.
-- [ ] **F4-T04** Normalización y persistencia de procesos, entidades y UNSPSC con filtro del sector TI (segmentos 43 y 81); idempotencia. dep: F4-T02, F4-T03, F3-T04
+- [ ] **F4-T04** Normalización y persistencia de procesos, entidades y UNSPSC con filtro del sector TI (segmento 43 y familias 8111 y 8116 del 81, más revisión del objeto; ver [evals/mini/seleccion.md](../evals/mini/seleccion.md)); idempotencia. dep: F4-T02, F4-T03, F3-T04
 - [ ] **F4-T05** Obtención y almacenamiento del pliego: descarga por datos abiertos si F4-T01 la confirma; si no, **carga manual del PDF** asociada al proceso, con enlace a SECOP. dep: F4-T04
 - [ ] **F5-T02** Esquema de salida estructurada (requisitos, fechas, presupuesto, citas con página) y del perfil de empresa. dep: F2-T03
 - [ ] **F5-T03** Lectura de PDF con número de página y secciones (**sin OCR** en el MVP). dep: F4-T05
@@ -52,7 +52,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 
 - [ ] **F5-T06** Extracción estructurada de requisitos, fechas y presupuesto con citas a la página, prompts versionados y defensa contra prompt injection (sobre el texto paginado, sin embeddings). dep: F5-T02, F5-T03, F5-T04
 - [ ] **F5-T07** Compatibilidad explicable (reglas deterministas + LLM) con habilitación y puntaje legal separados (ADR-0013), citas y **lista de «qué te falta»**. dep: F5-T06
-- [ ] **F5-T01** **Mini conjunto dorado: 5 pliegos de TI** anotados (requisitos, fechas, presupuesto) en `evals/` (pliegos reales fuera del repo, ADR-0021). CA: guía de anotación corta. dep: F4-T01
+- [~] **F5-T01** **Mini conjunto dorado: 5 pliegos de TI** anotados (requisitos, fechas, presupuesto) en `evals/` (pliegos reales fuera del repo, ADR-0021). CA: guía de anotación corta. dep: F4-T01 *(2026-12-15: selección de 5 procesos y guía listas en `evals/`; falta que Santiago descargue los PDF y la anotación)*
 - [ ] **F5-T08** Runner de evals **mínimo** (exactitud de campos y de citas) sobre el mini conjunto. CA: puede correr con el cliente falso; las ejecuciones con la API real requieren D-027. dep: F5-T01, F5-T06 [BLOQUEADA por D-027]
 - [ ] **F5-T09** Medición del costo real por pliego (tokens con `count_tokens` y `usage`) y aplicación de límites por empresa y por día, en `docs/ia/costos.md`. CA: compara la estimación de D-027 con lo medido; incluye la evaluación de un canal tipo conector/MCP (DD-C4 de `docs/negocio/anexos/competencia-detallada.md`) como nota para post-MVP. dep: F5-T06
 - [ ] **F4-T07** Búsqueda y filtros (texto, UNSPSC, cuantía, ubicación, modalidad, fechas). dep: F4-T04
