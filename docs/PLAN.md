@@ -33,7 +33,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 - [ ] **F2-T03** *(16–17 dic)* **4 diagramas UML** en PlantUML: casos de uso, clases del dominio, secuencia del análisis de pliego y estados del proceso. dep: F1-T08 [BLOQUEADA por D-026]
 - [x] **F2-T05** *(17 dic)* Modelo de amenazas **STRIDE básico** con diagrama de flujo de datos en `docs/seguridad/modelo-amenazas.md`. CA: incluye la inyección de instrucciones dentro de los pliegos (prompt injection indirecta) y sus controles. dep: F2-T02 ✅ 2026-12-14 — 19 amenazas (AM-01 a AM-19), 4 de prompt injection.
 - [x] **F3-T01** *(18 dic — se empieza a programar)* Estructura del repositorio, gestor de paquetes, TypeScript estricto, lint y formato. dep: F2-T02 ✅ 2026-12-14 — npm workspaces (`apps/api`, `packages/domain`), TS estricto, ESLint y Prettier; `npm run check`.
-- [ ] **F3-T02** *(18 dic)* Framework de pruebas y primeras pruebas de humo. dep: F3-T01
+- [x] **F3-T02** *(18 dic)* Framework de pruebas y primeras pruebas de humo. dep: F3-T01 ✅ 2026-12-14 — Vitest 5, 14 pruebas, red externa bloqueada en las pruebas.
 - [ ] **F3-T05** *(18 dic)* Configuración por entorno con validación al arrancar, incluidos el modelo del LLM, el esfuerzo y los límites de análisis (D-027). dep: F3-T01
 - [ ] **F3-T03** *(19 dic)* **CI básico** (lint, typecheck, test, build, escaneo de secretos) en GitHub Actions. dep: F3-T02
 - [ ] **F3-T04** *(19–20 dic)* PostgreSQL + pgvector en contenedor local, migraciones y semilla con la empresa de ejemplo. dep: F3-T01
