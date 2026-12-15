@@ -257,6 +257,7 @@ Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuan
 
 | Fecha | Decisión | Default elegido | Dónde | Revisar cuando |
 |---|---|---|---|---|
+| 2026-12-14 | Almacén de los PDF en la demo | Disco local (volumen de Docker) detrás del puerto `FileStorage`; S3-compatible al desplegar (ADR-0009) | C4 contenedores, F4-T05 | Al desplegar en la nube |
 | 2026-12-14 | Herramientas del MVP (se confirman en F3-T01) | Monorepo con pnpm, Vitest, Drizzle ORM, Tailwind + shadcn/ui, unpdf para leer PDF | F3-T01, F5-T03, F6-T01 | Si alguna bloquea el avance del MVP |
 | 2026-12-14 | Ubicación del conjunto dorado real (privado) | Carpeta local fuera del repo + copia en el almacenamiento S3-compatible | [ADR-0021](adr/0021-repo-publico-evals-privadas.md) | F5-T01 |
 | 2026-12-14 | Valores por defecto del SRS del MVP | Ventana de ingesta 60 días; 20 resultados por página, orden por cierre; PDF ≤ 30 MB y ≤ 300 páginas; umbral de PDF sin texto; fragmento de cita ≥ 20 caracteres; 1 reintento por salida inválida; 5 reintentos a SODA; intentos fallidos cuentan para el límite; metas de desempeño (búsqueda 1 s, ficha 2 s, análisis 5 min, ingesta 10 min); meta de exactitud ≥ 80 %; cobertura ≥ 80 % en compatibilidad; navegadores; dependency-cruiser; empresa de ejemplo sintética persona jurídica; palabras clave de TI | [SRS.md](../requisitos/SRS.md) (marcas 🟡) | F5-T09 y primera corrida del mini conjunto dorado (F5-T08) |
