@@ -1,0 +1,23 @@
+# Servicios locales para la demo del MVP (F3-T04).
+# 🟡 PROVISIONAL (solo desarrollo local): usuario y contraseña por defecto "licita". El puerto queda ligado a
+# 127.0.0.1, así que la base no es accesible desde la red (modelo de amenazas, AM-05). En cualquier
+# despliegue se usan credenciales gestionadas por el PaaS (ADR-0009), nunca estas.
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-licita}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-licita}
+      POSTGRES_DB: ${POSTGRES_DB:-licita}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - licita-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  licita-db:

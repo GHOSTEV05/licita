@@ -19,6 +19,23 @@ jobs:
     name: Verificaciones
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: licita
+          POSTGRES_PASSWORD: licita
+          POSTGRES_DB: licita_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U licita -d licita_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # Base efímera del CI, sin datos reales; la prueba exige que el nombre termine en _test.
+      TEST_DATABASE_URL: postgres://licita:licita@127.0.0.1:5432/licita_test
     steps:
       - uses: actions/checkout@v4
         with:

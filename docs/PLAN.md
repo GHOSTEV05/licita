@@ -36,7 +36,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 - [x] **F3-T02** *(18 dic)* Framework de pruebas y primeras pruebas de humo. dep: F3-T01 ✅ 2026-12-14 — Vitest 5, 14 pruebas, red externa bloqueada en las pruebas.
 - [x] **F3-T05** *(18 dic)* Configuración por entorno con validación al arrancar, incluidos el modelo del LLM, el esfuerzo y los límites de análisis (D-027). dep: F3-T01 ✅ 2026-12-14 — `apps/api/src/config.ts` con Zod; proveedor `fake` por defecto; sin modelo en el código.
 - [x] **F3-T03** *(19 dic)* **CI básico** (lint, typecheck, test, build, escaneo de secretos) en GitHub Actions. dep: F3-T02 ✅ 2026-12-14 — `.github/workflows/ci.yml` (npm audit, formato, lint, typecheck, fixtures, pruebas, gitleaks) y Dependabot. Se verá en verde con el primer PR.
-- [ ] **F3-T04** *(19–20 dic)* PostgreSQL + pgvector en contenedor local, migraciones y semilla con la empresa de ejemplo. dep: F3-T01
+- [x] **F3-T04** *(19–20 dic)* PostgreSQL + pgvector en contenedor local, migraciones y semilla con la empresa de ejemplo. dep: F3-T01 ✅ 2026-12-14 — `npm run db:setup`; tablas processes, process_documents y companies; pruebas de integración en el CI.
 
 ## Semana 2 — 21 a 27 de diciembre: ingesta y base del motor de IA
 

@@ -10,3 +10,4 @@
 .nvmrc text eol=lf
 .prettierrc.json text eol=lf
 .prettierignore text eol=lf
+*.sql text eol=lf

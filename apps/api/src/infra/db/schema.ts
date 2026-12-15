@@ -1,0 +1,112 @@
+/**
+ * Esquema de base de datos del MVP (F3-T04). Fuente de los campos: docs/datos/fuentes-secop.md §3.
+ * El mapeo completo SECOP → dominio es F4-T02; el esquema del perfil y del análisis se afina en F5-T02.
+ * Nombres de tablas y columnas en inglés (CLAUDE.md §5).
+ */
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  boolean,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+const timestamps = {
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+};
+
+/** Proceso de contratación de SECOP II (un registro de p6dx-8zbt por portafolio). */
+export const processes = pgTable(
+  "processes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** `id_del_portafolio` (CO1.BDOS.n): clave para unir con los documentos. */
+    portfolioId: text("portfolio_id").notNull(),
+    /** `id_del_proceso` (CO1.REQ.n). */
+    secopProcessId: text("secop_process_id").notNull(),
+    reference: text("reference"),
+    entityName: text("entity_name").notNull(),
+    entityNit: text("entity_nit"),
+    department: text("department"),
+    city: text("city"),
+    title: text("title").notNull(),
+    description: text("description"),
+    /** Valor original de `modalidad_de_contratacion`. */
+    modality: text("modality").notNull(),
+    /** Régimen especial (ADR-0016): se marca, no se excluye. */
+    isSpecialRegime: boolean("is_special_regime").notNull(),
+    /** Si la modalidad se analiza en el MVP (ADR-0012). */
+    isAnalyzable: boolean("is_analyzable").notNull(),
+    unspscMain: text("unspsc_main"),
+    unspscAdditional: text("unspsc_additional").array(),
+    isItSector: boolean("is_it_sector").notNull(),
+    basePriceCop: numeric("base_price_cop", { precision: 18, scale: 2 }),
+    phase: text("phase"),
+    status: text("status"),
+    openingStatus: text("opening_status"),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    lastPublishedAt: timestamp("last_published_at", { withTimezone: true }),
+    /** `fecha_de_recepcion_de`: cierre de la recepción de ofertas. */
+    closingAt: timestamp("closing_at", { withTimezone: true }),
+    secopUrl: text("secop_url"),
+    /** Registro original de SODA, sin campos personales (LEG-19). */
+    raw: jsonb("raw").notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("processes_portfolio_id_uq").on(t.portfolioId),
+    index("processes_closing_at_idx").on(t.closingAt),
+    index("processes_unspsc_main_idx").on(t.unspscMain),
+    index("processes_search_idx").using(
+      "gin",
+      sql`to_tsvector('spanish', coalesce(${t.title}, '') || ' ' || coalesce(${t.description}, ''))`,
+    ),
+  ],
+);
+
+/** Documento publicado de un proceso (dmgg-8hin y sus históricos). Solo metadatos y enlace. */
+export const processDocuments = pgTable(
+  "process_documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    processId: uuid("process_id")
+      .notNull()
+      .references(() => processes.id, { onDelete: "cascade" }),
+    secopDocumentId: text("secop_document_id").notNull(),
+    fileName: text("file_name").notNull(),
+    extension: text("extension"),
+    sizeBytes: bigint("size_bytes", { mode: "number" }),
+    /** Tipo inferido por el nombre: pliego_definitivo, proyecto_pliego, adenda, estudio_previo, aviso, otro. */
+    kind: text("kind").notNull().default("otro"),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
+    downloadUrl: text("download_url"),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("process_documents_secop_id_uq").on(t.secopDocumentId),
+    index("process_documents_process_idx").on(t.processId),
+  ],
+);
+
+/**
+ * Empresa cuyo perfil se compara con los pliegos. En el MVP hay una sola, de ejemplo y editable sin
+ * inicio de sesión (SRS S-04). La relación con cuentas y usuarios depende de D-026 y se agrega en F7-T01.
+ */
+export const companies = pgTable("companies", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  nit: text("nit"),
+  isSample: boolean("is_sample").notNull().default(false),
+  /** Perfil RUP (UNSPSC, indicadores, experiencia, atributos de factores). Esquema validado en F5-T02. */
+  profile: jsonb("profile").notNull(),
+  profileVersion: integer("profile_version").notNull().default(1),
+  ...timestamps,
+});

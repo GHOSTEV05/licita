@@ -13,7 +13,15 @@ Requisitos: Node.js 26 (ver `.nvmrc`). Node ejecuta TypeScript directamente, sin
 ```sh
 npm install          # instala todos los paquetes del monorepo (npm workspaces)
 npm run check        # formato, lint, typecheck y verificación de fixtures
+npm run db:setup     # PostgreSQL + pgvector en Docker (127.0.0.1:55432), migraciones y empresa de ejemplo
 npm run dev -w @licita/api   # API en http://127.0.0.1:3001 (GET /health)
+```
+
+Pruebas de integración con la base de datos (opcionales en local, siempre en el CI):
+
+```sh
+docker compose exec db createdb -U licita licita_test
+TEST_DATABASE_URL=postgres://licita:licita@127.0.0.1:55432/licita_test npm test
 ```
 
 | Carpeta | Contenido |

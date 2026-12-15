@@ -25,6 +25,11 @@ const EnvSchema = z
     PORT: intFromEnv(1).max(65535).default(3001),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 
+    // Base de datos. 🟡 PROVISIONAL: el valor por defecto apunta al contenedor local de docker-compose.yml.
+    DATABASE_URL: z
+      .url({ protocol: /^postgres(ql)?$/ })
+      .default("postgres://licita:licita@127.0.0.1:55432/licita"),
+
     // Motor de IA (D-027: los valores por defecto de límites son 🟡 PROVISIONALES hasta que se decida).
     LLM_PROVIDER: z.enum(["fake", "anthropic"]).default("fake"),
     LLM_MODEL_ANALYSIS: z.string().trim().min(1).optional(),
@@ -66,6 +71,7 @@ export type LlmEffort = (typeof LLM_EFFORTS)[number];
 export interface AppConfig {
   readonly env: "development" | "test" | "production";
   readonly server: { readonly host: string; readonly port: number; readonly logLevel: string };
+  readonly database: { readonly url: string };
   readonly llm:
     | { readonly provider: "fake"; readonly effort: LlmEffort; readonly maxOutputTokens: number }
     | {
@@ -112,6 +118,7 @@ export function loadConfig(source: Readonly<Record<string, string | undefined>>)
   return Object.freeze({
     env: e.NODE_ENV,
     server: { host: e.HOST, port: e.PORT, logLevel: e.LOG_LEVEL },
+    database: { url: e.DATABASE_URL },
     llm,
     limits: {
       analysesPerCompanyPerDay: e.ANALYSIS_LIMIT_PER_COMPANY_PER_DAY,
@@ -127,7 +134,14 @@ export function redactConfig(config: AppConfig): unknown {
   const llm = config.llm.provider === "anthropic" ? { ...config.llm, apiKey: "[REDACTADO]" } : config.llm;
   return {
     ...config,
+    database: { url: redactUrlPassword(config.database.url) },
     llm,
     secop: { ...config.secop, appToken: config.secop.appToken ? "[REDACTADO]" : undefined },
   };
+}
+
+function redactUrlPassword(raw: string): string {
+  const url = new URL(raw);
+  if (url.password) url.password = "REDACTADO";
+  return url.toString();
 }

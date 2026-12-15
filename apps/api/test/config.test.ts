@@ -68,4 +68,11 @@ describe("redactConfig", () => {
     expect(text).not.toContain("token-secreto-456");
     expect(text).toContain("[REDACTADO]");
   });
+
+  it("oculta la contraseña de DATABASE_URL", () => {
+    const config = loadConfig({ DATABASE_URL: "postgres://usuario:contrasena-secreta@db:5432/licita" });
+    const text = JSON.stringify(redactConfig(config));
+    expect(text).not.toContain("contrasena-secreta");
+    expect(text).toContain("usuario");
+  });
 });

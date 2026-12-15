@@ -257,6 +257,7 @@ Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuan
 
 | Fecha | Decisión | Default elegido | Dónde | Revisar cuando |
 |---|---|---|---|---|
+| 2026-12-14 | Base de datos local de la demo | Contenedor `pgvector/pgvector:pg18` en `127.0.0.1:55432` (el 5432 lo usa otro PostgreSQL de la máquina), usuario y contraseña `licita` solo para desarrollo; cliente `postgres` (postgres.js) con Drizzle | `docker-compose.yml`, `apps/api/src/config.ts` | Al desplegar (credenciales del PaaS, ADR-0009) |
 | 2026-12-14 | Almacén de los PDF en la demo | Disco local (volumen de Docker) detrás del puerto `FileStorage`; S3-compatible al desplegar (ADR-0009) | C4 contenedores, F4-T05 | Al desplegar en la nube |
 | 2026-12-14 | Herramientas del MVP (se confirman en F3-T01) | Monorepo con **npm workspaces** (pnpm descartado: Node 26 ya no trae corepack), Node 26 ejecutando TypeScript sin compilar (`erasableSyntaxOnly`), TypeScript 6, ESLint 10 + typescript-eslint, Prettier, Vitest, Drizzle ORM, Tailwind + shadcn/ui, unpdf para leer PDF | F3-T01, F5-T03, F6-T01 | Si alguna bloquea el avance del MVP |
 | 2026-12-14 | Ubicación del conjunto dorado real (privado) | Carpeta local fuera del repo + copia en el almacenamiento S3-compatible | [ADR-0021](adr/0021-repo-publico-evals-privadas.md) | F5-T01 |
