@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeForCitation, verifyCitation } from "../src/index.ts";
+import { normalizeForCitation, quoteMentionsNumber, verifyCitation } from "../src/index.ts";
 import type { PliegoPage } from "../src/index.ts";
 
 const pliego: PliegoPage[] = [
@@ -122,6 +122,68 @@ describe("verifyCitation (RF-027)", () => {
     ).toMatchObject({
       reason: "unknown-document",
     });
+  });
+
+  describe("no se deja burlar por un modelo manipulado (OWASP LLM09)", () => {
+    const tricky = new Map([
+      [
+        "pliego",
+        [
+          {
+            number: 1,
+            text:
+              "Índice de liquidez: mayor o igual a 1,55\nEl índice de cobertura de intereses será de 2,15 o más\n" +
+              "x".repeat(700) +
+              "\nmenor o igual a 0,9 para el endeudamiento",
+          },
+        ],
+      ],
+    ]);
+
+    it("no acepta un número que es parte de otro («1,5» dentro de «1,55»)", () => {
+      expect(
+        verifyCitation(tricky, {
+          document: "pliego",
+          page: 1,
+          quote: "Índice de liquidez: mayor o igual a 1,5",
+        }),
+      ).toMatchObject({ verified: false, reason: "quote-not-found" });
+    });
+
+    it("no acepta partes cortas cosidas con elipsis", () => {
+      expect(
+        verifyCitation(tricky, {
+          document: "pliego",
+          page: 1,
+          quote: "Índice de liquidez: mayor … 2 … ,15 o más",
+        }),
+      ).toMatchObject({ verified: false });
+      expect(
+        verifyCitation(tricky, { document: "pliego", page: 1, quote: "Índice de liquidez … a … 1 … ,55" }),
+      ).toMatchObject({
+        verified: false,
+        reason: "quote-too-fragmented",
+      });
+    });
+
+    it("no acepta partes demasiado separadas en el texto", () => {
+      expect(
+        verifyCitation(tricky, {
+          document: "pliego",
+          page: 1,
+          quote: "Índice de liquidez: mayor o igual … menor o igual a 0,9 para el endeudamiento",
+        }),
+      ).toMatchObject({ verified: false, reason: "quote-not-found" });
+    });
+  });
+
+  it("detecta si el valor extraído está en el fragmento citado", () => {
+    expect(quoteMentionsNumber("Índice de liquidez: mayor o igual a 1,5", 1.5)).toBe(true);
+    expect(quoteMentionsNumber("Índice de liquidez: mayor o igual a 1,55", 1.5)).toBe(false);
+    expect(quoteMentionsNumber("endeudamiento menor o igual al 60 %", 0.6)).toBe(true);
+    expect(quoteMentionsNumber("El presupuesto oficial es de $480.000.000 M/CTE", 480_000_000)).toBe(true);
+    expect(quoteMentionsNumber("hasta diez (10) puntos por industria nacional", 10)).toBe(true);
+    expect(quoteMentionsNumber("hasta diez (10) puntos por industria nacional", 20)).toBe(false);
   });
 
   it("conserva las tildes: «más» y «mas» no son lo mismo", () => {

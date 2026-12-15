@@ -157,8 +157,11 @@ export const pliegoExtractionSchema = z
     schedule: z.array(scheduleEntrySchema).max(30),
     requirements: z.array(requirementSchema).max(150),
     scoringFactors: z.array(scoringFactorSchema).max(40),
-    /** Puntaje total del pliego (RF-024), si lo declara. */
-    totalPoints: z.number().min(0).max(10_000).nullable(),
+    /** Puntaje total del pliego (RF-024), con su cita; `null` si el pliego no lo declara. */
+    totalPoints: z
+      .object({ value: z.number().positive().max(10_000), citations })
+      .strict()
+      .nullable(),
     /** Regla de proponentes plurales como texto informativo (RF-030; ADR-0014). */
     pluralBidders: z
       .object({ summary: z.string().max(400), citations })
@@ -187,18 +190,39 @@ export const LEGAL_FACTOR_LIMITS = {
 } as const;
 
 /**
- * Advertencias de coherencia con los topes legales (RF-029). Comparan el puntaje del factor con el total del
- * pliego; si el pliego no declara el total, se usa la suma de los factores. `modality` permite advertir el
+ * Advertencias de coherencia con los topes legales (RF-029). Comparan el puntaje de cada factor con el total del
+ * pliego. Nunca se callan por falta de datos: si el total no está o no cuadra con la suma de los factores, lo
+ * dicen (un modelo manipulado podría omitirlo para ocultar un factor ilegal). `modality` permite advertir el
  * factor precio en concurso de méritos, que la ley prohíbe.
  */
 export function legalFactorWarnings(extraction: PliegoExtraction, modality?: string): string[] {
-  const total =
-    extraction.totalPoints ?? extraction.scoringFactors.reduce((sum, factor) => sum + factor.maxPoints, 0);
   const warnings: string[] = [];
-  if (total <= 0) return warnings;
-  const percent = (share: number) =>
-    `${(share * 100).toLocaleString("es-CO", { maximumFractionDigits: 2 })} %`;
+  const isMeritContest = modality !== undefined && /concurso de m[ée]ritos/i.test(modality);
+  for (const factor of extraction.scoringFactors) {
+    if (factor.type === "precio" && isMeritContest) {
+      warnings.push(`${factor.id}: el concurso de méritos no puede evaluar el precio como factor.`);
+    }
+  }
 
+  const sum = extraction.scoringFactors.reduce((total, factor) => total + factor.maxPoints, 0);
+  const declared = extraction.totalPoints?.value;
+  const format = (n: number) => n.toLocaleString("es-CO", { maximumFractionDigits: 2 });
+  if (declared === undefined) {
+    warnings.push(
+      "El análisis no trae el puntaje total del pliego: los topes legales se comparan con la suma de los factores.",
+    );
+  } else if (Math.abs(declared - sum) > declared * 0.01) {
+    warnings.push(
+      `La suma de los factores (${format(sum)}) no coincide con el puntaje total del pliego (${format(declared)}).`,
+    );
+  }
+  const total = declared ?? sum;
+  if (total <= 0) {
+    warnings.push("No se pueden verificar los topes legales: el análisis no trae puntajes.");
+    return warnings;
+  }
+
+  const percent = (share: number) => `${format(share * 100)} %`;
   for (const factor of extraction.scoringFactors) {
     const share = factor.maxPoints / total;
     if (factor.type === "industria-nacional") {
@@ -215,12 +239,6 @@ export function legalFactorWarnings(extraction: PliegoExtraction, modality?: str
           `${factor.id}: ${factor.type} pesa ${percent(share)}; el tope legal es ${percent(maxShare)}.`,
         );
       }
-    } else if (
-      factor.type === "precio" &&
-      modality !== undefined &&
-      /concurso de m[ée]ritos/i.test(modality)
-    ) {
-      warnings.push(`${factor.id}: el concurso de méritos no puede evaluar el precio como factor.`);
     }
   }
   return warnings;

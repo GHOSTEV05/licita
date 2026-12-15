@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { legalFactorWarnings, pliegoExtractionSchema } from "../src/index.ts";
+import { groundingIssues, legalFactorWarnings, pliegoExtractionSchema } from "../src/index.ts";
 import type { PliegoExtraction } from "../src/index.ts";
 
 /** Elemento de una lista; falla la prueba si no existe. */
@@ -41,7 +41,7 @@ export const sampleExtraction: PliegoExtraction = {
         valueBasis: "percent-budget",
         maxContracts: 3,
       },
-      citations: cite(34, "máximo tres (3) contratos inscritos en el RUP en la clase 811115"),
+      citations: cite(34, "máximo tres (3) contratos en la clase 811115 que sumen el 100% del presupuesto"),
     },
   ],
   scoringFactors: [
@@ -70,7 +70,7 @@ export const sampleExtraction: PliegoExtraction = {
       citations: cite(41, "0,25% a emprendimientos de mujeres"),
     },
   ],
-  totalPoints: 100,
+  totalPoints: { value: 100, citations: cite(39, "El puntaje máximo total es de cien (100) puntos") },
   pluralBidders: null,
   warnings: [],
 };
@@ -113,10 +113,28 @@ describe("pliegoExtractionSchema (F5-T02)", () => {
     ) as { extraction: unknown };
     const result = pliegoExtractionSchema.safeParse(example.extraction);
     expect(result.error?.issues ?? []).toEqual([]);
+    if (result.success) expect(groundingIssues(result.data)).toEqual([]);
   });
 
   it("rechaza campos inventados por el modelo", () => {
     expect(pliegoExtractionSchema.safeParse({ ...sampleExtraction, score: 95 }).success).toBe(false);
+  });
+});
+
+describe("groundingIssues (OWASP LLM09)", () => {
+  it("no reporta nada si cada valor aparece en su cita", () => {
+    expect(groundingIssues(sampleExtraction)).toEqual([]);
+  });
+
+  it("reporta un umbral o un puntaje que no está en el fragmento citado", () => {
+    const input = structuredClone(sampleExtraction);
+    const rule = at(input.requirements, 0).rule;
+    if (rule) rule.threshold = 1.2;
+    at(input.scoringFactors, 1).maxPoints = 20;
+    expect(groundingIssues(input).map((issue) => issue.path)).toEqual([
+      "requirements.0.rule.threshold",
+      "scoringFactors.1.maxPoints",
+    ]);
   });
 });
 
@@ -135,10 +153,27 @@ describe("legalFactorWarnings (RF-029)", () => {
       maxPoints: 10,
       citations: cite(42, "Factor económico: hasta diez puntos"),
     });
+    input.totalPoints = { value: 134.75, citations: cite(39, "El puntaje máximo total es de 134,75 puntos") };
     const warnings = legalFactorWarnings(input, "Concurso de méritos abierto");
-    expect(warnings).toHaveLength(3);
-    expect(warnings[0]).toContain("F-02: industria nacional pesa 30 %");
-    expect(warnings[1]).toContain("F-03: mipyme pesa 5 %; el tope legal es 0,25 %");
-    expect(warnings[2]).toContain("F-05: el concurso de méritos no puede evaluar el precio");
+    expect(warnings).toEqual([
+      "F-05: el concurso de méritos no puede evaluar el precio como factor.",
+      expect.stringContaining("F-02: industria nacional pesa 22,26 %") as unknown,
+      expect.stringContaining("F-03: mipyme pesa 3,71 %; el tope legal es 0,25 %") as unknown,
+    ]);
+  });
+
+  it("no se calla si falta el puntaje total o no cuadra con la suma de los factores", () => {
+    expect(legalFactorWarnings({ ...sampleExtraction, totalPoints: null })[0]).toContain(
+      "no trae el puntaje total",
+    );
+    const mismatch = {
+      ...sampleExtraction,
+      totalPoints: { value: 1000, citations: cite(39, "El puntaje máximo total es de mil (1000) puntos") },
+    };
+    expect(legalFactorWarnings(mismatch)[0]).toContain("no coincide con el puntaje total");
+    const empty = { ...sampleExtraction, scoringFactors: [], totalPoints: null };
+    expect(legalFactorWarnings(empty)).toContain(
+      "No se pueden verificar los topes legales: el análisis no trae puntajes.",
+    );
   });
 });

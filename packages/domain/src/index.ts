@@ -32,5 +32,7 @@ export {
   requirementSchema,
 } from "./extraction.ts";
 export type { Citation, PliegoExtraction, Requirement, ScheduleEntry, ScoringFactor } from "./extraction.ts";
-export { normalizeForCitation, verifyCitation } from "./citations.ts";
+export { QUOTE_PART_LIMITS, normalizeForCitation, quoteMentionsNumber, verifyCitation } from "./citations.ts";
 export type { CitationCheck } from "./citations.ts";
+export { groundingIssues } from "./grounding.ts";
+export type { GroundingIssue } from "./grounding.ts";

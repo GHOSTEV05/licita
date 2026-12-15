@@ -35,7 +35,7 @@ Esta guía dice cómo anotar un pliego para que sirva de respuesta correcta al e
 | `extraction.schedule[]` | `kind` (`cierre`, `pliego-definitivo`, `observaciones`, `audiencia`, `evaluacion`, `adjudicacion`, `otro`), `value` (ISO 8601 con zona) y `citations[]` |
 | `extraction.requirements[]` | `id` (R-01…), `type` (`juridico`, `financiero`, `organizacional`, `tecnico`, `experiencia`), `description`, `rule` (para indicadores: `indicator`, `comparator`, `threshold`, `unit`), `experience` (para experiencia: `unspscClasses`, `minValue`, `valueBasis`, `maxContracts`, `classMatch`: `any` o `all`), `lots`, `ambiguous`, `citations[]` |
 | `extraction.scoringFactors[]` | `id` (F-01…), `type`, `maxPoints`, `citations[]` |
-| `extraction.totalPoints`, `extraction.pluralBidders`, `extraction.warnings` | Puntaje total del pliego (o `null`), regla de proponentes plurales como texto con cita (o `null`) y avisos (vacío al anotar) |
+| `extraction.totalPoints`, `extraction.pluralBidders`, `extraction.warnings` | Puntaje total del pliego con su cita (`{ value, citations }`, o `null`), regla de proponentes plurales como texto con cita (o `null`) y avisos (vacío al anotar) |
 | `annotation` | `annotator` (iniciales), `date`, `minutes` empleados y `origin` (`humana` o `preanotada-verificada`) |
 
 Cada cita es `{ "document": "<key>", "page": 34, "section": "4.2.1", "quote": "…" }`. La sección es opcional y el fragmento debe tener entre 20 y 400 caracteres.

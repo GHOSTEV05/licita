@@ -139,7 +139,17 @@
         ]
       }
     ],
-    "totalPoints": 100,
+    "totalPoints": {
+      "value": 100,
+      "citations": [
+        {
+          "document": "pliego",
+          "page": 39,
+          "section": "5.1",
+          "quote": "El puntaje máximo total es de cien (100) puntos."
+        }
+      ]
+    },
     "pluralBidders": null,
     "warnings": []
   },
