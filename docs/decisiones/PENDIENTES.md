@@ -22,13 +22,13 @@ Decisiones 🔴 **BLOQUEANTES** que solo Santiago puede tomar. Para responder: e
 | D-014 | Obtención del perfil RUP | A → B — Manual, luego PDF con IA | F1-T09, F6-T02 | ✅ [ADR-0015](adr/0015-perfil-rup-manual-luego-pdf.md) |
 | D-015 | Régimen especial y SECOP I en la ingesta | B — SECOP II con régimen especial marcado | F4-T04 | ✅ [ADR-0016](adr/0016-ingesta-secop2-regimen-especial-marcado.md) |
 | D-016 | Figura jurídica (persona natural o SAS) | Recomendación: C — persona natural en beta, SAS antes de cobrar | F7-T03, F7-T05 | ⏳ |
-| D-017 | Región de alojamiento de los datos | Recomendación: A — EE. UU. | F3-T07 | ⏳ |
-| D-018 | Langfuse en la nube o autoalojado | Recomendación: A — nube con redacción estricta | F8-T02 | ⏳ |
-| D-019 | Retención y uso secundario de datos | Recomendación: A — plazos mínimos, sin uso secundario | F7-T05, F8-T03 | ⏳ |
-| D-020 | Redistribución de documentos de SECOP | Recomendación: A — fragmentos citados + enlace al original | F6-T04 | ⏳ |
-| D-021 | Visibilidad del repo y datos reales en evals | Recomendación: C — público, conjunto dorado real privado | F4-T01, F5-T01 | ⏳ |
-| D-022 | Proveedor de correo transaccional | Recomendación: A — Resend (verificar) | F3-T06, F5-T10 | ⏳ |
-| D-023 | Contratación de la revisión legal | Recomendación: B → A — consultorio + abogado puntual | F7-T06 | ⏳ |
+| D-017 | Región de alojamiento de los datos | A — EE. UU. | F3-T07 | ✅ [ADR-0017](adr/0017-region-datos-eeuu.md) |
+| D-018 | Langfuse en la nube o autoalojado | A — Nube con redacción estricta | F8-T02 | ✅ [ADR-0018](adr/0018-langfuse-nube-redaccion-estricta.md) |
+| D-019 | Retención y uso secundario de datos | C — Fijar plazos tras la revisión legal | F7-T05, F8-T03 | ✅ [ADR-0019](adr/0019-retencion-tras-revision-legal.md) |
+| D-020 | Redistribución de documentos de SECOP | A — Fragmento + enlace a SECOP | F6-T04 | ✅ [ADR-0020](adr/0020-citas-fragmento-enlace-secop.md) |
+| D-021 | Visibilidad del repo y datos reales en evals | C — Público, conjunto dorado real privado | F4-T01, F5-T01 | ✅ [ADR-0021](adr/0021-repo-publico-evals-privadas.md) |
+| D-022 | Proveedor de correo transaccional | A — Resend (verificar) | F3-T06, F5-T10 | ✅ [ADR-0022](adr/0022-correo-transaccional-resend.md) |
+| D-023 | Contratación de la revisión legal | D — Conocidos con experiencia en consultorios | F7-T06 | ✅ [ADR-0023](adr/0023-revision-legal-con-conocidos.md) |
 
 ---
 
@@ -59,188 +59,13 @@ La política de tratamiento de datos, el aviso de privacidad, los términos, el 
 
 ---
 
-### D-017 — Región de alojamiento de los datos
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-14
-- **Categoría:** infraestructura
-- **Bloquea:** F3-T07
-
-**Contexto**
-El [ADR-0009](adr/0009-hosting-paas.md) dejó como 🟡 la elección entre Railway/Render y Neon/Supabase, pero la **región** donde quedan la base de datos, el almacenamiento y la app tiene impacto legal. Alojar datos personales fuera de Colombia implica una transmisión internacional (Decreto 1377, arts. 24-25), y la SIC mantiene una lista de países con nivel adecuado de protección (⚠ vigencia por verificar). Ver DD-L2 en [tratamiento-datos.md](../legal/tratamiento-datos.md#10-decisiones-detectadas).
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **EE. UU.** | Mayor oferta y menor precio en los PaaS; país incluido en la lista de la SIC; los proveedores del LLM también están allí | Latencia algo mayor desde Colombia | Bajo; migrar de región = migrar la base |
-| B | **Unión Europea** | Estándar alto de protección (RGPD); país en la lista de la SIC | Más latencia; no aporta ventaja legal adicional en Colombia | Bajo |
-| C | **Sudamérica** (p. ej. São Paulo), si el proveedor la ofrece | Menor latencia | Menor oferta en los PaaS; ⚠ verificar si el país está en la lista de la SIC | Medio |
-
-**Recomendación de Claude:** **A — EE. UU.**, porque concentra la oferta de los PaaS, coincide con la jurisdicción del proveedor del LLM y está en la lista de la SIC (⚠ por verificar vigencia). Con contratos de transmisión con cada encargado (LEG-16).
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
-
-### D-018 — Langfuse en la nube o autoalojado
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-14
-- **Categoría:** infraestructura
-- **Bloquea:** F8-T02
-
-**Contexto**
-El [ADR-0010](adr/0010-observabilidad-llm-langfuse.md) dejó como 🟡 si Langfuse se usa en la nube o autoalojado. El análisis legal ([tratamiento-datos.md](../legal/tratamiento-datos.md#10-decisiones-detectadas), DD-L3) lo reclasifica a 🔴: en la nube es un nuevo encargado con transmisión internacional y acuerdo de tratamiento (DPA), y puede tener costo. Autoalojarlo es otro servicio que operar.
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Langfuse en la nube** con redacción estricta (solo IDs; ningún dato personal en las trazas) | Sin operación; plan gratuito para empezar (⚠ verificar límites vigentes) | Nuevo encargado y DPA; dependencia de su plan gratuito | Bajo; se puede autoalojar después |
-| B | **Autoalojado** en el mismo PaaS | Los datos no salen de la infraestructura propia | Más servicios que operar y pagar (Langfuse requiere varias piezas) | Costo de infraestructura |
-| C | **Solo OpenTelemetry propio** en el MVP, Langfuse después | Sin nuevo encargado | Hay que construir los paneles de costo y evals | Tiempo de desarrollo |
-
-**Recomendación de Claude:** **A**, con redacción obligatoria antes de enviar la traza (los pliegos son públicos y del perfil solo viajan IDs) y DPA firmado. Si la revisión legal lo objeta, se pasa a B sin cambiar el código, gracias a la interfaz propia del ADR-0010.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
-
-### D-019 — Retención y uso secundario de datos de clientes
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-14
-- **Categoría:** legal
-- **Bloquea:** F7-T05, F8-T03
-
-**Contexto**
-La política de tratamiento debe declarar finalidades y plazos de conservación. [tratamiento-datos.md §3](../legal/tratamiento-datos.md#3-inventario-de-datos-personales) propone plazos por tipo de dato. También hay que decidir si los datos de los clientes (perfiles, análisis, correcciones) se usan para mejorar el producto o para evals. Ver DD-L4.
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Plazos mínimos de la §3 y ningún uso secundario** | Riesgo legal mínimo; mensaje de confianza para los clientes | No se aprovechan las correcciones de los usuarios para mejorar las evals | Fácil ampliar después con nueva autorización |
-| B | Plazos de la §3 + **uso agregado y anonimizado** con autorización específica | Mejora del producto con datos reales | Autorización adicional; hay que garantizar la anonimización | Medio |
-| C | **Esperar al abogado** antes de fijar plazos | Plazos validados | Retrasa la política de tratamiento | Bajo |
-
-**Recomendación de Claude:** **A en el MVP**, con el abogado validando los plazos (sin bloquear). Las evals se construyen con pliegos públicos y perfiles sintéticos, así que no necesitan datos de clientes. B se reevalúa con clientes reales.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
-
-### D-020 — Redistribución de documentos y datos de SECOP
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-14
-- **Categoría:** legal
-- **Bloquea:** F6-T04
-
-**Contexto**
-Los datasets de SECOP II en datos.gov.co están bajo **CC BY-SA 4.0**: se permite el uso comercial con atribución y «compartir igual». Los PDF de los procesos son documentos públicos, pero su redistribución desde Licita (visor de citas de F6-T04) y el alcance de «compartir igual» sobre datos derivados necesitan criterio legal. Ver DD-L5 en [tratamiento-datos.md §6](../legal/tratamiento-datos.md#6-datos-abiertos-de-secop-reutilización-comercial-y-datos-personales).
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Mostrar solo fragmentos citados** con página y **enlazar al PDF original** en SECOP | Mínima redistribución; cita verificable en la fuente oficial | La navegación depende de que SECOP esté disponible y del enlace estable | Bajo |
-| B | **Servir el PDF desde Licita** con atribución | Mejor experiencia: el visor salta a la página exacta | Redistribuye documentos que pueden contener datos personales | Medio |
-| C | B + **publicar los datos derivados bajo CC BY-SA** | Contribución abierta y valor de portafolio | Obliga a licenciar lo derivado y puede exponer trabajo propio | Alto |
-
-**Recomendación de Claude:** **A en el MVP**, guardando los PDF internamente solo para el análisis. Preguntar al abogado si B es viable (pregunta añadida a la §9) antes de cambiar el visor.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
-
-### D-021 — Visibilidad del repositorio y datos reales en fixtures y evals
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-14
-- **Categoría:** legal
-- **Bloquea:** F4-T01, F5-T01
-
-**Contexto**
-El repositorio es parte del portafolio (conviene que sea público), pero F4-T01 guarda respuestas reales de SECOP como fixtures y F5-T01 anota pliegos reales. Esos datos pueden contener datos personales (el dataset de contratos incluye cédulas, género y cuentas bancarias) y material licenciado. Ver DD-L6.
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Repositorio privado** | Sin riesgo de redistribución | Pierde valor de portafolio | Bajo; hacerlo público después exige limpiar el historial |
-| B | **Público con fixtures redactados o sintéticos** y conjunto dorado también redactado | Portafolio visible y sin datos personales | Trabajo extra de redacción; el conjunto dorado redactado puede perder realismo | Medio |
-| C | **Público, con el conjunto dorado real fuera del repo** (almacenamiento privado) y fixtures redactados | Portafolio visible; evals con pliegos reales | Las evals no son reproducibles por terceros sin acceso | Medio |
-
-**Recomendación de Claude:** **C**. El código y los fixtures redactados van públicos; los pliegos reales anotados quedan en almacenamiento privado, y en el repo solo se publican métricas y unos pocos ejemplos redactados. Cualquier opción pública requiere revisar el historial antes de publicar.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
-
-### D-022 — Proveedor de correo transaccional
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-14
-- **Categoría:** infraestructura
-- **Bloquea:** F3-T06, F5-T10
-
-**Contexto**
-Las alertas (F5-T10) y la verificación de cuenta y recuperación de contraseña (F3-T06) envían correos. El proveedor es un nuevo encargado de datos personales (correos de los usuarios) y puede tener costo. No existía decisión ni tarea. Ver DD-L7. Los precios y planes gratuitos cambian: ⚠ verificar antes de decidir.
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Resend** | API moderna con SDK de Node/TS; plan gratuito para empezar (⚠ verificar límites) | Proveedor joven | Bajo; reversible con interfaz `Mailer` |
-| B | **Amazon SES** | Muy barato por volumen; estándar | Configuración más pesada; salir del sandbox requiere solicitud | Bajo |
-| C | **Postmark** | Excelente entregabilidad para correo transaccional | Sin plan gratuito permanente (⚠ verificar) | $ |
-| D | **Brevo** | Plan gratuito diario; también sirve para correo de marketing | API menos enfocada en lo transaccional | Bajo |
-
-**Recomendación de Claude:** **A — Resend** detrás de una interfaz `Mailer`, verificando antes sus límites, la región de los datos y el DPA. SES es la alternativa si crece el volumen.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
-
-### D-023 — Contratación de la revisión legal
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-14
-- **Categoría:** legal
-- **Bloquea:** F7-T06
-
-**Contexto**
-[tratamiento-datos.md](../legal/tratamiento-datos.md) tiene 21 obligaciones marcadas «⚖ revisar con abogado» y 20 preguntas para el abogado (§9). Sin esa revisión no se deben publicar la política, el aviso ni los términos, ni lanzar con usuarios reales. Tiene costo. Ver DD-L8.
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Abogado independiente** de protección de datos y tecnología, por horas | Experto; responde rápido | Costo por horas | $$ |
-| B | **Consultorio jurídico universitario** | Gratis o muy barato | Tiempos largos; calidad variable; puede no cubrir temas especializados | Gratis |
-| C | **Plantillas comerciales** de política y términos + revisión puntual | Barato y rápido | Las plantillas no cubren lo específico de IA ni el uso de datos de SECOP | $ |
-
-**Recomendación de Claude:** **B primero y A puntual** para lo que quede abierto (transmisión internacional al LLM, licencia CC BY-SA, datos sensibles). Llevar el documento con las preguntas de la §9 reduce las horas facturables.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
-
 ## Provisionales 🟡
 
 Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuando quieras.
 
 | Fecha | Decisión | Default elegido | Dónde | Revisar cuando |
 |---|---|---|---|---|
+| 2026-12-14 | Ubicación del conjunto dorado real (privado) | Carpeta local fuera del repo + copia en el almacenamiento S3-compatible | [ADR-0021](adr/0021-repo-publico-evals-privadas.md) | F5-T01 |
 
 ## Resueltas
 
@@ -608,3 +433,171 @@ Las entidades de **régimen especial** (empresas de servicios públicos, univers
 
 **Decisión de Santiago:** B — SECOP II completo, con el régimen especial marcado y aviso en el score. (2026-12-14)
 
+---
+
+### D-017 — Región de alojamiento de los datos
+
+- **Estado:** ✅ Resuelta → [ADR-0017](adr/0017-region-datos-eeuu.md)
+- **Fecha:** 2026-12-14
+- **Categoría:** infraestructura
+- **Bloquea:** F3-T07
+
+**Contexto**
+El [ADR-0009](adr/0009-hosting-paas.md) dejó como 🟡 la elección entre Railway/Render y Neon/Supabase, pero la **región** donde quedan la base de datos, el almacenamiento y la app tiene impacto legal. Alojar datos personales fuera de Colombia implica una transmisión internacional (Decreto 1377, arts. 24-25), y la SIC mantiene una lista de países con nivel adecuado de protección (⚠ vigencia por verificar). Ver DD-L2 en [tratamiento-datos.md](../legal/tratamiento-datos.md#10-decisiones-detectadas).
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **EE. UU.** | Mayor oferta y menor precio en los PaaS; país incluido en la lista de la SIC; los proveedores del LLM también están allí | Latencia algo mayor desde Colombia | Bajo; migrar de región = migrar la base |
+| B | **Unión Europea** | Estándar alto de protección (RGPD); país en la lista de la SIC | Más latencia; no aporta ventaja legal adicional en Colombia | Bajo |
+| C | **Sudamérica** (p. ej. São Paulo), si el proveedor la ofrece | Menor latencia | Menor oferta en los PaaS; ⚠ verificar si el país está en la lista de la SIC | Medio |
+
+**Recomendación de Claude:** **A — EE. UU.**, porque concentra la oferta de los PaaS, coincide con la jurisdicción del proveedor del LLM y está en la lista de la SIC (⚠ por verificar vigencia). Con contratos de transmisión con cada encargado (LEG-16).
+
+**Decisión de Santiago:** A — EE. UU. (2026-12-14)
+
+---
+
+### D-018 — Langfuse en la nube o autoalojado
+
+- **Estado:** ✅ Resuelta → [ADR-0018](adr/0018-langfuse-nube-redaccion-estricta.md)
+- **Fecha:** 2026-12-14
+- **Categoría:** infraestructura
+- **Bloquea:** F8-T02
+
+**Contexto**
+El [ADR-0010](adr/0010-observabilidad-llm-langfuse.md) dejó como 🟡 si Langfuse se usa en la nube o autoalojado. El análisis legal ([tratamiento-datos.md](../legal/tratamiento-datos.md#10-decisiones-detectadas), DD-L3) lo reclasifica a 🔴: en la nube es un nuevo encargado con transmisión internacional y acuerdo de tratamiento (DPA), y puede tener costo. Autoalojarlo es otro servicio que operar.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Langfuse en la nube** con redacción estricta (solo IDs; ningún dato personal en las trazas) | Sin operación; plan gratuito para empezar (⚠ verificar límites vigentes) | Nuevo encargado y DPA; dependencia de su plan gratuito | Bajo; se puede autoalojar después |
+| B | **Autoalojado** en el mismo PaaS | Los datos no salen de la infraestructura propia | Más servicios que operar y pagar (Langfuse requiere varias piezas) | Costo de infraestructura |
+| C | **Solo OpenTelemetry propio** en el MVP, Langfuse después | Sin nuevo encargado | Hay que construir los paneles de costo y evals | Tiempo de desarrollo |
+
+**Recomendación de Claude:** **A**, con redacción obligatoria antes de enviar la traza (los pliegos son públicos y del perfil solo viajan IDs) y DPA firmado. Si la revisión legal lo objeta, se pasa a B sin cambiar el código, gracias a la interfaz propia del ADR-0010.
+
+**Decisión de Santiago:** A — Langfuse en la nube con redacción estricta (solo IDs, sin datos personales en las trazas) y DPA. (2026-12-14)
+
+---
+
+### D-019 — Retención y uso secundario de datos de clientes
+
+- **Estado:** ✅ Resuelta → [ADR-0019](adr/0019-retencion-tras-revision-legal.md)
+- **Fecha:** 2026-12-14
+- **Categoría:** legal
+- **Bloquea:** F7-T05, F8-T03
+
+**Contexto**
+La política de tratamiento debe declarar finalidades y plazos de conservación. [tratamiento-datos.md §3](../legal/tratamiento-datos.md#3-inventario-de-datos-personales) propone plazos por tipo de dato. También hay que decidir si los datos de los clientes (perfiles, análisis, correcciones) se usan para mejorar el producto o para evals. Ver DD-L4.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Plazos mínimos de la §3 y ningún uso secundario** | Riesgo legal mínimo; mensaje de confianza para los clientes | No se aprovechan las correcciones de los usuarios para mejorar las evals | Fácil ampliar después con nueva autorización |
+| B | Plazos de la §3 + **uso agregado y anonimizado** con autorización específica | Mejora del producto con datos reales | Autorización adicional; hay que garantizar la anonimización | Medio |
+| C | **Esperar al abogado** antes de fijar plazos | Plazos validados | Retrasa la política de tratamiento | Bajo |
+
+**Recomendación de Claude:** **A en el MVP**, con el abogado validando los plazos (sin bloquear). Las evals se construyen con pliegos públicos y perfiles sintéticos, así que no necesitan datos de clientes. B se reevalúa con clientes reales.
+
+**Decisión de Santiago:** C — Esperar al abogado antes de fijar plazos de retención y uso secundario. (2026-12-14)
+
+---
+
+### D-020 — Redistribución de documentos y datos de SECOP
+
+- **Estado:** ✅ Resuelta → [ADR-0020](adr/0020-citas-fragmento-enlace-secop.md)
+- **Fecha:** 2026-12-14
+- **Categoría:** legal
+- **Bloquea:** F6-T04
+
+**Contexto**
+Los datasets de SECOP II en datos.gov.co están bajo **CC BY-SA 4.0**: se permite el uso comercial con atribución y «compartir igual». Los PDF de los procesos son documentos públicos, pero su redistribución desde Licita (visor de citas de F6-T04) y el alcance de «compartir igual» sobre datos derivados necesitan criterio legal. Ver DD-L5 en [tratamiento-datos.md §6](../legal/tratamiento-datos.md#6-datos-abiertos-de-secop-reutilización-comercial-y-datos-personales).
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Mostrar solo fragmentos citados** con página y **enlazar al PDF original** en SECOP | Mínima redistribución; cita verificable en la fuente oficial | La navegación depende de que SECOP esté disponible y del enlace estable | Bajo |
+| B | **Servir el PDF desde Licita** con atribución | Mejor experiencia: el visor salta a la página exacta | Redistribuye documentos que pueden contener datos personales | Medio |
+| C | B + **publicar los datos derivados bajo CC BY-SA** | Contribución abierta y valor de portafolio | Obliga a licenciar lo derivado y puede exponer trabajo propio | Alto |
+
+**Recomendación de Claude:** **A en el MVP**, guardando los PDF internamente solo para el análisis. Preguntar al abogado si B es viable (pregunta añadida a la §9) antes de cambiar el visor.
+
+**Decisión de Santiago:** A — Mostrar fragmentos citados con página y enlazar al PDF original en SECOP; pasar a B solo si el abogado lo aprueba. (2026-12-14)
+
+---
+
+### D-021 — Visibilidad del repositorio y datos reales en fixtures y evals
+
+- **Estado:** ✅ Resuelta → [ADR-0021](adr/0021-repo-publico-evals-privadas.md)
+- **Fecha:** 2026-12-14
+- **Categoría:** legal
+- **Bloquea:** F4-T01, F5-T01
+
+**Contexto**
+El repositorio es parte del portafolio (conviene que sea público), pero F4-T01 guarda respuestas reales de SECOP como fixtures y F5-T01 anota pliegos reales. Esos datos pueden contener datos personales (el dataset de contratos incluye cédulas, género y cuentas bancarias) y material licenciado. Ver DD-L6.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Repositorio privado** | Sin riesgo de redistribución | Pierde valor de portafolio | Bajo; hacerlo público después exige limpiar el historial |
+| B | **Público con fixtures redactados o sintéticos** y conjunto dorado también redactado | Portafolio visible y sin datos personales | Trabajo extra de redacción; el conjunto dorado redactado puede perder realismo | Medio |
+| C | **Público, con el conjunto dorado real fuera del repo** (almacenamiento privado) y fixtures redactados | Portafolio visible; evals con pliegos reales | Las evals no son reproducibles por terceros sin acceso | Medio |
+
+**Recomendación de Claude:** **C**. El código y los fixtures redactados van públicos; los pliegos reales anotados quedan en almacenamiento privado, y en el repo solo se publican métricas y unos pocos ejemplos redactados. Cualquier opción pública requiere revisar el historial antes de publicar.
+
+**Decisión de Santiago:** C — Repositorio público; el conjunto dorado con pliegos reales queda en almacenamiento privado y los fixtures del repo van redactados. (2026-12-14)
+
+---
+
+### D-022 — Proveedor de correo transaccional
+
+- **Estado:** ✅ Resuelta → [ADR-0022](adr/0022-correo-transaccional-resend.md)
+- **Fecha:** 2026-12-14
+- **Categoría:** infraestructura
+- **Bloquea:** F3-T06, F5-T10
+
+**Contexto**
+Las alertas (F5-T10) y la verificación de cuenta y recuperación de contraseña (F3-T06) envían correos. El proveedor es un nuevo encargado de datos personales (correos de los usuarios) y puede tener costo. No existía decisión ni tarea. Ver DD-L7. Los precios y planes gratuitos cambian: ⚠ verificar antes de decidir.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Resend** | API moderna con SDK de Node/TS; plan gratuito para empezar (⚠ verificar límites) | Proveedor joven | Bajo; reversible con interfaz `Mailer` |
+| B | **Amazon SES** | Muy barato por volumen; estándar | Configuración más pesada; salir del sandbox requiere solicitud | Bajo |
+| C | **Postmark** | Excelente entregabilidad para correo transaccional | Sin plan gratuito permanente (⚠ verificar) | $ |
+| D | **Brevo** | Plan gratuito diario; también sirve para correo de marketing | API menos enfocada en lo transaccional | Bajo |
+
+**Recomendación de Claude:** **A — Resend** detrás de una interfaz `Mailer`, verificando antes sus límites, la región de los datos y el DPA. SES es la alternativa si crece el volumen.
+
+**Decisión de Santiago:** A — Resend, verificando antes límites, región de datos y DPA. (2026-12-14)
+
+---
+
+### D-023 — Contratación de la revisión legal
+
+- **Estado:** ✅ Resuelta → [ADR-0023](adr/0023-revision-legal-con-conocidos.md)
+- **Fecha:** 2026-12-14
+- **Categoría:** legal
+- **Bloquea:** F7-T06
+
+**Contexto**
+[tratamiento-datos.md](../legal/tratamiento-datos.md) tiene 21 obligaciones marcadas «⚖ revisar con abogado» y 20 preguntas para el abogado (§9). Sin esa revisión no se deben publicar la política, el aviso ni los términos, ni lanzar con usuarios reales. Tiene costo. Ver DD-L8.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Abogado independiente** de protección de datos y tecnología, por horas | Experto; responde rápido | Costo por horas | $$ |
+| B | **Consultorio jurídico universitario** | Gratis o muy barato | Tiempos largos; calidad variable; puede no cubrir temas especializados | Gratis |
+| C | **Plantillas comerciales** de política y términos + revisión puntual | Barato y rápido | Las plantillas no cubren lo específico de IA ni el uso de datos de SECOP | $ |
+
+**Recomendación de Claude:** **B primero y A puntual** para lo que quede abierto (transmisión internacional al LLM, licencia CC BY-SA, datos sensibles). Llevar el documento con las preguntas de la §9 reduce las horas facturables.
+
+**Decisión de Santiago:** «Solo tengo acceso a conocidos con experiencia en consultorios jurídicos y algunos egresados» — revisión con conocidos (egresados con experiencia en consultorios jurídicos). (2026-12-14)

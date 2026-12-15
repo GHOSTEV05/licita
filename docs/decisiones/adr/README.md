@@ -20,3 +20,10 @@ Formato [MADR](https://adr.github.io/madr/). Plantilla: [0000-plantilla-madr.md]
 | [0014](0014-proponentes-plurales-fuera-del-mvp.md) | Proponentes plurales fuera del MVP, con el modelo preparado | aceptado | 2026-12-14 |
 | [0015](0015-perfil-rup-manual-luego-pdf.md) | Perfil RUP por captura manual y luego PDF con IA | aceptado | 2026-12-14 |
 | [0016](0016-ingesta-secop2-regimen-especial-marcado.md) | Ingesta de SECOP II completo con régimen especial marcado | aceptado | 2026-12-14 |
+| [0017](0017-region-datos-eeuu.md) | Los datos se alojan en una región de EE. UU. | aceptado | 2026-12-14 |
+| [0018](0018-langfuse-nube-redaccion-estricta.md) | Langfuse en la nube con redacción estricta de las trazas | aceptado | 2026-12-14 |
+| [0019](0019-retencion-tras-revision-legal.md) | Plazos de retención y uso secundario tras la revisión legal | aceptado | 2026-12-14 |
+| [0020](0020-citas-fragmento-enlace-secop.md) | Citas con fragmento y enlace al PDF original en SECOP | aceptado | 2026-12-14 |
+| [0021](0021-repo-publico-evals-privadas.md) | Repositorio público con el conjunto dorado real privado | aceptado | 2026-12-14 |
+| [0022](0022-correo-transaccional-resend.md) | Correo transaccional con Resend detrás de Mailer | aceptado | 2026-12-14 |
+| [0023](0023-revision-legal-con-conocidos.md) | Revisión legal con conocidos con experiencia en consultorios | aceptado | 2026-12-14 |
