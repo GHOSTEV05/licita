@@ -63,7 +63,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `
 - [ ] **F5-T06** Extracción estructurada de requisitos con citas, prompts versionados y defensa contra prompt injection. dep: F5-T02, F5-T05
 - [ ] **F5-T07** Scoring de compatibilidad explicable (reglas deterministas + LLM) con citas. dep: F5-T06
 - [ ] **F5-T08** Runner de evals, métricas y umbral de regresión en CI. dep: F5-T01, F5-T06
-- [ ] **F5-T09** Medición y control de costos (tokens por pliego, caché, presupuestos por tenant) en `docs/ia/costos.md`. CA: incluye la evaluación de un canal tipo conector/MCP para asistentes de IA (DD-C4 de `competencia.md`). dep: F5-T06
+- [ ] **F5-T09** Medición y control de costos (tokens por pliego, caché, presupuestos por tenant) en `docs/ia/costos.md`. CA: incluye la evaluación de un canal tipo conector/MCP para asistentes de IA (DD-C4 de `docs/negocio/anexos/competencia-detallada.md`). dep: F5-T06
 - [ ] **F5-T10** Alertas de oportunidades (coincidencia perfil ↔ proceso, canales y frecuencia). dep: F5-T07, F4-T06
 
 ## Fase 6 — Frontend
