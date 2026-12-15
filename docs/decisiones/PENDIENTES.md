@@ -29,6 +29,9 @@ Decisiones 🔴 **BLOQUEANTES** que solo Santiago puede tomar. Para responder: e
 | D-021 | Visibilidad del repo y datos reales en evals | C — Público, conjunto dorado real privado | F4-T01, F5-T01 | ✅ [ADR-0021](adr/0021-repo-publico-evals-privadas.md) |
 | D-022 | Proveedor de correo transaccional | A — Resend (verificar) | F3-T06, F5-T10 | ✅ [ADR-0022](adr/0022-correo-transaccional-resend.md) |
 | D-023 | Contratación de la revisión legal | D — Conocidos con experiencia en consultorios | F7-T06 | ✅ [ADR-0023](adr/0023-revision-legal-con-conocidos.md) |
+| D-024 | Posicionamiento frente a competidores con IA | Recomendación: B — calidad verificable (evals publicadas), con D como red | F1-T03 | ⏳ |
+| D-025 | Marca comercial (colisión con «Licita») | Recomendación: C — nombre interno; marca antes del lanzamiento | F7-T05, F8-T03 | ⏳ |
+| D-026 | Cuentas con varias empresas (consultores) | Recomendación: B — modelo preparado, plan en F7-T01 | F2-T03, F7-T01 | ⏳ |
 
 ---
 
@@ -53,6 +56,82 @@ La política de tratamiento de datos, el aviso de privacidad, los términos, el 
 | C | **Persona natural en la beta privada, SAS antes de cobrar** | Sin costo mientras no haya ingresos; protección cuando hay clientes que pagan | Hay que migrar documentos legales una vez | Medio |
 
 **Recomendación de Claude:** **C**, sujeta a lo que diga el contador (preguntas de ADR-0011). Mientras no se cobre, el riesgo es bajo y la SAS se constituye cuando haya ingresos que la justifiquen.
+
+**Decisión de Santiago:**
+<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+
+---
+
+### D-024 — Posicionamiento frente a competidores con IA
+
+- **Estado:** ⏳ Pendiente
+- **Fecha:** 2026-12-14
+- **Categoría:** negocio
+- **Bloquea:** F1-T03
+
+**Contexto**
+El análisis de competencia ([competencia.md](../negocio/competencia.md)) encontró **al menos 7 productos colombianos que analizan pliegos de SECOP II con IA**: Licitarus, Licitta, Yiki AI, Highteck, iaLicitaciones, Pura Licitación y El País Licita Pro. Tres de ellos declaran hacer lo central de Licita: cruce con el RUP, veredicto por requisito y cita a la página del pliego. Los precios van de COP 18.750/mes (solo alertas) a COP 99.000 + IVA por 20 análisis con citas, y hasta COP 1.500.000/mes. **Las citas y el cruce con el RUP ya no diferencian a Licita.** Los diferenciadores posibles (puntaje legal estimado con cita a la norma, exactitud medida y publicada, nicho TI) son afirmaciones de marketing ajenas que aún no se han comparado en producto. Esta decisión define la propuesta de valor del Lean Canvas (F1-T03) y, con ella, el resto del modelo de negocio.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Mantener ADR-0006** tal cual: MVP de TI con análisis y score con citas | Sin cambios de plan | Producto parecido a otros ya en el mercado; difícil de vender | Bajo ahora; alto si no se vende |
+| B | **Diferenciación por calidad verificable**: exactitud medida con evals y **publicada**, puntaje legal con cita a la norma, explicación honesta de la incertidumbre, nicho TI | Nadie publica métricas; se alinea con el portafolio de AI Engineering; difícil de copiar sin un conjunto dorado | No está probado que las pymes paguen por precisión medida; hay que sostener la calidad | Medio |
+| C | **Reenfocar en consultores de licitaciones TI** (multiempresa, volumen) | Segmento que paga más y usa la herramienta a diario | Licitta y Licitarus ya tienen planes para consultores; mercado más pequeño | Medio; afecta el modelo de datos (ver D-026) |
+| D | **Priorizar el valor de portafolio** y aceptar una facturación modesta | Objetivo (a) asegurado; menos presión comercial | Se debilita el objetivo (b) de facturar | Bajo |
+
+**Recomendación de Claude:** **B, con D como red de seguridad.** La calidad medida y publicada es lo único que ningún competidor muestra, y es justo lo que da valor al portafolio. Antes de confirmar, conviene hacer la prueba comparativa F1-T11: probar con los planes gratuitos de Licitta y Leadcitaciones (y otros si tienen prueba gratuita) usando 2-3 pliegos de TI, para ver si su calidad real deja espacio. Si la prueba muestra que ya son muy precisos, se reconsidera C o D.
+
+**Decisión de Santiago:**
+<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+
+---
+
+### D-025 — Marca comercial: colisión con el nombre «Licita»
+
+- **Estado:** ⏳ Pendiente
+- **Fecha:** 2026-12-14
+- **Categoría:** marca
+- **Bloquea:** F7-T05, F8-T03
+
+**Contexto**
+Existen **«Licitta»** (licitta.co, competidor directo con IA) y **«El País Licita»** (producto del diario El País con la Cámara de Comercio de Cali), y nombres cercanos como Licitarus e iaLicitaciones. Usar «Licita» como marca comercial puede confundir a los clientes y chocar con derechos marcarios (búsqueda en la SIC pendiente). El repositorio y la documentación ya usan «Licita» como nombre del proyecto. El dominio del remitente de correo ([ADR-0022](adr/0022-correo-transaccional-resend.md)) y las páginas legales dependen de la marca.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Mantener «Licita»** tras buscar antecedentes en la SIC | Sin cambios | Confusión casi segura con Licitta y El País Licita; riesgo de oposición | Cambiar después del lanzamiento es caro |
+| B | **Cambiar de nombre ya** | Se evita invertir en una marca débil | Hay que renombrar repo y documentos ahora, sin saber aún el posicionamiento (D-024) | Medio |
+| C | **«Licita» como nombre interno del proyecto**; la marca comercial se decide antes de las páginas legales y el lanzamiento, junto con la búsqueda en la SIC y el dominio | No frena el trabajo; el nombre se elige cuando el posicionamiento esté claro | Habrá un renombrado visible (landing, correos, documentos legales) | Bajo ahora |
+
+**Recomendación de Claude:** **C.** El código y la documentación interna pueden seguir llamándose Licita sin riesgo. La marca comercial se elige después de D-024, con búsqueda de antecedentes en la SIC (consulta gratuita en su sitio) y verificación de dominio.
+
+**Decisión de Santiago:**
+<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+
+---
+
+### D-026 — Cuentas con varias empresas (consultores)
+
+- **Estado:** ⏳ Pendiente
+- **Fecha:** 2026-12-14
+- **Categoría:** negocio
+- **Bloquea:** F2-T03, F7-T01
+
+**Contexto**
+Los consultores de licitaciones (usuarios previstos en CLAUDE.md) gestionan varias empresas cliente. Licitta (COP 490.000 + IVA por 5 empresas) y Licitarus ya ofrecen planes para ellos. Que una cuenta tenga varias empresas cambia el modelo de datos (F2-T03), el aislamiento multi-tenant y los planes (F7-T01). Prepararlo en el modelo desde el inicio es barato; añadirlo después obliga a migrar datos.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Una empresa por cuenta** en todo el MVP | Modelo más simple | Excluye a los consultores; migración costosa después | Alto si se añade luego |
+| B | **El modelo admite varias empresas por cuenta desde F2-T03**; la UI del MVP gestiona una sola y el plan para consultores se define en F7-T01 | Barato ahora; abre la puerta a C de D-024 sin migraciones | Algo más de complejidad en el aislamiento (cuenta → empresas) | Bajo |
+| C | **Plan para consultores completo en el MVP** | Sirve a un segmento que paga más | Más alcance en el MVP | Medio |
+
+**Recomendación de Claude:** **B.** Cuesta poco en el diseño, cubre ambas salidas de D-024 y no amplía el MVP.
 
 **Decisión de Santiago:**
 <!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->

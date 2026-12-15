@@ -8,8 +8,9 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `
 ## Fase 1 — Negocio y requisitos
 
 - [x] **F1-T01** Glosario y modelo del dominio de contratación pública (SECOP II, modalidades, habilitantes, RUP, UNSPSC, OCDS) en `docs/negocio/dominio.md`. CA: fuentes normativas citadas; glosario de CLAUDE.md ampliado y coherente. ✅ 2026-12-14
-- [ ] **F1-T02** Análisis de competidores y alternativas (servicios de alertas de licitaciones, consultores, búsqueda manual en SECOP) en `docs/negocio/competencia.md`. CA: ≥5 alternativas con precio público si existe, fuentes y diferenciadores. dep: F1-T01
-- [ ] **F1-T03** Lean Canvas en `docs/negocio/lean-canvas.md`. CA: 9 bloques; supuestos marcados; precios como opciones con referencia a D-006. dep: F1-T02
+- [x] **F1-T02** Análisis de competidores y alternativas (servicios de alertas de licitaciones, consultores, búsqueda manual en SECOP) en `docs/negocio/competencia.md`. CA: ≥5 alternativas con precio público si existe, fuentes y diferenciadores. dep: F1-T01 ✅ 2026-12-14
+- [ ] **F1-T11** Prueba comparativa de competidores con IA: protocolo de prueba (Claude) y ejecución con planes gratuitos de Licitta, Leadcitaciones y otros con prueba gratuita sobre 2-3 pliegos de TI (Santiago crea las cuentas; sin pagos). Resultados en `docs/negocio/prueba-competidores.md`. CA: misma rúbrica para todos (exactitud de habilitantes, citas, errores). Insumo para D-024. dep: F1-T02
+- [ ] **F1-T03** Lean Canvas en `docs/negocio/lean-canvas.md`. CA: 9 bloques; supuestos marcados; precios como opciones con referencia a D-006. dep: F1-T02 [BLOQUEADA por D-024]
 - [ ] **F1-T04** Business Model Canvas en `docs/negocio/business-model-canvas.md`. CA: 9 bloques, coherente con Lean Canvas. dep: F1-T03
 - [ ] **F1-T05** Personas y mapa de viaje (gerente pyme, analista comercial, consultor) en `docs/requisitos/personas.md`. dep: F1-T01
 - [ ] **F1-T06** BPMN 2.0 «as-is» y «to-be» del proceso de una pyme para encontrar, evaluar y presentarse a un proceso, en `docs/requisitos/bpmn/`. CA: XML BPMN 2.0 válido (abre en bpmn.io) + descripción. dep: F1-T05
@@ -22,7 +23,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `
 
 - [ ] **F2-T01** arc42 secciones 1-5 (objetivos, restricciones, contexto, estrategia de solución con decisiones pendientes encapsuladas, bloques) en `docs/arquitectura/arc42.md`. dep: F1-T08
 - [ ] **F2-T02** C4 nivel 1 (contexto) y nivel 2 (contenedores) con tecnologías genéricas. dep: F2-T01
-- [ ] **F2-T03** Modelo de dominio UML (clases) y diagramas de secuencia de ingesta y análisis de pliego. dep: F2-T01
+- [ ] **F2-T03** Modelo de dominio UML (clases) y diagramas de secuencia de ingesta y análisis de pliego. dep: F2-T01 [BLOQUEADA por D-026]
 - [ ] **F2-T04** Escenarios de calidad ISO/IEC 25010 (arc42 §10): precisión de extracción, latencia de análisis, costo por pliego, disponibilidad, seguridad multi-tenant. dep: F2-T01
 - [ ] **F2-T05** Modelo de amenazas STRIDE con diagrama de flujo de datos en `docs/seguridad/modelo-amenazas.md`. dep: F2-T02
 - [ ] **F2-T06** Matriz OWASP ASVS L2 aplicable + OWASP Top 10 en `docs/seguridad/asvs-l2.md`. dep: F2-T05
@@ -62,7 +63,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `
 - [ ] **F5-T06** Extracción estructurada de requisitos con citas, prompts versionados y defensa contra prompt injection. dep: F5-T02, F5-T05
 - [ ] **F5-T07** Scoring de compatibilidad explicable (reglas deterministas + LLM) con citas. dep: F5-T06
 - [ ] **F5-T08** Runner de evals, métricas y umbral de regresión en CI. dep: F5-T01, F5-T06
-- [ ] **F5-T09** Medición y control de costos (tokens por pliego, caché, presupuestos por tenant) en `docs/ia/costos.md`. dep: F5-T06
+- [ ] **F5-T09** Medición y control de costos (tokens por pliego, caché, presupuestos por tenant) en `docs/ia/costos.md`. CA: incluye la evaluación de un canal tipo conector/MCP para asistentes de IA (DD-C4 de `competencia.md`). dep: F5-T06
 - [ ] **F5-T10** Alertas de oportunidades (coincidencia perfil ↔ proceso, canales y frecuencia). dep: F5-T07, F4-T06
 
 ## Fase 6 — Frontend
@@ -76,18 +77,18 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `
 
 ## Fase 7 — Suscripciones y facturación
 
-- [ ] **F7-T01** Definición de planes y límites (consumo por plan).
+- [ ] **F7-T01** Definición de planes y límites (consumo por plan). [BLOQUEADA por D-026]
 - [ ] **F7-T02** Integración con la pasarela de pagos (suscripciones, webhooks firmados, idempotencia). dep: F7-T01, F3-T06
 - [ ] **F7-T03** Facturación electrónica DIAN. dep: F7-T02 [BLOQUEADA por D-016]
 - [ ] **F7-T04** Aplicación de límites por plan y medición de uso. dep: F7-T01, F5-T09
-- [ ] **F7-T05** Páginas legales: términos, política de tratamiento de datos (Ley 1581), aviso de privacidad. CA: cubre LEG-01 a LEG-04, LEG-08 y LEG-22 a LEG-25 y LEG-28 de `docs/legal/tratamiento-datos.md`. dep: F1-T10 [BLOQUEADA por D-016]
+- [ ] **F7-T05** Páginas legales: términos, política de tratamiento de datos (Ley 1581), aviso de privacidad. CA: cubre LEG-01 a LEG-04, LEG-08 y LEG-22 a LEG-25 y LEG-28 de `docs/legal/tratamiento-datos.md`. dep: F1-T10 [BLOQUEADA por D-016, D-025]
 - [ ] **F7-T06** Revisión legal externa de `docs/legal/tratamiento-datos.md` y de las páginas legales (cerrar las obligaciones marcadas ⚖). Acción de Santiago. dep: F7-T05
 
 ## Fase 8 — Calidad, observabilidad y despliegue
 
 - [ ] **F8-T01** Observabilidad de la app (logs estructurados, métricas, trazas). dep: F3-T07
 - [ ] **F8-T02** Observabilidad LLM (trazas de prompts, costos, calidad). dep: F5-T06
-- [ ] **F8-T03** Despliegue a producción con CD, backups y recuperación. dep: F3-T07, F7-T06
+- [ ] **F8-T03** Despliegue a producción con CD, backups y recuperación. dep: F3-T07, F7-T06 [BLOQUEADA por D-025]
 - [ ] **F8-T04** Pruebas de carga y de seguridad (DAST) + cierre de la matriz ASVS L2. dep: F8-T03
 - [ ] **F8-T06** Programa de cumplimiento Ley 1581: manual interno, inventario de bases de datos y encargados, contratos de transmisión, evaluación de RNBD y revisión anual (LEG-12, LEG-15, LEG-16). dep: F7-T05
 - [ ] **F8-T05** Runbooks y gestión de incidentes en `docs/operacion/`. dep: F8-T03
