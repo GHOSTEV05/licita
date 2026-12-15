@@ -27,7 +27,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 - [x] **F1-T01** Glosario y modelo del dominio de contratación pública (SECOP II, modalidades, habilitantes, RUP, UNSPSC, OCDS) en `docs/negocio/dominio.md`. CA: fuentes normativas citadas; glosario de CLAUDE.md ampliado y coherente. ✅ 2026-12-14
 - [x] **F1-T10** Análisis legal inicial: Ley 1581 (datos de contactos de empresas, RUP), términos de uso de datos abiertos de SECOP, `docs/legal/tratamiento-datos.md`. CA: obligaciones listadas y supuestos marcados para revisión de un abogado. ✅ 2026-12-14
 - [x] **F1-T02** Competencia en **1 página** en `docs/negocio/competencia.md`: 3-5 alternativas (incluida la búsqueda manual o con asesor), qué hacen, precio público o «por validar», y diferencia de Licita. El análisis completo está en `docs/negocio/anexos/competencia-detallada.md`. dep: F1-T01 ✅ 2026-12-14
-- [ ] **F4-T01** *(15 dic — riesgo principal)* Investigación de fuentes: conjuntos de datos de SECOP II en datos.gov.co (API Socrata/SODA), publicación OCDS, límites, frecuencia y licencias, y **cómo obtener legalmente el PDF del pliego** (si no se puede, se confirma el respaldo de carga manual), en `docs/datos/fuentes-secop.md`. CA: ejemplos reales de respuesta guardados como fixtures **redactados** (ADR-0021); campo que distingue el régimen especial (ADR-0016).
+- [x] **F4-T01** *(15 dic — riesgo principal)* Investigación de fuentes: conjuntos de datos de SECOP II en datos.gov.co (API Socrata/SODA), publicación OCDS, límites, frecuencia y licencias, y **cómo obtener legalmente el PDF del pliego** (si no se puede, se confirma el respaldo de carga manual), en `docs/datos/fuentes-secop.md`. CA: ejemplos reales de respuesta guardados como fixtures **redactados** (ADR-0021); campo que distingue el régimen especial (ADR-0016). ✅ 2026-12-14 — metadatos por API SODA; el PDF está detrás de un firewall antibots, así que el MVP usa carga manual (D-028 para después del MVP).
 - [ ] **F1-T08** *(15–16 dic)* **SRS corto** ISO/IEC/IEEE 29148 del MVP en `docs/requisitos/SRS.md`. CA: RF/RNF con ID, verificables y con prioridad (Must/Should) según el alcance del MVP; RNF mapeados a ISO 25010; casos de uso como trazabilidad (las historias son post-MVP). dep: F1-T01
 - [ ] **F2-T02** *(16 dic)* C4 nivel 1 (contexto) y nivel 2 (contenedores) con las tecnologías elegidas (ADR-0002 a ADR-0005) en `docs/arquitectura/diagramas/`. dep: F1-T08
 - [ ] **F2-T03** *(16–17 dic)* **4 diagramas UML** en PlantUML: casos de uso, clases del dominio, secuencia del análisis de pliego y estados del proceso. dep: F1-T08 [BLOQUEADA por D-026]
@@ -97,7 +97,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 
 - [ ] **F3-T06** Autenticación y multi-tenant (cuenta, empresas, usuarios, roles) según ASVS L2. dep: F3-T04, F2-T06
 - [ ] **F3-T07** Contenedores de la app y entorno de staging. dep: F3-T03
-- [ ] **F4-T06** Programación de la ingesta incremental y detección de adendas. dep: F4-T05
+- [ ] **F4-T06** Programación de la ingesta incremental y detección de adendas. dep: F4-T05 [BLOQUEADA por D-028]
 
 ## Motor de IA
 

@@ -33,6 +33,7 @@ Decisiones 🔴 **BLOQUEANTES** que solo Santiago puede tomar. Para responder: e
 | D-025 | Marca comercial (colisión con «Licita») | Recomendación: C — nombre interno; marca antes del lanzamiento | F7-T05, F8-T03 | ⏳ |
 | D-026 | Cuentas con varias empresas (consultores) | Recomendación: B — modelo preparado, plan en F7-T01 | F2-T03, F7-T01 | ⏳ |
 | D-027 | Presupuesto y uso de la API de Claude | Recomendación: A+B+C+D — USD 30/mes con créditos prepagados, Haiku en desarrollo y Sonnet en la demo, caché y límites | F5-T08, F9-T03 | ⏳ |
+| D-028 | Obtención de los PDF de los pliegos después del MVP | Recomendación: A+B — carga manual asistida y derecho de petición a Colombia Compra Eficiente | F4-T06 | ⏳ |
 
 ---
 
@@ -194,6 +195,33 @@ Las opciones se pueden combinar.
 
 **Decisión de Santiago:**
 <!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+
+---
+
+### D-028 — Cómo obtener los PDF de los pliegos después del MVP
+
+- **Estado:** ⏳ Pendiente
+- **Fecha:** 2026-12-14
+- **Categoría:** Datos / legal
+- **Bloquea:** F4-T06 (la detección de adendas puede usar los metadatos, pero su análisis necesita el PDF). **No bloquea el MVP**: F4-T05 usa la carga manual aprobada en la replanificación.
+
+**Contexto**
+F4-T01 comprobó el 14 de diciembre de 2026 ([fuentes-secop.md](../datos/fuentes-secop.md#5-documentos-y-pdf-del-pliego)) que el conjunto de datos abiertos «SECOP II - Archivos Descarga» (`dmgg-8hin` y sus históricos) lista los documentos de cada proceso. Incluye el proyecto de pliego, el pliego definitivo, los estudios previos y los avisos, con licencia CC BY-SA 4.0 y una URL de descarga en `community.secop.gov.co`. Pero esa URL responde **403** a un cliente automático: la protege un firewall de Azure con un **desafío JavaScript antibots** (`challengeType: jsc`). Descargar en automático exigiría **evadir un control técnico** del portal, con riesgo legal (los términos de uso del portal y el acceso abusivo a sistemas, art. 269A del Código Penal ⚖), riesgo de bloqueo de IP y daño reputacional. Por eso esa vía queda descartada y no aparece como opción. La carga manual funciona para la demo, pero frente a competidores que entregan el análisis sin que el usuario haga nada es una fricción importante.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Carga manual permanente, asistida:** Licita detecta en los metadatos los documentos nuevos (pliego, adenda), avisa y muestra el enlace directo; el usuario descarga el PDF en su navegador y lo sube | Legal sin dudas; ya está en el MVP; sin dependencias externas | Fricción en cada proceso; las alertas no pueden incluir el análisis | Sin costo; reversible |
+| B | **Pedir acceso a Colombia Compra Eficiente** con un **derecho de petición** (Ley 1755 de 2015) o una solicitud formal: acceso automatizado a los documentos, una lista blanca o la inclusión de los PDF en los datos abiertos | Vía oficial; si la conceden, las alertas pueden incluir el análisis | Plazo de respuesta (15 días hábiles para peticiones, ⚖ verificar) y resultado incierto; requiere que Santiago firme como titular (relacionado con D-016) | Gratis; la solicitud es pública e irreversible una vez enviada |
+| C | **Extensión de navegador o «descarga asistida»:** el usuario, con su propia sesión y pasando él mismo el desafío, descarga desde SECOP y la extensión envía el PDF a Licita con un clic | Menos fricción que A sin evadir controles (la acción la hace una persona) | Más desarrollo (extensión, publicación en tiendas); hay que revisar con el abogado si la automatización parcial es compatible con los términos del portal ⚖ | Semanas de trabajo; reversible |
+
+Las opciones se pueden combinar.
+
+**Recomendación de Claude:** **A ya (es lo que construye el MVP) + B en paralelo**, porque no cuesta nada y, si sale bien, resuelve el problema de raíz. **C** se evalúa después del MVP, con la opinión del revisor legal (ADR-0023), solo si B no prospera. Riesgo: B puede tardar o ser negada; mientras tanto, A sigue funcionando. Si eliges B, Claude redacta la petición y Santiago la revisa y la envía.
+
+**Decisión de Santiago:**
+<!-- Escribe aquí la opción elegida (p. ej. "A+B") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
 
 ---
 
