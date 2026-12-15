@@ -1,5 +1,6 @@
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { beforeAll, describe, expect, it } from "vitest";
+import { joinTextItems } from "../src/infra/pdf/pdfjs-extract.ts";
 import { PdfjsReader, hasEncryptDictionary, hasPdfSignature } from "../src/infra/pdf/pdfjs-reader.ts";
 
 const LIMITS = { maxBytes: 5 * 1024 * 1024, maxPages: 10 };
@@ -86,7 +87,7 @@ describe("PdfjsReader (F5-T03; RF-018, RF-020)", () => {
     });
   });
 
-  it("abandona la lectura si se agota el tiempo (AM-01)", async () => {
+  it("abandona la lectura si se agota el tiempo (AM-06)", async () => {
     expect(await reader.read(threePages, { ...LIMITS, maxMillis: -1 })).toEqual({
       ok: false,
       reason: "too-slow",
@@ -96,6 +97,18 @@ describe("PdfjsReader (F5-T03; RF-018, RF-020)", () => {
   it("rechaza un PDF dañado sin lanzar excepciones", async () => {
     const broken = new TextEncoder().encode("%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF");
     expect(await reader.read(broken, LIMITS)).toEqual({ ok: false, reason: "unreadable" });
+  });
+});
+
+describe("joinTextItems", () => {
+  it("une los fragmentos por línea y quita caracteres de control, como secuencias de escape de terminal", () => {
+    const text = joinTextItems([
+      { str: "4.2 CAPACIDAD\u001b[31m FINANCIERA", hasEOL: true },
+      { str: "Índice  de   liquidez\u0000", hasEOL: false },
+      { str: " ≥ 1,5", hasEOL: true },
+      { type: "beginMarkedContent" },
+    ]);
+    expect(text).toBe("4.2 CAPACIDAD[31m FINANCIERA\nÍndice de liquidez ≥ 1,5");
   });
 });
 

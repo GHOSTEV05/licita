@@ -4,7 +4,7 @@ import type { PliegoPage, PliegoSection } from "@licita/domain";
 export interface PdfLimits {
   readonly maxBytes: number;
   readonly maxPages: number;
-  /** Tiempo máximo de lectura; se comprueba entre páginas (defensa ante PDF manipulados; AM-01). */
+  /** Tiempo máximo de lectura; al vencer se termina el worker que lee el PDF (AM-06). */
   readonly maxMillis?: number;
 }
 
@@ -34,7 +34,7 @@ export type PdfReadResult =
 
 /**
  * Puerto de lectura de PDF (F5-T03). El contenido es **no confiable**: puede venir manipulado para atacar
- * el lector o el LLM (AM-01, AM-02). Las implementaciones no ejecutan JavaScript ni formularios del PDF.
+ * el lector (AM-06) o el LLM (AM-01). Las implementaciones no ejecutan JavaScript ni formularios del PDF.
  */
 export interface PdfReader {
   read(bytes: Uint8Array, limits: PdfLimits): Promise<PdfReadResult>;
