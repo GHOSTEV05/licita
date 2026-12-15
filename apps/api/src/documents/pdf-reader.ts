@@ -1,0 +1,41 @@
+import type { PliegoPage, PliegoSection } from "@licita/domain";
+
+/** Límites del PDF (RF-018). Vienen de la configuración: PDF_MAX_BYTES y PDF_MAX_PAGES. */
+export interface PdfLimits {
+  readonly maxBytes: number;
+  readonly maxPages: number;
+  /** Tiempo máximo de lectura; se comprueba entre páginas (defensa ante PDF manipulados; AM-01). */
+  readonly maxMillis?: number;
+}
+
+/** Motivos de rechazo, con mensaje para la persona que cargó el archivo. */
+export type PdfRejection =
+  "not-pdf" | "too-large" | "too-many-pages" | "encrypted" | "too-slow" | "unreadable";
+
+export const PDF_REJECTION_MESSAGES: Record<PdfRejection, string> = {
+  "not-pdf": "El archivo no es un PDF. Descargue el pliego desde SECOP II y cárguelo tal cual.",
+  "too-large": "El PDF supera el tamaño máximo permitido.",
+  "too-many-pages": "El PDF tiene más páginas de las que Licita analiza en la demo.",
+  encrypted: "El PDF está protegido con contraseña o cifrado. Cargue una versión sin protección.",
+  "too-slow": "El PDF tardó demasiado en leerse. Puede estar dañado o ser muy complejo.",
+  unreadable: "No se pudo leer el PDF. Puede estar dañado; descárguelo de nuevo desde SECOP II.",
+};
+
+export type PdfReadResult =
+  | {
+      readonly ok: true;
+      readonly pageCount: number;
+      readonly pages: readonly PliegoPage[];
+      readonly sections: readonly PliegoSection[];
+      /** El PDF no tiene capa de texto suficiente: requiere OCR, que no está en el MVP (RF-020). */
+      readonly needsOcr: boolean;
+    }
+  | { readonly ok: false; readonly reason: PdfRejection };
+
+/**
+ * Puerto de lectura de PDF (F5-T03). El contenido es **no confiable**: puede venir manipulado para atacar
+ * el lector o el LLM (AM-01, AM-02). Las implementaciones no ejecutan JavaScript ni formularios del PDF.
+ */
+export interface PdfReader {
+  read(bytes: Uint8Array, limits: PdfLimits): Promise<PdfReadResult>;
+}

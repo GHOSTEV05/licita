@@ -40,7 +40,7 @@ Cada cita es `{ "document": "<key>", "page": 34, "section": "4.2.1", "quote": "�
 
 ## 4. Pre-anotación asistida
 
-🟡 **PROVISIONAL:** para ahorrar tiempo, Claude puede leer el PDF de la carpeta privada y proponer la anotación. Santiago la verifica **contra la página citada, campo por campo**, y entonces el archivo queda con `origin: "preanotada-verificada"`.
+🟡 **PROVISIONAL:** para ahorrar tiempo, Claude puede leer el PDF de la carpeta privada (con `npm run pdf:inspect -w @licita/api -- <pdf> --json <salida>`, que usa el mismo lector del producto y numera las páginas igual) y proponer la anotación. Santiago la verifica **contra la página citada, campo por campo**, y entonces el archivo queda con `origin: "preanotada-verificada"`.
 
 **Riesgo:** si el mismo modelo propone las respuestas y luego se evalúa contra ellas, sus errores pueden pasar como aciertos. Para mitigarlo:
 

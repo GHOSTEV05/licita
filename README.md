@@ -26,6 +26,10 @@ docker compose exec db createdb -U licita licita_test
 TEST_DATABASE_URL=postgres://licita:licita@127.0.0.1:55432/licita_test npm test
 ```
 
+Use `npm test` y no `npx vitest` directamente: en Windows, si la terminal abre la carpeta como `c:\…` (minúscula), Vitest 5 falla con «reading 'config'»; `scripts/run-vitest.mjs` lo evita.
+
+Para revisar un pliego descargado: `npm run pdf:inspect -w @licita/api -- <archivo.pdf> [--json <salida.json>]` (páginas, secciones y si requiere OCR). Guarde la salida fuera del repositorio.
+
 | Carpeta | Contenido |
 |---|---|
 | `apps/api` | API Fastify (ADR-0002) |

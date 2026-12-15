@@ -45,7 +45,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 - [ ] **F4-T04** Normalización y persistencia de procesos, entidades y UNSPSC con filtro del sector TI (segmento 43 y familias 8111 y 8116 del 81, más revisión del objeto; ver [evals/mini/seleccion.md](../evals/mini/seleccion.md)); idempotencia. dep: F4-T02, F4-T03, F3-T04
 - [ ] **F4-T05** Obtención y almacenamiento del pliego: descarga por datos abiertos si F4-T01 la confirma; si no, **carga manual del PDF** asociada al proceso, con enlace a SECOP. dep: F4-T04
 - [ ] **F5-T02** Esquema de salida estructurada (requisitos, fechas, presupuesto, citas con página) y del perfil de empresa. dep: F2-T03
-- [ ] **F5-T03** Lectura de PDF con número de página y secciones (**sin OCR** en el MVP). dep: F4-T05
+- [x] **F5-T03** Lectura de PDF con número de página y secciones (**sin OCR** en el MVP). dep: F4-T05 *(2026-12-15: componente `PdfReader` con pdf.js, validación RF-018, texto por página, secciones y detección de OCR RF-020, y CLI `npm run pdf:inspect -w @licita/api`; se adelantó porque no depende del modelo de datos; F4-T05 lo conecta con la carga del PDF)*
 - [x] **F5-T04** Interfaz `LlmClient` y adaptador de Claude. CA: **el modelo, el esfuerzo y los límites salen de la configuración**; las pruebas usan un `FakeLlmClient` con datos de ejemplo y **nunca llaman a la API real**; caché de análisis por huella del PDF + versión del prompt + modelo. dep: F3-T05 ✅ 2026-12-14 — `apps/api/src/ai/`; caché en memoria (la persistente llega con F5-T06); 14 pruebas sin red.
 
 ## Semana 3 — 28 de diciembre a 3 de enero: motor de IA y búsqueda
@@ -148,4 +148,5 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 | 2026-12-15 | Las rentabilidades del patrimonio y del activo admiten valores negativos | Una empresa con pérdidas tiene rentabilidad negativa; RF-035 se corrigió |
 | 2026-12-15 | La API solo lee y modifica empresas con `is_sample = true` mientras no haya inicio de sesión | AM-05; evita exponer perfiles reales en el MVP |
 | 2026-12-15 | Pruebas e2e de la web con la API real sobre un repositorio en memoria (`apps/api/test/support/e2e-server.ts`) | El job web del CI no tiene PostgreSQL; las rutas y la validación son las de producción |
-| 2026-12-15 | `fsModuleCache: false` en Vitest | La caché de módulos en disco de Vitest 5 producía fallos «reading config» tras editar archivos |
+| 2026-12-15 | `npm test` arranca Vitest con `scripts/run-vitest.mjs`, que normaliza la letra de unidad en Windows | Causa real de los fallos «reading config»: con el directorio en `c:\` (minúscula, como lo abre VS Code) Vitest 5 carga dos instancias de sí mismo. Ejecutar `npx vitest` directo desde VS Code puede fallar; usar `npm test` |
+| 2026-12-15 | F5-T03 se adelanta como componente independiente | Su dependencia de F4-T05 es solo de integración; el lector no depende de D-026 |

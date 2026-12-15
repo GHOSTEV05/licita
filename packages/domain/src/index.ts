@@ -15,3 +15,5 @@ export type {
 } from "./company-profile.ts";
 export { IT_SEGMENTS, isItSector, parseUnspscCode } from "./unspsc.ts";
 export type { UnspscCode } from "./unspsc.ts";
+export { OCR_THRESHOLDS, detectSections, needsOcr, sectionAt } from "./pliego-text.ts";
+export type { PliegoPage, PliegoSection } from "./pliego-text.ts";

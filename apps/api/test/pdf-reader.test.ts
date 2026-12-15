@@ -1,0 +1,124 @@
+import { PDFDocument, StandardFonts } from "pdf-lib";
+import { beforeAll, describe, expect, it } from "vitest";
+import { PdfjsReader, hasEncryptDictionary, hasPdfSignature } from "../src/infra/pdf/pdfjs-reader.ts";
+
+const LIMITS = { maxBytes: 5 * 1024 * 1024, maxPages: 10 };
+const reader = new PdfjsReader();
+
+/** Genera un PDF con una lista de líneas por página. Una página vacía (`[]`) simula una página escaneada. */
+async function makePdf(pages: readonly (readonly string[])[]): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  for (const lines of pages) {
+    const page = pdf.addPage([595, 842]);
+    page.drawRectangle({ x: 40, y: 40, width: 515, height: 762, borderWidth: 1 });
+    lines.forEach((line, i) => {
+      page.drawText(line, { x: 60, y: 780 - i * 18, size: 11, font });
+    });
+  }
+  return pdf.save();
+}
+
+const LONG = "El proponente deberá acreditar la capacidad financiera con el RUP vigente y en firme.";
+
+describe("PdfjsReader (F5-T03; RF-018, RF-020)", () => {
+  let threePages: Uint8Array;
+
+  beforeAll(async () => {
+    threePages = await makePdf([
+      ["PLIEGO DE CONDICIONES DEFINITIVO", LONG],
+      [
+        "CAPÍTULO IV - REQUISITOS HABILITANTES",
+        "4.2 CAPACIDAD FINANCIERA",
+        "Índice de liquidez: mayor o igual a 1,5",
+        LONG,
+      ],
+      ["4.3 EXPERIENCIA", "Máximo tres (3) contratos en la clase 811115.", LONG],
+    ]);
+  });
+
+  it("devuelve el texto de cada página con su número físico (1 a 3)", async () => {
+    const result = await reader.read(threePages, LIMITS);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.pageCount).toBe(3);
+    expect(result.pages.map((p) => p.number)).toEqual([1, 2, 3]);
+    expect(result.pages[1]?.text).toContain("Índice de liquidez: mayor o igual a 1,5");
+    expect(result.pages[1]?.text.split("\n")).toContain("4.2 CAPACIDAD FINANCIERA");
+    expect(result.needsOcr).toBe(false);
+  });
+
+  it("detecta las secciones con su página", async () => {
+    const result = await reader.read(threePages, LIMITS);
+    if (!result.ok) throw new Error("se esperaba lectura");
+    expect(result.sections).toEqual([
+      { number: "IV", title: "REQUISITOS HABILITANTES", page: 2 },
+      { number: "4.2", title: "CAPACIDAD FINANCIERA", page: 2 },
+      { number: "4.3", title: "EXPERIENCIA", page: 3 },
+    ]);
+  });
+
+  it("no modifica el buffer que recibe", async () => {
+    const copy = threePages.slice();
+    await reader.read(threePages, LIMITS);
+    expect(threePages).toEqual(copy);
+  });
+
+  it("marca como «requiere OCR» un PDF sin capa de texto", async () => {
+    const scanned = await makePdf([[], [], ["Folio 3"]]);
+    const result = await reader.read(scanned, LIMITS);
+    expect(result).toMatchObject({ ok: true, needsOcr: true, pageCount: 3 });
+  });
+
+  it("rechaza lo que no es PDF, aunque tenga la extensión", async () => {
+    const docx = new TextEncoder().encode("PK\u0003\u0004 word/document.xml");
+    expect(await reader.read(docx, LIMITS)).toEqual({ ok: false, reason: "not-pdf" });
+  });
+
+  it("rechaza un PDF que supera el tamaño o las páginas permitidas", async () => {
+    expect(await reader.read(threePages, { ...LIMITS, maxBytes: 100 })).toEqual({
+      ok: false,
+      reason: "too-large",
+    });
+    expect(await reader.read(threePages, { ...LIMITS, maxPages: 2 })).toEqual({
+      ok: false,
+      reason: "too-many-pages",
+    });
+  });
+
+  it("abandona la lectura si se agota el tiempo (AM-01)", async () => {
+    expect(await reader.read(threePages, { ...LIMITS, maxMillis: -1 })).toEqual({
+      ok: false,
+      reason: "too-slow",
+    });
+  });
+
+  it("rechaza un PDF dañado sin lanzar excepciones", async () => {
+    const broken = new TextEncoder().encode("%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n%%EOF");
+    expect(await reader.read(broken, LIMITS)).toEqual({ ok: false, reason: "unreadable" });
+  });
+});
+
+describe("comprobaciones de bytes", () => {
+  it("encuentra la firma %PDF- aunque haya bytes antes", () => {
+    expect(hasPdfSignature(new TextEncoder().encode("\n\n%PDF-1.4\n"))).toBe(true);
+    expect(hasPdfSignature(new TextEncoder().encode("<html>"))).toBe(false);
+  });
+
+  it("detecta el diccionario /Encrypt del tráiler", () => {
+    const encrypted = new TextEncoder().encode(
+      "%PDF-1.7\n...\ntrailer\n<< /Root 1 0 R /Encrypt 9 0 R >>\n%%EOF",
+    );
+    expect(hasEncryptDictionary(encrypted)).toBe(true);
+    expect(
+      hasEncryptDictionary(new TextEncoder().encode("%PDF-1.7\ntrailer\n<< /Root 1 0 R >>\n%%EOF")),
+    ).toBe(false);
+  });
+
+  it("rechaza un PDF cifrado (RF-018)", async () => {
+    const encrypted = new TextEncoder().encode(
+      "%PDF-1.7\n...\ntrailer\n<< /Root 1 0 R /Encrypt 9 0 R >>\n%%EOF",
+    );
+    expect(await reader.read(encrypted, LIMITS)).toEqual({ ok: false, reason: "encrypted" });
+  });
+});
