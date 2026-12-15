@@ -15,7 +15,7 @@ npm install          # instala todos los paquetes del monorepo (npm workspaces)
 npm run check        # formato, lint, typecheck y verificación de fixtures
 npm run db:setup     # PostgreSQL + pgvector en Docker (127.0.0.1:55432), migraciones y empresa de ejemplo
 npm run dev -w @licita/api   # API en http://127.0.0.1:3001 (GET /health)
-npm run dev -w @licita/web   # Web en http://127.0.0.1:3000 (sistema de diseño en /diseno)
+npm run dev -w @licita/web   # Web en http://127.0.0.1:3000 (perfil en /perfil, sistema de diseño en /diseno)
 npm run build:web && npm run test:e2e   # compilación y pruebas de accesibilidad con Playwright y axe
 ```
 
@@ -34,7 +34,7 @@ TEST_DATABASE_URL=postgres://licita:licita@127.0.0.1:55432/licita_test npm test
 | `fixtures/secop` | Respuestas reales de SECOP II, redactadas (ADR-0021) |
 | `scripts` | Utilidades de mantenimiento |
 
-`apps/web` contiene la aplicación web (Next.js 16, ADR-0003) con el sistema de diseño accesible.
+`apps/web` contiene la aplicación web (Next.js 16, ADR-0003) con el sistema de diseño accesible y el perfil editable de la empresa de ejemplo. La web necesita la API en ejecución; las pruebas e2e levantan una API con el perfil en memoria, sin PostgreSQL.
 
 ## Documentación
 

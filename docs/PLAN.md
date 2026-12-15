@@ -60,7 +60,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 
 ## Semana 4 — 4 a 10 de enero: frontend y cierre
 
-- [ ] **F6-T02** Perfil de la empresa de ejemplo (RUP, UNSPSC, indicadores, experiencia y atributos de factores legales), editable **sin inicio de sesión**. dep: F6-T01, F3-T04
+- [x] **F6-T02** Perfil de la empresa de ejemplo (RUP, UNSPSC, indicadores, experiencia y atributos de factores legales), editable **sin inicio de sesión**. dep: F6-T01, F3-T04 *(2026-12-15: esquema en `packages/domain`, API GET/PUT/restaurar, página `/perfil`)*
 - [ ] **F6-T03** Búsqueda y listado de procesos. dep: F6-T01, F4-T07
 - [ ] **F6-T04** Detalle del proceso con requisitos, fechas, presupuesto, compatibilidad, «qué te falta» y citas (fragmento + página + enlace al PDF en SECOP, ADR-0020). dep: F6-T03, F5-T07
 - [ ] **F6-T06** Pruebas e2e y de accesibilidad automatizadas **básicas** de los flujos de la demo. dep: F6-T04
@@ -143,3 +143,9 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 | 2026-12-14 | Documentación en español; identificadores de código en inglés | CLAUDE.md §5 |
 | 2026-12-14 | Hooks de calidad independientes del stack (detectan herramientas instaladas) | El stack está pendiente (D-001/D-002) |
 | 2026-12-14 | Replanificación en bloques MVP 10-ene / Post-MVP; F5-T01 reducida a 5 pliegos; nuevas tareas F5-T12 (conjunto extenso), F5-T13 (OCR) y F6-T07 (inicio de sesión), separadas de F5-T01, F5-T03 y F6-T02 | Petición de Santiago: demo funcional antes del 10-ene |
+| 2026-12-15 | El esquema del perfil de empresa se define en F6-T02 (`packages/domain/src/company-profile.ts`); F5-T02 lo reutiliza y solo añade el esquema de salida del análisis | F6-T02 no podía esperar a F5-T02 (bloqueada por D-026); el perfil no depende de D-026 |
+| 2026-12-15 | Clases UNSPSC del perfil en el formato de 8 dígitos de SECOP II terminado en «00» (antes 6 dígitos en la semilla); la semilla reemplaza un perfil guardado con el formato anterior | RF-035; comparación directa con los códigos de los procesos |
+| 2026-12-15 | Las rentabilidades del patrimonio y del activo admiten valores negativos | Una empresa con pérdidas tiene rentabilidad negativa; RF-035 se corrigió |
+| 2026-12-15 | La API solo lee y modifica empresas con `is_sample = true` mientras no haya inicio de sesión | AM-05; evita exponer perfiles reales en el MVP |
+| 2026-12-15 | Pruebas e2e de la web con la API real sobre un repositorio en memoria (`apps/api/test/support/e2e-server.ts`) | El job web del CI no tiene PostgreSQL; las rutas y la validación son las de producción |
+| 2026-12-15 | `fsModuleCache: false` en Vitest | La caché de módulos en disco de Vitest 5 producía fallos «reading config» tras editar archivos |

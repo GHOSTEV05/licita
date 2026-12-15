@@ -9,7 +9,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openDatabase } from "../src/infra/db/client.ts";
 import type { DatabaseHandle } from "../src/infra/db/client.ts";
 import { runMigrations } from "../src/infra/db/migrate.ts";
-import { SAMPLE_COMPANY_ID } from "../src/infra/db/sample-company.ts";
+import { DrizzleCompanyProfileRepository } from "../src/infra/db/drizzle-profile-repository.ts";
+import { SAMPLE_COMPANY_ID, sampleProfile } from "../src/infra/db/sample-company.ts";
 import { companies, processDocuments, processes } from "../src/infra/db/schema.ts";
 import { seedSampleCompany } from "../src/infra/db/seed.ts";
 
@@ -71,5 +72,43 @@ describe.skipIf(!isTestDatabase)("base de datos (integración)", () => {
     await handle.db.delete(processes).where(eq(processes.id, inserted.id));
     const [docs] = await handle.db.select({ n: count() }).from(processDocuments);
     expect(docs?.n).toBe(0);
+  });
+
+  it("el adaptador del perfil guarda, aumenta la versión y la semilla conserva las ediciones (RF-036)", async () => {
+    await seedSampleCompany(handle.db);
+    const repository = new DrizzleCompanyProfileRepository(handle.db);
+    const before = await repository.findSampleProfile(SAMPLE_COMPANY_ID);
+    expect(before?.profile).toEqual(sampleProfile);
+
+    const edited = { ...structuredClone(sampleProfile), size: "mediana" as const };
+    const saved = await repository.saveSampleProfile(SAMPLE_COMPANY_ID, edited);
+    expect(saved?.version).toBe((before?.version ?? 0) + 1);
+
+    await seedSampleCompany(handle.db);
+    const after = await repository.findSampleProfile(SAMPLE_COMPANY_ID);
+    expect(after?.profile).toEqual(edited);
+  });
+
+  it("la semilla reemplaza un perfil guardado con un formato anterior", async () => {
+    await handle.db
+      .update(companies)
+      .set({ profile: { size: "pequeña", unspscClasses: ["432332"] } })
+      .where(eq(companies.id, SAMPLE_COMPANY_ID));
+    await seedSampleCompany(handle.db);
+    const repository = new DrizzleCompanyProfileRepository(handle.db);
+    expect((await repository.findSampleProfile(SAMPLE_COMPANY_ID))?.profile).toEqual(sampleProfile);
+  });
+
+  it("el adaptador del perfil no lee ni modifica empresas que no son de ejemplo (AM-05)", async () => {
+    const [real] = await handle.db
+      .insert(companies)
+      .values({ name: "Empresa real", isSample: false, profile: sampleProfile })
+      .returning({ id: companies.id });
+    if (!real) throw new Error("no se insertó la empresa");
+    const repository = new DrizzleCompanyProfileRepository(handle.db);
+    expect(await repository.findSampleProfile(real.id)).toBeNull();
+    expect(await repository.saveSampleProfile(real.id, { ...sampleProfile, size: "grande" })).toBeNull();
+    const row = await handle.db.query.companies.findFirst({ where: eq(companies.id, real.id) });
+    expect(row?.profileVersion).toBe(1);
   });
 });

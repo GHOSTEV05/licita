@@ -19,6 +19,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  // El paquete de dominio se publica como TypeScript fuente dentro del monorepo.
+  transpilePackages: ["@licita/domain"],
   turbopack: {
     rules: {
       "*.css": {
