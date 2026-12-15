@@ -75,4 +75,12 @@ describe("redactConfig", () => {
     expect(text).not.toContain("contrasena-secreta");
     expect(text).toContain("usuario");
   });
+
+  it("oculta la contraseña pasada como parámetro de DATABASE_URL", () => {
+    const config = loadConfig({
+      DATABASE_URL: "postgres://usuario@db:5432/licita?password=secreta-en-query&sslmode=require",
+    });
+    const text = JSON.stringify(redactConfig(config));
+    expect(text).not.toContain("secreta-en-query");
+  });
 });

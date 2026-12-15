@@ -140,8 +140,11 @@ export function redactConfig(config: AppConfig): unknown {
   };
 }
 
+/** Deja solo protocolo, usuario, host, puerto y base: sin contraseña ni parámetros (p. ej. ?password=). */
 function redactUrlPassword(raw: string): string {
   const url = new URL(raw);
   if (url.password) url.password = "REDACTADO";
+  url.search = "";
+  url.hash = "";
   return url.toString();
 }
