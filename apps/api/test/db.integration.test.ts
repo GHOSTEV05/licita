@@ -81,8 +81,12 @@ describe.skipIf(!isTestDatabase)("base de datos (integración)", () => {
     expect(before?.profile).toEqual(sampleProfile);
 
     const edited = { ...structuredClone(sampleProfile), size: "mediana" as const };
-    const saved = await repository.saveSampleProfile(SAMPLE_COMPANY_ID, edited);
-    expect(saved?.version).toBe((before?.version ?? 0) + 1);
+    const version = before?.version ?? 0;
+    const saved = await repository.saveSampleProfile(SAMPLE_COMPANY_ID, edited, version);
+    expect(saved.kind === "saved" && saved.stored.version).toBe(version + 1);
+    expect(await repository.saveSampleProfile(SAMPLE_COMPANY_ID, edited, version)).toEqual({
+      kind: "version-conflict",
+    });
 
     await seedSampleCompany(handle.db);
     const after = await repository.findSampleProfile(SAMPLE_COMPANY_ID);
@@ -107,7 +111,10 @@ describe.skipIf(!isTestDatabase)("base de datos (integración)", () => {
     if (!real) throw new Error("no se insertó la empresa");
     const repository = new DrizzleCompanyProfileRepository(handle.db);
     expect(await repository.findSampleProfile(real.id)).toBeNull();
-    expect(await repository.saveSampleProfile(real.id, { ...sampleProfile, size: "grande" })).toBeNull();
+    expect(await repository.saveSampleProfile(real.id, { ...sampleProfile, size: "grande" })).toEqual({
+      kind: "not-found",
+    });
+    expect(await repository.saveSampleProfile(real.id, sampleProfile, 1)).toEqual({ kind: "not-found" });
     const row = await handle.db.query.companies.findFirst({ where: eq(companies.id, real.id) });
     expect(row?.profileVersion).toBe(1);
   });

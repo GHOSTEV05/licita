@@ -24,7 +24,9 @@ const UNSPSC_CLASS = /^\d{6}00$/;
 /** Fecha de calendario «AAAA-MM-DD» que existe (rechaza 2026-02-30). */
 const isoDate = z
   .string({ error: "Escriba una fecha." })
-  .regex(/^\d{4}-\d{2}-\d{2}$/, { error: "Use una fecha válida (AAAA-MM-DD)." })
+  .regex(/^(19[5-9]\d|20\d{2})-\d{2}-\d{2}$/, {
+    error: "Use una fecha válida (AAAA-MM-DD) entre 1950 y 2099.",
+  })
   .refine(
     (value) => {
       const date = new Date(`${value}T00:00:00Z`);
@@ -33,13 +35,20 @@ const isoDate = z
     { error: "Esa fecha no existe en el calendario." },
   );
 
-const finiteNumber = (label: string) =>
-  z.number({ error: `${label}: escriba un número.` }).refine(Number.isFinite, {
-    error: `${label}: escriba un número.`,
-  });
+/** Valores máximos plausibles: evitan desbordes al sumar en el cálculo de compatibilidad (SEC-005). */
+const MAX_ABS_VALUE = 10_000_000;
 
-const nonNegative = (label: string) =>
-  finiteNumber(label).refine((n) => n >= 0, { error: `${label} no puede ser negativo.` });
+const finiteNumber = (label: string, max = MAX_ABS_VALUE) =>
+  z
+    .number({ error: `${label}: escriba un número.` })
+    .refine(Number.isFinite, { error: `${label}: escriba un número.` })
+    .refine((n) => Math.abs(n) <= max, { error: `${label}: revise el valor; parece demasiado grande.` });
+
+const nonNegative = (label: string, max = MAX_ABS_VALUE) =>
+  finiteNumber(label, max).refine((n) => n >= 0, { error: `${label} no puede ser negativo.` });
+
+/** Caracteres de control (incluido NUL, que PostgreSQL rechaza en jsonb; SEC-003). */
+const CONTROL_CHARS = /\p{Cc}/u;
 
 const unspscClass = z.string({ error: "Escriba un código UNSPSC." }).trim().regex(UNSPSC_CLASS, {
   error: "Use la clase UNSPSC de 8 dígitos terminada en 00 (p. ej. 43233200).",
@@ -61,6 +70,9 @@ const shortText = (label: string) =>
     .min(1, { error: `Escriba ${label}.` })
     .max(PROFILE_LIMITS.maxTextLength, {
       error: `Máximo ${String(PROFILE_LIMITS.maxTextLength)} caracteres.`,
+    })
+    .refine((text) => !CONTROL_CHARS.test(text), {
+      error: "Quite los caracteres especiales invisibles (saltos de línea, tabuladores o similares).",
     });
 
 export const rupSchema = z
@@ -94,9 +106,9 @@ export const interestCoverageSchema = z.union([
 export const financialSchema = z
   .object({
     /** Activo corriente / pasivo corriente. */
-    liquidityIndex: nonNegative("El índice de liquidez"),
+    liquidityIndex: nonNegative("El índice de liquidez", 1000),
     /** Pasivo total / activo total, como decimal (0,45 = 45 %). */
-    debtRatio: nonNegative("El índice de endeudamiento"),
+    debtRatio: nonNegative("El índice de endeudamiento", 100),
     interestCoverage: interestCoverageSchema,
   })
   .strict();
@@ -104,8 +116,8 @@ export const financialSchema = z
 /** Rentabilidades como decimal (0,12 = 12 %). Pueden ser negativas cuando hubo pérdidas. */
 export const organizationalSchema = z
   .object({
-    returnOnEquity: finiteNumber("La rentabilidad del patrimonio"),
-    returnOnAssets: finiteNumber("La rentabilidad del activo"),
+    returnOnEquity: finiteNumber("La rentabilidad del patrimonio", 100),
+    returnOnAssets: finiteNumber("La rentabilidad del activo", 100),
   })
   .strict();
 

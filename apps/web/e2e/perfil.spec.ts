@@ -118,4 +118,20 @@ test.describe("edición", () => {
     await expect(page.getByRole("status")).toContainText("Se restauraron los valores de ejemplo");
     await expect(page.getByLabel("Tamaño empresarial")).toHaveValue("pequeña");
   });
+
+  test("avisa si otra pestaña guardó antes y no pisa sus cambios (SEC-007)", async ({ page, context }) => {
+    const other = await context.newPage();
+    await other.goto("/perfil");
+    await other.getByLabel("Tamaño empresarial").selectOption("micro");
+    await other.getByRole("button", { name: "Guardar perfil" }).click();
+    await expect(other.getByRole("status")).toContainText("Perfil guardado");
+
+    await page.getByLabel("Tamaño empresarial").selectOption("grande");
+    await page.getByRole("button", { name: "Guardar perfil" }).click();
+    const summary = page.getByRole("alert", { name: "No se guardó el perfil" });
+    await expect(summary).toContainText("Otra pestaña o persona guardó cambios");
+
+    await page.reload();
+    await expect(page.getByLabel("Tamaño empresarial")).toHaveValue("micro");
+  });
 });

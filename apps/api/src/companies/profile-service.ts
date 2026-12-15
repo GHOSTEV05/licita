@@ -1,6 +1,10 @@
 import { validateCompanyProfile } from "@licita/domain";
 import type { CompanyProfile, ProfileFieldError } from "@licita/domain";
-import type { CompanyProfileRepository, StoredCompanyProfile } from "./profile-repository.ts";
+import type {
+  CompanyProfileRepository,
+  SaveProfileResult,
+  StoredCompanyProfile,
+} from "./profile-repository.ts";
 
 /** Perfil validado listo para entregar (contrato de GET y PUT /companies/{id}/profile). */
 export interface CompanyProfileView {
@@ -16,6 +20,8 @@ export type ProfileResult =
   | { readonly kind: "ok"; readonly view: CompanyProfileView }
   | { readonly kind: "not-found" }
   | { readonly kind: "invalid-input"; readonly errors: readonly ProfileFieldError[] }
+  /** Otra edición guardó primero: la versión esperada ya no es la actual. */
+  | { readonly kind: "version-conflict" }
   /** El perfil guardado no cumple el esquema actual (p. ej. se guardó con una versión anterior). */
   | { readonly kind: "stored-invalid" };
 
@@ -33,16 +39,22 @@ export class CompanyProfileService {
     return toResult(await this.#repository.findSampleProfile(companyId));
   }
 
-  async update(companyId: string, input: unknown): Promise<ProfileResult> {
+  /** Guarda el perfil. Con `expectedVersion`, falla con `version-conflict` si alguien guardó antes. */
+  async update(companyId: string, input: unknown, expectedVersion?: number): Promise<ProfileResult> {
     const validation = validateCompanyProfile(input);
     if (!validation.ok) return { kind: "invalid-input", errors: validation.errors };
-    return toResult(await this.#repository.saveSampleProfile(companyId, validation.profile));
+    return fromSave(await this.#repository.saveSampleProfile(companyId, validation.profile, expectedVersion));
   }
 
   /** Restaura los valores de ejemplo (RF-037). Cuenta como un guardado: aumenta la versión. */
   async restoreSample(companyId: string): Promise<ProfileResult> {
-    return toResult(await this.#repository.saveSampleProfile(companyId, this.#sampleProfile));
+    return fromSave(await this.#repository.saveSampleProfile(companyId, this.#sampleProfile));
   }
+}
+
+function fromSave(result: SaveProfileResult): ProfileResult {
+  if (result.kind === "saved") return toResult(result.stored);
+  return { kind: result.kind };
 }
 
 function toResult(stored: StoredCompanyProfile | null): ProfileResult {

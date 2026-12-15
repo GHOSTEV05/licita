@@ -21,7 +21,15 @@ const optionalSecret = z
 const EnvSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-    HOST: z.string().min(1).default("127.0.0.1"),
+    // Sin inicio de sesión (AM-05) la API solo puede escuchar en loopback (auditoría 2026-12-15, SEC-008).
+    // Cambiará con F6-T07, que agrega autenticación.
+    HOST: z
+      .string()
+      .min(1)
+      .default("127.0.0.1")
+      .refine((host) => ["127.0.0.1", "localhost", "::1"].includes(host), {
+        error: "debe ser 127.0.0.1, localhost o ::1 mientras la API no tenga inicio de sesión",
+      }),
     PORT: intFromEnv(1).max(65535).default(3001),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 

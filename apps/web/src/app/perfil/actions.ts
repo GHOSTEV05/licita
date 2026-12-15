@@ -18,8 +18,14 @@ export type ProfileActionState =
   | { readonly status: "invalid"; readonly fieldErrors: readonly ProfileFieldError[] }
   | { readonly status: "error"; readonly message: string };
 
-export async function saveProfileAction(profile: unknown): Promise<ProfileActionState> {
-  return toState(await saveCompanyProfile(SAMPLE_COMPANY_ID, profile), "saved");
+export async function saveProfileAction(
+  profile: unknown,
+  expectedVersion: unknown,
+): Promise<ProfileActionState> {
+  if (typeof expectedVersion !== "number" || !Number.isInteger(expectedVersion) || expectedVersion < 1) {
+    return { status: "error", message: "Recargue la página e intente de nuevo." };
+  }
+  return toState(await saveCompanyProfile(SAMPLE_COMPANY_ID, profile, expectedVersion), "saved");
 }
 
 export async function restoreProfileAction(): Promise<ProfileActionState> {
@@ -39,6 +45,12 @@ function toState(result: ApiResult<CompanyProfileView>, success: "saved" | "rest
       };
     case "not-found":
       return { status: "error", message: "La empresa de ejemplo no existe. Ejecute npm run db:setup." };
+    case "version-conflict":
+      return {
+        status: "error",
+        message:
+          "Otra pestaña o persona guardó cambios en el perfil después de que usted lo abrió. Recargue la página para ver la versión actual; sus cambios sin guardar se perderán.",
+      };
     case "stored-invalid":
     case "unexpected":
       return {

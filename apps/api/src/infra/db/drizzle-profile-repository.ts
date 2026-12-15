@@ -1,6 +1,10 @@
 import type { CompanyProfile } from "@licita/domain";
 import { and, eq, sql } from "drizzle-orm";
-import type { CompanyProfileRepository, StoredCompanyProfile } from "../../companies/profile-repository.ts";
+import type {
+  CompanyProfileRepository,
+  SaveProfileResult,
+  StoredCompanyProfile,
+} from "../../companies/profile-repository.ts";
 import type { Database } from "./client.ts";
 import { companies } from "./schema.ts";
 
@@ -30,7 +34,11 @@ export class DrizzleCompanyProfileRepository implements CompanyProfileRepository
     return row ?? null;
   }
 
-  async saveSampleProfile(companyId: string, profile: CompanyProfile): Promise<StoredCompanyProfile | null> {
+  async saveSampleProfile(
+    companyId: string,
+    profile: CompanyProfile,
+    expectedVersion?: number,
+  ): Promise<SaveProfileResult> {
     const [row] = await this.#db
       .update(companies)
       .set({
@@ -38,8 +46,18 @@ export class DrizzleCompanyProfileRepository implements CompanyProfileRepository
         profileVersion: sql`${companies.profileVersion} + 1`,
         updatedAt: new Date(),
       })
-      .where(and(eq(companies.id, companyId), eq(companies.isSample, true)))
+      .where(
+        and(
+          eq(companies.id, companyId),
+          eq(companies.isSample, true),
+          expectedVersion === undefined ? undefined : eq(companies.profileVersion, expectedVersion),
+        ),
+      )
       .returning(columns);
-    return row ?? null;
+    if (row) return { kind: "saved", stored: row };
+    if (expectedVersion !== undefined && (await this.findSampleProfile(companyId))) {
+      return { kind: "version-conflict" };
+    }
+    return { kind: "not-found" };
   }
 }

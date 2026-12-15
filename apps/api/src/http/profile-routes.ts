@@ -6,18 +6,21 @@ const PROFILE_BODY_LIMIT = 64 * 1024;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** `If-Match: "3"` (o `3`) → 3. Cualquier otro valor es inválido. */
+const IF_MATCH = /^\s*"?(\d{1,9})"?\s*$/;
+
 interface Params {
   companyId: string;
 }
 
 /**
  * Rutas del perfil de la empresa (CU-06):
- * - `GET  /companies/:companyId/profile`
- * - `PUT  /companies/:companyId/profile` (cuerpo: el perfil completo)
- * - `POST /companies/:companyId/profile/restore` (valores de ejemplo, RF-037)
+ * - `GET  /companies/:companyId/profile` (responde con `ETag: "<versión>"`)
+ * - `PUT  /companies/:companyId/profile` (cuerpo: el perfil completo; `If-Match` opcional con la versión)
+ * - `POST /companies/:companyId/profile/restore` (cuerpo `{}`; valores de ejemplo, RF-037)
  *
  * Sin inicio de sesión en el MVP: solo responden para empresas de ejemplo (ver CompanyProfileRepository).
- * La API escucha en 127.0.0.1 y no habilita CORS: solo la llama el servidor de la web (AM-05).
+ * Las defensas de la API local (Host, JSON obligatorio) están en request-guards.ts (AM-20).
  * Nunca se escribe el perfil en los logs (RNF-042).
  */
 export function registerProfileRoutes(app: FastifyInstance, service: CompanyProfileService): void {
@@ -31,7 +34,18 @@ export function registerProfileRoutes(app: FastifyInstance, service: CompanyProf
     { bodyLimit: PROFILE_BODY_LIMIT },
     async (request, reply) => {
       if (!UUID.test(request.params.companyId)) return sendResult(reply, { kind: "not-found" });
-      return sendResult(reply, await service.update(request.params.companyId, request.body));
+      const ifMatch = request.headers["if-match"];
+      let expectedVersion: number | undefined;
+      if (ifMatch !== undefined) {
+        const match = IF_MATCH.exec(ifMatch);
+        if (!match?.[1]) {
+          return reply
+            .code(400)
+            .send({ error: "INVALID_IF_MATCH", message: "If-Match debe ser la versión del perfil." });
+        }
+        expectedVersion = Number(match[1]);
+      }
+      return sendResult(reply, await service.update(request.params.companyId, request.body, expectedVersion));
     },
   );
 
@@ -48,7 +62,11 @@ export function registerProfileRoutes(app: FastifyInstance, service: CompanyProf
 function sendResult(reply: FastifyReply, result: ProfileResult): FastifyReply {
   switch (result.kind) {
     case "ok":
-      return reply.code(200).send(result.view);
+      return reply
+        .code(200)
+        .header("etag", `"${String(result.view.version)}"`)
+        .header("cache-control", "no-store")
+        .send(result.view);
     case "not-found":
       return reply
         .code(404)
@@ -58,6 +76,11 @@ function sendResult(reply: FastifyReply, result: ProfileResult): FastifyReply {
         error: "VALIDATION",
         message: "Revise los campos marcados.",
         fieldErrors: result.errors,
+      });
+    case "version-conflict":
+      return reply.code(409).send({
+        error: "VERSION_CONFLICT",
+        message: "Otra edición guardó cambios en el perfil. Recargue para ver la versión actual.",
       });
     case "stored-invalid":
       return reply.code(409).send({

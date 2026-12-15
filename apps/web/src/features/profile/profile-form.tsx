@@ -119,7 +119,7 @@ export function ProfileForm({ initial }: { readonly initial: CompanyProfileView 
     event.preventDefault();
     const body = fromDraft(draft);
     startTransition(async () => {
-      applyResult(await saveProfileAction(body));
+      applyResult(await saveProfileAction(body, view.version));
     });
   }
 

@@ -23,6 +23,18 @@ export interface StoredCompanyProfile {
  */
 export interface CompanyProfileRepository {
   findSampleProfile(companyId: string): Promise<StoredCompanyProfile | null>;
-  /** Reemplaza el perfil y aumenta la versión. Devuelve `null` si la empresa no existe o no es de ejemplo. */
-  saveSampleProfile(companyId: string, profile: CompanyProfile): Promise<StoredCompanyProfile | null>;
+  /**
+   * Reemplaza el perfil y aumenta la versión. Con `expectedVersion`, solo guarda si la versión actual es esa
+   * (control optimista: dos pestañas no se pisan los cambios en silencio).
+   */
+  saveSampleProfile(
+    companyId: string,
+    profile: CompanyProfile,
+    expectedVersion?: number,
+  ): Promise<SaveProfileResult>;
 }
+
+export type SaveProfileResult =
+  | { readonly kind: "saved"; readonly stored: StoredCompanyProfile }
+  | { readonly kind: "not-found" }
+  | { readonly kind: "version-conflict" };

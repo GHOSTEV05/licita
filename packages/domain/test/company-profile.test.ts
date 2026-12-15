@@ -113,6 +113,27 @@ describe("validateCompanyProfile (RF-035)", () => {
     expect(errors[0]?.path).toBe("experience.0.object");
   });
 
+  it("rechaza caracteres de control en los textos, como NUL (SEC-003)", () => {
+    for (const text of ["Soporte\u0000", "Soporte\nde software", "Soporte\tTI"]) {
+      const errors = errorsOf(withChange((p) => ((p.experience[0] as { object: string }).object = text)));
+      expect(errors[0]?.path).toBe("experience.0.object");
+      expect(errors[0]?.message).toContain("caracteres especiales invisibles");
+    }
+  });
+
+  it("rechaza valores implausibles que desbordarían los cálculos (SEC-005)", () => {
+    expect(
+      errorsOf(withChange((p) => ((p.experience[0] as { valueSmmlv: number }).valueSmmlv = 1e300)))[0]?.path,
+    ).toBe("experience.0.valueSmmlv");
+    expect(errorsOf(withChange((p) => (p.financial.liquidityIndex = 5000)))[0]?.message).toContain(
+      "demasiado grande",
+    );
+    expect(errorsOf(withChange((p) => (p.organizational.returnOnAssets = -500)))[0]?.path).toBe(
+      "organizational.returnOnAssets",
+    );
+    expect(errorsOf(withChange((p) => (p.rup.renewalDate = "1900-04-03")))[0]?.path).toBe("rup.renewalDate");
+  });
+
   it("reporta un perfil ausente sin lanzar excepciones", () => {
     expect(validateCompanyProfile(undefined).ok).toBe(false);
     expect(validateCompanyProfile({}).ok).toBe(false);

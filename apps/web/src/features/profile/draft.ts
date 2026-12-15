@@ -80,6 +80,11 @@ export function splitCodes(text: string): string[] {
     .filter((code) => code !== "");
 }
 
+/** Une líneas y espacios repetidos: los textos del perfil son de una línea (la API rechaza caracteres de control). */
+function collapseSpaces(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
 /** Arma el cuerpo que se envía a la API. No valida: lo que no se pueda interpretar viaja tal cual. */
 export function fromDraft(draft: ProfileDraft): unknown {
   return {
@@ -102,8 +107,8 @@ export function fromDraft(draft: ProfileDraft): unknown {
     },
     unspscClasses: splitCodes(draft.unspscClasses),
     experience: draft.experience.map((entry) => ({
-      contractingParty: entry.contractingParty,
-      object: entry.object,
+      contractingParty: collapseSpaces(entry.contractingParty),
+      object: collapseSpaces(entry.object),
       endDate: entry.endDate,
       valueSmmlv: parseDecimalCo(entry.valueSmmlv, { thousands: true }),
       unspscClasses: splitCodes(entry.unspscClasses),

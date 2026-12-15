@@ -50,6 +50,12 @@ describe("loadConfig", () => {
     expect(configError({ [variable]: value }).variables).toContain(variable);
   });
 
+  it("solo admite HOST de loopback mientras no haya inicio de sesión (SEC-008)", () => {
+    expect(loadConfig({ HOST: "localhost" }).server.host).toBe("localhost");
+    expect(configError({ HOST: "0.0.0.0" }).message).toContain("HOST");
+    expect(configError({ HOST: "192.168.1.20" }).message).toContain("HOST");
+  });
+
   it("trata un secreto vacío como ausente", () => {
     expect(loadConfig({ SECOP_SODA_APP_TOKEN: "" }).secop.appToken).toBeUndefined();
   });

@@ -19,7 +19,10 @@ export interface CompanyProfileView {
 
 export type ApiFailure =
   | { readonly ok: false; readonly kind: "validation"; readonly fieldErrors: readonly ProfileFieldError[] }
-  | { readonly ok: false; readonly kind: "not-found" | "stored-invalid" | "unavailable" | "unexpected" };
+  | {
+      readonly ok: false;
+      readonly kind: "not-found" | "stored-invalid" | "version-conflict" | "unavailable" | "unexpected";
+    };
 
 export type ApiResult<T> = { readonly ok: true; readonly data: T } | ApiFailure;
 
@@ -32,15 +35,23 @@ export function apiBaseUrl(env: Record<string, string | undefined> = process.env
   return url;
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<ApiResult<T>> {
+async function request<T>(
+  path: string,
+  init: RequestInit & { readonly extraHeaders?: Record<string, string> } = {},
+): Promise<ApiResult<T>> {
+  const { extraHeaders, ...rest } = init;
   let response: Response;
   try {
     response = await fetch(new URL(path, apiBaseUrl()), {
-      ...init,
+      ...rest,
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { accept: "application/json", ...(init.body ? { "content-type": "application/json" } : {}) },
+      headers: {
+        accept: "application/json",
+        ...(rest.body === undefined ? {} : { "content-type": "application/json" }),
+        ...extraHeaders,
+      },
     });
   } catch {
     return { ok: false, kind: "unavailable" };
@@ -48,7 +59,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<ApiResu
 
   if (response.ok) return { ok: true, data: (await response.json()) as T };
   if (response.status === 404) return { ok: false, kind: "not-found" };
-  if (response.status === 409) return { ok: false, kind: "stored-invalid" };
+  if (response.status === 409) {
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    return { ok: false, kind: body.error === "VERSION_CONFLICT" ? "version-conflict" : "stored-invalid" };
+  }
   if (response.status === 400) {
     const body = (await response.json().catch(() => ({}))) as { fieldErrors?: ProfileFieldError[] };
     if (Array.isArray(body.fieldErrors))
@@ -63,13 +77,20 @@ export function getCompanyProfile(companyId: string): Promise<ApiResult<CompanyP
   return request(profilePath(companyId));
 }
 
+/** Guarda el perfil solo si la versión guardada sigue siendo `expectedVersion` (If-Match; SEC-007). */
 export function saveCompanyProfile(
   companyId: string,
   profile: unknown,
+  expectedVersion: number,
 ): Promise<ApiResult<CompanyProfileView>> {
-  return request(profilePath(companyId), { method: "PUT", body: JSON.stringify(profile) });
+  return request(profilePath(companyId), {
+    method: "PUT",
+    body: JSON.stringify(profile),
+    extraHeaders: { "if-match": `"${String(expectedVersion)}"` },
+  });
 }
 
 export function restoreSampleProfile(companyId: string): Promise<ApiResult<CompanyProfileView>> {
-  return request(`${profilePath(companyId)}/restore`, { method: "POST" });
+  // Cuerpo JSON vacío: la API exige application/json en toda petición que modifica datos (AM-20).
+  return request(`${profilePath(companyId)}/restore`, { method: "POST", body: "{}" });
 }

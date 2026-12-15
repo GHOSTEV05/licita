@@ -59,6 +59,16 @@ describe("borrador del perfil", () => {
     expect(result.errors[0]?.path).toBe("financial.debtRatio");
   });
 
+  it("une las líneas del objeto y del contratante en una sola", () => {
+    const draft = toDraft(profile);
+    const edited = {
+      ...draft,
+      experience: [{ ...draft.experience[0]!, object: "  Soporte\n de\tsoftware  " }],
+    };
+    const result = validateCompanyProfile(fromDraft(edited));
+    expect(result.ok && result.profile.experience[0]?.object).toBe("Soporte de software");
+  });
+
   it("separa códigos con cualquier separador común", () => {
     expect(splitCodes(" 43233200;81111500  \n\n v1.81112100 ")).toEqual(["43233200", "81111500", "81112100"]);
   });

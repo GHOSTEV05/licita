@@ -87,7 +87,7 @@ describe("perfil de la empresa de ejemplo (CU-06)", () => {
       url,
       payload: { ...structuredClone(sampleProfile), size: "grande" },
     });
-    const response = await app.inject({ method: "POST", url: `${url}/restore` });
+    const response = await app.inject({ method: "POST", url: `${url}/restore`, payload: {} });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({ version: 3, profile: { size: "pequeña" } });
   });
@@ -130,4 +130,105 @@ describe("perfil de la empresa de ejemplo (CU-06)", () => {
     expect(response.body).not.toContain("relation");
     expect(response.json()).toMatchObject({ error: "INTERNAL" });
   });
+
+  it("PUT con If-Match guarda solo si la versión coincide (SEC-007)", async () => {
+    const edited = { ...structuredClone(sampleProfile), size: "mediana" };
+    const first = await app.inject({ method: "PUT", url, payload: edited, headers: { "if-match": '"1"' } });
+    expect(first.statusCode).toBe(200);
+    expect(first.headers.etag).toBe('"2"');
+
+    const stale = await app.inject({ method: "PUT", url, payload: edited, headers: { "if-match": '"1"' } });
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json()).toMatchObject({ error: "VERSION_CONFLICT" });
+
+    const malformed = await app.inject({ method: "PUT", url, payload: edited, headers: { "if-match": "*" } });
+    expect(malformed.statusCode).toBe(400);
+    expect(repository.saves).toBe(1);
+  });
+
+  it("GET responde sin caché y con la versión en ETag", async () => {
+    const response = await app.inject({ method: "GET", url });
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(response.headers.etag).toBe('"1"');
+  });
+
+  it("no registra datos del perfil en el log cuando falla la base de datos (RNF-042, SEC-002)", async () => {
+    const lines: string[] = [];
+    const logged = buildApp({
+      profileService: new CompanyProfileService(repository, sampleProfile),
+      logger: { level: "info", stream: { write: (line: string) => lines.push(line) } },
+    });
+    const dbError = Object.assign(
+      new Error(`Failed query: update "companies" params: ${JSON.stringify(sampleProfile)}`),
+      {
+        name: "DrizzleQueryError",
+        params: [JSON.stringify(sampleProfile)],
+        cause: Object.assign(new Error("invalid input syntax"), { code: "22P05" }),
+      },
+    );
+    repository.saveSampleProfile = () => Promise.reject(dbError);
+    const response = await logged.inject({ method: "PUT", url, payload: sampleProfile });
+    await logged.close();
+
+    expect(response.statusCode).toBe(500);
+    const log = lines.join("\n");
+    expect(log).toContain("DrizzleQueryError");
+    expect(log).toContain("22P05");
+    expect(log).not.toContain("Entidad territorial de ejemplo");
+    expect(log).not.toContain("liquidityIndex");
+  });
+});
+
+describe("defensas de la API local (SEC-001, SEC-004; AM-20)", () => {
+  const repository = new InMemoryCompanyProfileRepository();
+  repository.add({
+    companyId: SAMPLE_COMPANY_ID,
+    companyName: sampleCompany.name,
+    isSample: true,
+    profile: structuredClone(sampleProfile),
+  });
+  const app = buildApp({ profileService: new CompanyProfileService(repository, sampleProfile) });
+
+  afterEach(() => {
+    repository.saves = 0;
+  });
+
+  it.each([["127.0.0.1:3001"], ["localhost:3001"], ["[::1]:3001"], ["LOCALHOST"]])(
+    "acepta Host %s",
+    async (host) => {
+      const response = await app.inject({ method: "GET", url, headers: { host } });
+      expect(response.statusCode).toBe(200);
+    },
+  );
+
+  it.each([["evil.example:3001"], ["127.0.0.1.evil.example"], ["192.168.1.20:3001"]])(
+    "rechaza Host %s (DNS rebinding)",
+    async (host) => {
+      const response = await app.inject({ method: "PUT", url, payload: sampleProfile, headers: { host } });
+      expect(response.statusCode).toBe(421);
+      expect(repository.saves).toBe(0);
+    },
+  );
+
+  it("rechaza peticiones que el navegador marca como de otro sitio", async () => {
+    const response = await app.inject({ method: "GET", url, headers: { "sec-fetch-site": "cross-site" } });
+    expect(response.statusCode).toBe(403);
+  });
+
+  it.each([
+    ["sin Content-Type", undefined],
+    ["text/plain", "text/plain"],
+    ["formulario", "application/x-www-form-urlencoded"],
+  ])(
+    "rechaza restaurar %s: una petición simple de otro sitio no puede modificar datos",
+    async (_name, type) => {
+      const response = await app.inject({
+        method: "POST",
+        url: `${url}/restore`,
+        ...(type === undefined ? {} : { headers: { "content-type": type }, payload: "{}" }),
+      });
+      expect(response.statusCode).toBe(415);
+      expect(repository.saves).toBe(0);
+    },
+  );
 });

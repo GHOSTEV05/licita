@@ -57,6 +57,7 @@ Es la amenaza más específica de Licita. Un pliego puede contener texto, visibl
 | AM-17 | I, T | Información errónea | El modelo **inventa** requisitos o valores (alucinación) y el usuario decide con datos falsos | **A** | Citas verificadas (AM-01 punto 4); «sin evidencia» cuando no hay cita; aviso en la UI de que el resultado es una estimación y prevalece el pliego (LEG-25); evals de exactitud (F5-T08). LLM09 |
 | AM-18 | I | Navegador | Datos del perfil expuestos por **cabeceras o caché** del navegador | B | Cabeceras de seguridad (CSP, `X-Content-Type-Options`, `Referrer-Policy`); `Cache-Control: no-store` en las respuestas del perfil. ASVS V14.4 |
 | AM-19 | T | Cadena de suministro | Una dependencia de npm comprometida | M | Lockfile, `pnpm audit` en el CI, Dependabot, pocas dependencias. ASVS V14.2 |
+| AM-20 | S, T | Sitio web ajeno → Web y API locales | **DNS rebinding y CSRF contra la demo local.** Una página que visita el usuario vuelve a resolver su dominio a `127.0.0.1` y queda en el mismo origen que la demo, o envía peticiones «simples» (formulario, `text/plain`) a la API. Así podría leer o modificar el perfil y, más adelante, gastar créditos del LLM (AM-14). Escuchar solo en loopback (AM-05) **no** lo evita. Detectada en la [auditoría del 2026-12-15](auditoria-2026-12-15.md) (SEC-001 y SEC-004). | M | Lista blanca de `Host` en la API (`request-guards.ts`) y en la web (`src/proxy.ts`), con respuesta 421. La API exige `application/json` en todo método que modifica datos (obliga a *preflight* CORS, que la API no habilita) y rechaza `Sec-Fetch-Site: cross-site`. `HOST` de la API restringido a loopback (SEC-008). ASVS V4.2.2, V13.2.3, V14.5.3 |
 
 ## 3. Riesgos aceptados en el MVP
 
@@ -77,6 +78,7 @@ Es la amenaza más específica de Licita. Un pliego puede contener texto, visibl
 | Límites del PDF y almacenamiento por huella (AM-06, AM-07) | F4-T05, F5-T03 |
 | Escaneo de secretos, dependencias y auditoría (AM-12, AM-19) | F3-T03 |
 | Escucha solo local y cabeceras (AM-05, AM-18) | F3-T04, F6-T01 |
+| Lista blanca de `Host` y JSON obligatorio (AM-20) | F6-T02 |
 | Validación de la ingesta (AM-08, AM-10, AM-15) | F4-T03, F4-T04 |
 
 Este modelo se revisa con `/auditoria` cuando el código del motor de IA (F5-T06) y la ingesta (F4-T04) estén listos.
