@@ -1,0 +1,52 @@
+@startuml dfd-mvp
+' Diagrama de flujo de datos (DFD) del MVP para el modelo de amenazas STRIDE (docs/seguridad/modelo-amenazas.md)
+' Notación: rectángulo = entidad externa, rectángulo redondeado = proceso, base de datos = almacén,
+' marcos discontinuos = límites de confianza (LC). Los flujos llevan el ID usado en la tabla STRIDE.
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam rectangle {
+  BorderColor #555555
+}
+skinparam frame {
+  BorderStyle dashed
+  BorderColor #C0392B
+  FontColor #C0392B
+}
+left to right direction
+title Licita MVP — Diagrama de flujo de datos y límites de confianza
+
+rectangle "Usuario\n(navegador)" as U #EEEEEE
+rectangle "Portal SECOP II" as P #EEEEEE
+
+frame "LC1 — Servidor de Licita (demo local con Docker)" {
+  rectangle "Aplicación web\n(Next.js)" as W #D6EAF8
+  rectangle "API\n(Fastify)" as A #D6EAF8
+  rectangle "Motor de IA" as M #D6EAF8
+  rectangle "Ingesta" as I #D6EAF8
+  database "PostgreSQL\n(procesos, perfil,\nanálisis, caché)" as DB #FCF3CF
+  database "Almacén de PDF\n(por huella SHA-256)" as FS #FCF3CF
+}
+
+frame "LC2 — Terceros por Internet" {
+  rectangle "API SODA\n(datos.gov.co)" as S #EEEEEE
+  rectangle "API de Claude" as C #EEEEEE
+  rectangle "Langfuse\n(opcional)" as L #EEEEEE
+}
+
+U --> P : F0 descarga el PDF\n(fuera de Licita)
+U --> W : F1 búsqueda, perfil,\nPDF subido (no confiable)
+W --> A : F2 peticiones JSON\ny archivo PDF
+A --> FS : F3 guarda/lee PDF
+A --> DB : F4 consultas SQL
+A --> M : F5 pide análisis\n(texto del pliego + perfil)
+M --> C : F6 texto paginado del pliego\n(no confiable) + instrucciones
+C --> M : F7 JSON estructurado\n(no confiable hasta validar)
+M --> DB : F8 análisis, citas, costo
+M --> L : F9 trazas redactadas
+I --> S : F10 consultas SoQL
+S --> I : F11 registros de SECOP\n(no confiables)
+I --> DB : F12 upsert de procesos
+A --> W : F13 resultados y citas
+W --> U : F14 HTML
+
+@enduml
