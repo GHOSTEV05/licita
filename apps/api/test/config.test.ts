@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import { ConfigError, loadConfig, redactConfig } from "../src/config.ts";
+
+function configError(env: Record<string, string>): ConfigError {
+  try {
+    loadConfig(env);
+  } catch (error) {
+    if (error instanceof ConfigError) return error;
+    throw error;
+  }
+  throw new Error("se esperaba ConfigError");
+}
+
+describe("loadConfig", () => {
+  it("con el entorno vacío usa el cliente falso y valores seguros", () => {
+    const config = loadConfig({});
+    expect(config.llm.provider).toBe("fake");
+    expect(config.server.host).toBe("127.0.0.1");
+    expect(config.server.port).toBe(3001);
+    expect(config.limits.analysesPerCompanyPerDay).toBeGreaterThan(0);
+    expect(Object.isFrozen(config)).toBe(true);
+  });
+
+  it("lee el modelo, el esfuerzo y los límites del entorno", () => {
+    const config = loadConfig({
+      LLM_PROVIDER: "anthropic",
+      LLM_MODEL_ANALYSIS: "modelo-de-prueba",
+      LLM_EFFORT: "high",
+      ANTHROPIC_API_KEY: "clave-falsa",
+      ANALYSIS_LIMIT_PER_COMPANY_PER_DAY: "3",
+      ANALYSIS_LIMIT_GLOBAL_PER_DAY: "7",
+    });
+    expect(config.llm).toMatchObject({ provider: "anthropic", model: "modelo-de-prueba", effort: "high" });
+    expect(config.limits).toEqual({ analysesPerCompanyPerDay: 3, analysesGlobalPerDay: 7 });
+  });
+
+  it("con anthropic exige modelo y clave, y nombra las variables (RNF-011)", () => {
+    const error = configError({ LLM_PROVIDER: "anthropic" });
+    expect(error.variables).toEqual(expect.arrayContaining(["LLM_MODEL_ANALYSIS", "ANTHROPIC_API_KEY"]));
+    expect(error.message).toContain("LLM_MODEL_ANALYSIS");
+  });
+
+  it.each([
+    ["ANALYSIS_LIMIT_PER_COMPANY_PER_DAY", "diez"],
+    ["ANALYSIS_LIMIT_GLOBAL_PER_DAY", "-1"],
+    ["LLM_EFFORT", "turbo"],
+    ["PORT", "70000"],
+    ["SECOP_SODA_BASE_URL", "http://www.datos.gov.co/resource"],
+  ])("rechaza %s=%s nombrando la variable", (variable, value) => {
+    expect(configError({ [variable]: value }).variables).toContain(variable);
+  });
+
+  it("trata un secreto vacío como ausente", () => {
+    expect(loadConfig({ SECOP_SODA_APP_TOKEN: "" }).secop.appToken).toBeUndefined();
+  });
+});
+
+describe("redactConfig", () => {
+  it("no expone la clave de la API ni el token de SODA", () => {
+    const config = loadConfig({
+      LLM_PROVIDER: "anthropic",
+      LLM_MODEL_ANALYSIS: "modelo-de-prueba",
+      ANTHROPIC_API_KEY: "clave-secreta-123",
+      SECOP_SODA_APP_TOKEN: "token-secreto-456",
+    });
+    const text = JSON.stringify(redactConfig(config));
+    expect(text).not.toContain("clave-secreta-123");
+    expect(text).not.toContain("token-secreto-456");
+    expect(text).toContain("[REDACTADO]");
+  });
+});

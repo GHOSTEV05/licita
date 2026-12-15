@@ -1,14 +1,23 @@
 import { buildApp } from "./app.ts";
+import { ConfigError, loadConfig, redactConfig } from "./config.ts";
 
-// 🟡 PROVISIONAL (F3-T05 los moverá a la configuración validada): puerto y host por defecto.
-// La demo escucha solo en 127.0.0.1 porque el MVP no tiene inicio de sesión (modelo de amenazas, AM-05).
-const port = Number(process.env["PORT"] ?? 3001);
-const host = process.env["HOST"] ?? "127.0.0.1";
+let config;
+try {
+  config = loadConfig(process.env);
+} catch (error) {
+  if (error instanceof ConfigError) {
+    console.error(error.message);
+    process.exit(1);
+  }
+  throw error;
+}
 
-const app = buildApp({ logger: true });
+// La demo escucha solo en 127.0.0.1 por defecto: el MVP no tiene inicio de sesión (modelo de amenazas, AM-05).
+const app = buildApp({ logger: { level: config.server.logLevel } });
+app.log.info({ config: redactConfig(config) }, "configuración cargada");
 
 try {
-  await app.listen({ port, host });
+  await app.listen({ port: config.server.port, host: config.server.host });
 } catch (error) {
   app.log.error(error);
   process.exit(1);
