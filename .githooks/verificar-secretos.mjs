@@ -57,6 +57,8 @@ async function prePush() {
   const lineas = entrada.split(/\r?\n/).filter(Boolean);
   for (const linea of lineas) {
     const [refLocal, shaLocal, refRemota, shaRemoto] = linea.split(" ");
+    // Claude Code (CLAUDECODE=1) no puede subir a main: Santiago fusiona los pull requests.
+    if (process.env.CLAUDECODE && refRemota === "refs/heads/main") bloquear("Claude no puede hacer push a main; sube una rama y abre un pull request.");
     if (CERO.test(shaLocal)) bloquear(`borrar la rama remota ${refRemota} no está permitido.`);
     let archivos;
     try {

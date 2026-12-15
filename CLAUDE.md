@@ -69,7 +69,7 @@ Reglas adicionales:
 ## 5. Convenciones
 
 - **Commits:** Conventional Commits; tipo en inglés, descripción en español (`feat(ingesta): descargar procesos de SECOP II`).
-- **Ramas:** una por funcionalidad: `feat/<tema>`, `fix/<tema>`, `docs/<tema>`, `chore/<tema>`. No trabajar directo en `main`. **Claude hace `git push origin main`** después de cada merge local con verificaciones en verde (autorizado por Santiago el 2026-12-14). Nunca push forzado ni borrado de ramas remotas.
+- **Ramas:** una por funcionalidad: `feat/<tema>`, `fix/<tema>`, `docs/<tema>`, `chore/<tema>`. No trabajar directo en `main`. **Claude nunca fusiona ni hace push a `main`**: sube su rama con `git push -u origin <rama>` cuando las verificaciones están en verde, y Santiago revisa y fusiona el pull request en GitHub (decisión de Santiago, 2026-12-14). Cada tarea parte de `origin/main` actualizado; si depende de una rama aún no fusionada, parte de esa rama y lo indica. Nunca push forzado ni borrado de ramas remotas.
 - **Secretos:** nunca en el código ni en el repo. Solo `.env.example` con nombres de variables. No leas ni escribas `.env` (hay un hook que lo bloquea).
 - **Definición de terminado:** pruebas que pasan, lint y typecheck limpios, documentación y diagramas actualizados, tarea marcada en `docs/PLAN.md`.
 - **IA:** prompts versionados en el repo, salidas estructuradas validadas con esquema, toda afirmación de compatibilidad con cita al pliego, evals antes de cambiar un prompt o modelo.
