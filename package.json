@@ -11,10 +11,10 @@
     "node": ">=24"
   },
   "scripts": {
-    "lint": "eslint .",
+    "lint": "eslint . && npm run lint -w @licita/web",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && npm run typecheck -w @licita/web",
     "verify:fixtures": "node scripts/verificar-fixtures.mjs",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run verify:fixtures && npm test",
     "test": "vitest run",
@@ -22,7 +22,9 @@
     "coverage": "vitest run --coverage",
     "db:up": "docker compose up -d --wait db",
     "db:down": "docker compose down",
-    "db:setup": "npm run db:up && npm run db:migrate -w @licita/api && npm run db:seed -w @licita/api"
+    "db:setup": "npm run db:up && npm run db:migrate -w @licita/api && npm run db:seed -w @licita/api",
+    "build:web": "npm run build -w @licita/web",
+    "test:e2e": "npm run test:e2e -w @licita/web"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

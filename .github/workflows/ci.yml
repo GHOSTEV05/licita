@@ -80,3 +80,32 @@ jobs:
       - name: gitleaks (historial completo)
         run: |
           docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 git /repo --no-banner --redact --exit-code 1
+
+  web:
+    name: Web (compilación y accesibilidad)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Instalar Chromium para Playwright
+        run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+
+      - name: Compilar la web
+        run: npm run build:web
+
+      - name: Pruebas de extremo a extremo y accesibilidad (axe, WCAG 2.2 AA)
+        run: npm run test:e2e

@@ -8,5 +8,6 @@
     "*.config.ts",
     "test/**/*.ts",
     "apps/*/*.config.ts"
-  ]
+  ],
+  "exclude": ["apps/web/**"]
 }
