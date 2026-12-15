@@ -24,19 +24,21 @@ Esta guía dice cómo anotar un pliego para que sirva de respuesta correcta al e
 
 ## 3. Formato
 
-🟡 **PROVISIONAL:** un archivo JSON por proceso (`<id del portafolio>.json`) con `formatVersion: 1`. Se alineará con el esquema de salida de la extracción cuando se haga F5-T02. Si el formato cambia, se sube la versión y el runner (F5-T08) convierte los archivos anteriores. El ejemplo completo, con datos ficticios, está en [mini/ejemplo-anotacion.json](mini/ejemplo-anotacion.json).
+🟡 **PROVISIONAL:** un archivo JSON por proceso (`<id del portafolio>.json`) con `formatVersion: 1`. El bloque `extraction` usa **exactamente** el esquema de salida del análisis (`pliegoExtractionSchema` en `packages/domain/src/extraction.ts`, F5-T02), así que se valida con el mismo código. Si el formato cambia, se sube la versión y el runner (F5-T08) convierte los archivos anteriores. El ejemplo completo, con datos ficticios, está en [mini/ejemplo-anotacion.json](mini/ejemplo-anotacion.json).
 
 | Campo | Contenido |
 |---|---|
 | `process` | `portfolioId`, `modality`, `secopUrl` |
 | `documents[]` | `key` (nombre corto que usan las citas), `role` (`pliego-definitivo`, `invitacion`, `adenda`), `secopDocumentId`, `fileName`, `sha256` del PDF y `pages` |
-| `budget` | `totalCop`, `lots[]` (opcional) y `citation` |
-| `dates[]` | `kind` (`cierre`, `pliego-definitivo`, `observaciones`, `audiencia`, `evaluacion`, `adjudicacion`), `value` (ISO 8601 con zona) y `citation` |
-| `requirements[]` | `id` (R-01…), `type` (`juridico`, `financiero`, `organizacional`, `tecnico`, `experiencia`), `description`, `rule` (para indicadores: `indicator`, `comparator`, `threshold`), `experience` (para experiencia: `unspscClasses`, `minValue`, `valueBasis`, `maxContracts`, `classMatch`: `any` o `all`), `lots`, `ambiguous`, `citations[]` |
-| `scoringFactors[]` | `id` (F-01…), `type`, `maxPoints`, `citations[]` |
+| `extraction.schemaVersion` | `1` |
+| `extraction.budget` | `totalCop`, `lots[]` (opcional) y `citations[]`; `null` si el pliego no lo dice |
+| `extraction.schedule[]` | `kind` (`cierre`, `pliego-definitivo`, `observaciones`, `audiencia`, `evaluacion`, `adjudicacion`, `otro`), `value` (ISO 8601 con zona) y `citations[]` |
+| `extraction.requirements[]` | `id` (R-01…), `type` (`juridico`, `financiero`, `organizacional`, `tecnico`, `experiencia`), `description`, `rule` (para indicadores: `indicator`, `comparator`, `threshold`, `unit`), `experience` (para experiencia: `unspscClasses`, `minValue`, `valueBasis`, `maxContracts`, `classMatch`: `any` o `all`), `lots`, `ambiguous`, `citations[]` |
+| `extraction.scoringFactors[]` | `id` (F-01…), `type`, `maxPoints`, `citations[]` |
+| `extraction.totalPoints`, `extraction.pluralBidders`, `extraction.warnings` | Puntaje total del pliego (o `null`), regla de proponentes plurales como texto con cita (o `null`) y avisos (vacío al anotar) |
 | `annotation` | `annotator` (iniciales), `date`, `minutes` empleados y `origin` (`humana` o `preanotada-verificada`) |
 
-Cada cita es `{ "document": "<key>", "page": 34, "section": "4.2.1", "quote": "…" }`. La sección es opcional.
+Cada cita es `{ "document": "<key>", "page": 34, "section": "4.2.1", "quote": "…" }`. La sección es opcional y el fragmento debe tener entre 20 y 400 caracteres.
 
 ## 4. Pre-anotación asistida
 

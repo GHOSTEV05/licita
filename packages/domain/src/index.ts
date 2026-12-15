@@ -17,3 +17,20 @@ export { IT_SEGMENTS, isItSector, parseUnspscCode } from "./unspsc.ts";
 export type { UnspscCode } from "./unspsc.ts";
 export { OCR_THRESHOLDS, detectSections, needsOcr, sectionAt } from "./pliego-text.ts";
 export type { PliegoPage, PliegoSection } from "./pliego-text.ts";
+export {
+  DATE_KINDS,
+  EXTRACTION_SCHEMA_VERSION,
+  INDICATORS,
+  LEGAL_FACTOR_LIMITS,
+  MAX_QUOTE_LENGTH,
+  MIN_QUOTE_LENGTH,
+  REQUIREMENT_TYPES,
+  SCORING_FACTOR_TYPES,
+  citationSchema,
+  legalFactorWarnings,
+  pliegoExtractionSchema,
+  requirementSchema,
+} from "./extraction.ts";
+export type { Citation, PliegoExtraction, Requirement, ScheduleEntry, ScoringFactor } from "./extraction.ts";
+export { normalizeForCitation, verifyCitation } from "./citations.ts";
+export type { CitationCheck } from "./citations.ts";
