@@ -10,7 +10,8 @@
 export type SodaRow = Readonly<Record<string, unknown>>;
 
 export interface SodaQuery {
-  readonly select?: string;
+  /** Lista blanca de columnas: obligatoria para no ingerir datos personales innecesarios (LEG-19). */
+  readonly select: string;
   readonly where?: string;
   /** Obligatorio para paginar de forma estable (p. ej. "id_del_proceso"). */
   readonly order: string;
@@ -76,6 +77,7 @@ export class SodaClient {
   /** Recorre todas las filas de la consulta, página por página. */
   async *rows(datasetId: string, query: SodaQuery): AsyncGenerator<SodaRow> {
     if (!DATASET_ID.test(datasetId)) throw new SodaError(`Identificador de dataset inválido: ${datasetId}`);
+    if (!query.select.trim()) throw new SodaError("La consulta necesita una lista de columnas ($select).");
     if (!query.order.trim()) throw new SodaError("La consulta necesita un $order estable para paginar.");
 
     let offset = 0;
@@ -103,7 +105,7 @@ export class SodaClient {
 
   async #getPage(datasetId: string, query: SodaQuery, limit: number, offset: number): Promise<SodaRow[]> {
     const url = new URL(`${this.#baseUrl}/${datasetId}.json`);
-    if (query.select) url.searchParams.set("$select", query.select);
+    url.searchParams.set("$select", query.select);
     if (query.where) url.searchParams.set("$where", query.where);
     url.searchParams.set("$order", query.order);
     url.searchParams.set("$limit", String(limit));
@@ -115,7 +117,12 @@ export class SodaClient {
     for (let attempt = 0; ; attempt++) {
       let response: Response;
       try {
-        response = await this.#fetch(url, { headers, signal: AbortSignal.timeout(this.#timeoutMs) });
+        // Sin redirecciones: el token de aplicación nunca debe reenviarse a otro host.
+        response = await this.#fetch(url, {
+          headers,
+          redirect: "error",
+          signal: AbortSignal.timeout(this.#timeoutMs),
+        });
       } catch (error) {
         if (attempt >= this.#maxRetries) {
           throw new SodaError(`Error de red con SODA tras ${attempt + 1} intentos: ${String(error)}`);

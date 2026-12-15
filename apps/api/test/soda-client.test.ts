@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { documentsOfProcess, itProcessesSince } from "../src/infra/secop/secop-datasets.ts";
+import { PROCESS_COLUMNS, documentsOfProcess, itProcessesSince } from "../src/infra/secop/secop-datasets.ts";
 import { SodaClient, SodaError, soqlString } from "../src/infra/secop/soda-client.ts";
 
 type Reply = { status: number; body?: unknown; headers?: Record<string, string> } | Error;
@@ -54,7 +54,7 @@ describe("SodaClient", () => {
       { status: 200, body: processesFixture.slice(2, 4) },
       { status: 200, body: processesFixture.slice(4, 5) },
     ]);
-    const rows = await soda.all("p6dx-8zbt", { order: "id_del_proceso" });
+    const rows = await soda.all("p6dx-8zbt", { select: "*", order: "id_del_proceso" });
     expect(rows).toHaveLength(5);
     expect(calls.map((c) => c.url.searchParams.get("$offset"))).toEqual(["0", "2", "4"]);
     expect(calls[0]?.url.pathname).toBe("/resource/p6dx-8zbt.json");
@@ -66,7 +66,7 @@ describe("SodaClient", () => {
       { status: 200, body: processesFixture.slice(0, 2) },
       { status: 200, body: [{}] },
     ]);
-    const rows = await soda.all("p6dx-8zbt", { order: "id_del_proceso", maxRows: 3 });
+    const rows = await soda.all("p6dx-8zbt", { select: "*", order: "id_del_proceso", maxRows: 3 });
     expect(rows).toHaveLength(3);
     expect(calls[1]?.url.searchParams.get("$limit")).toBe("1");
   });
@@ -77,7 +77,7 @@ describe("SodaClient", () => {
       { status: 503 },
       { status: 200, body: [] },
     ]);
-    await expect(soda.all("p6dx-8zbt", { order: "x" })).resolves.toEqual([]);
+    await expect(soda.all("p6dx-8zbt", { select: "*", order: "x" })).resolves.toEqual([]);
     expect(sleeps).toEqual([3000, 150]);
   });
 
@@ -87,32 +87,70 @@ describe("SodaClient", () => {
       new Error("ECONNRESET"),
       new Error("ECONNRESET"),
     ]);
-    await expect(soda.all("p6dx-8zbt", { order: "x" })).rejects.toBeInstanceOf(SodaError);
+    await expect(soda.all("p6dx-8zbt", { select: "*", order: "x" })).rejects.toBeInstanceOf(SodaError);
     expect(calls).toHaveLength(3);
   });
 
   it("no reintenta errores 4xx distintos de 429", async () => {
     const { soda, calls } = client([{ status: 400, body: { message: "consulta inválida" } }]);
-    await expect(soda.all("p6dx-8zbt", { order: "x" })).rejects.toMatchObject({ status: 400 });
+    await expect(soda.all("p6dx-8zbt", { select: "*", order: "x" })).rejects.toMatchObject({ status: 400 });
     expect(calls).toHaveLength(1);
   });
 
   it("envía el token de aplicación solo si está configurado", async () => {
     const withToken = client([{ status: 200, body: [] }], { appToken: "token-de-prueba" });
-    await withToken.soda.all("p6dx-8zbt", { order: "x" });
+    await withToken.soda.all("p6dx-8zbt", { select: "*", order: "x" });
     expect(withToken.calls[0]?.headers["X-App-Token"]).toBe("token-de-prueba");
 
     const withoutToken = client([{ status: 200, body: [] }]);
-    await withoutToken.soda.all("p6dx-8zbt", { order: "x" });
+    await withoutToken.soda.all("p6dx-8zbt", { select: "*", order: "x" });
     expect(withoutToken.calls[0]?.headers["X-App-Token"]).toBeUndefined();
   });
 
   it("rechaza respuestas que no son listas, datasets inválidos y consultas sin orden", async () => {
     await expect(
-      client([{ status: 200, body: { error: true } }]).soda.all("p6dx-8zbt", { order: "x" }),
+      client([{ status: 200, body: { error: true } }]).soda.all("p6dx-8zbt", { select: "*", order: "x" }),
     ).rejects.toThrow(/no es una lista/);
-    await expect(client([]).soda.all("../otro", { order: "x" })).rejects.toThrow(/dataset inválido/);
-    await expect(client([]).soda.all("p6dx-8zbt", { order: " " })).rejects.toThrow(/\$order/);
+    await expect(client([]).soda.all("../otro", { select: "*", order: "x" })).rejects.toThrow(
+      /dataset inválido/,
+    );
+    await expect(client([]).soda.all("p6dx-8zbt", { select: "*", order: " " })).rejects.toThrow(/\$order/);
+  });
+});
+
+describe("protecciones del cliente", () => {
+  it("pide solo la lista blanca de columnas, sin datos del adjudicador ni del proveedor (LEG-19)", async () => {
+    const { soda, calls } = client([{ status: 200, body: [] }]);
+    for await (const row of itProcessesSince(soda, new Date("2026-11-01T00:00:00Z")))
+      expect(row).toBeDefined();
+    const select = calls[0]?.url.searchParams.get("$select") ?? "";
+    expect(select.split(",")).toEqual(PROCESS_COLUMNS);
+    for (const personal of [
+      "nombre_del_adjudicador",
+      "nombre_del_proveedor",
+      "nit_del_proveedor_adjudicado",
+      "codigoproveedor",
+    ]) {
+      expect(select).not.toContain(personal);
+    }
+  });
+
+  it("no sigue redirecciones, para no reenviar el token a otro host", async () => {
+    const calls: RequestInit[] = [];
+    const soda = new SodaClient({
+      baseUrl: "https://www.datos.gov.co/resource",
+      appToken: "t",
+      fetch: (_input, init) => {
+        calls.push(init ?? {});
+        return Promise.resolve(new Response("[]"));
+      },
+    });
+    await soda.all("p6dx-8zbt", { select: "*", order: "x" });
+    expect(calls[0]?.redirect).toBe("error");
+  });
+
+  it("exige una lista de columnas", async () => {
+    await expect(client([]).soda.all("p6dx-8zbt", { select: " ", order: "x" })).rejects.toThrow(/\$select/);
   });
 });
 

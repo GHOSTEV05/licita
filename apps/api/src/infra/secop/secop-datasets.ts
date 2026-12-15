@@ -19,6 +19,46 @@ export const DOCUMENT_DATASETS: readonly { readonly fromYear: number; readonly i
 
 const PORTFOLIO_ID = /^CO1\.BDOS\.\d+$/;
 
+/**
+ * Columnas de procesos que usa el MVP (fuentes-secop.md §3). Excluye a propósito los datos del adjudicador
+ * y del proveedor adjudicado, que pueden ser personas naturales (LEG-19, ADR-0021).
+ */
+export const PROCESS_COLUMNS: readonly string[] = [
+  "id_del_proceso",
+  "id_del_portafolio",
+  "referencia_del_proceso",
+  "entidad",
+  "nit_entidad",
+  "departamento_entidad",
+  "ciudad_entidad",
+  "nombre_del_procedimiento",
+  "descripci_n_del_procedimiento",
+  "fase",
+  "fecha_de_publicacion_del",
+  "fecha_de_ultima_publicaci",
+  "fecha_de_recepcion_de",
+  "precio_base",
+  "modalidad_de_contratacion",
+  "codigo_principal_de_categoria",
+  "categorias_adicionales",
+  "estado_del_procedimiento",
+  "estado_de_apertura_del_proceso",
+  "estado_resumen",
+  "tipo_de_contrato",
+  "urlproceso",
+];
+
+/** Columnas de documentos que usa el MVP. */
+export const DOCUMENT_COLUMNS: readonly string[] = [
+  "id_documento",
+  "proceso",
+  "nombre_archivo",
+  "tamanno_archivo",
+  "extensi_n",
+  "fecha_carga",
+  "url_descarga_documento",
+];
+
 /** Fecha en el formato de SoQL (sin zona horaria; SECOP publica en hora de Colombia). */
 export function soqlDate(date: Date): string {
   return soqlString(date.toISOString().slice(0, 19));
@@ -30,6 +70,7 @@ export function itProcessesSince(client: SodaClient, since: Date, maxRows?: numb
     (segment) => `starts_with(codigo_principal_de_categoria, ${soqlString(`V1.${segment}`)})`,
   ).join(" OR ");
   return client.rows(PROCESSES_DATASET, {
+    select: PROCESS_COLUMNS.join(","),
     where: `fecha_de_ultima_publicaci >= ${soqlDate(since)} AND (${segments})`,
     order: "id_del_proceso",
     ...(maxRows === undefined ? {} : { maxRows }),
@@ -54,6 +95,7 @@ export async function documentsOfProcess(
   const result: SodaRow[] = [];
   for (const dataset of datasets) {
     const rows = await client.all(dataset.id, {
+      select: DOCUMENT_COLUMNS.join(","),
       where: `proceso = ${soqlString(portfolioId)}`,
       order: "id_documento",
     });
