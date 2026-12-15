@@ -26,3 +26,16 @@ Abre esta carpeta como raíz en VS Code o en la terminal y usa:
 | `/auditoria` | Revisión de seguridad de los cambios recientes |
 
 Para responder una decisión, edita su campo **«Decisión de Santiago:»** en `PENDIENTES.md` y ejecuta `/aplicar-decisiones`.
+
+## Hooks de Git (protección de secretos e historial)
+
+Después de clonar, activa los hooks del repositorio:
+
+```sh
+git config core.hooksPath .githooks
+```
+
+- `pre-commit`: bloquea commits que incluyan archivos de secretos (variables de entorno, claves, credenciales).
+- `pre-push`: revisa **todos** los commits que se van a subir y bloquea si alguno contiene secretos, si el push no es fast-forward (reescritura de historial) o si borra una rama remota.
+
+Requiere Node.js. Si git falla durante la verificación, el hook bloquea (falla cerrado).

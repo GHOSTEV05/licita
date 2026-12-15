@@ -1,0 +1,3 @@
+#!/bin/sh
+# Bloquea pushes con secretos en cualquier commit, no fast-forward o de borrado.
+exec node "$(git rev-parse --show-toplevel)/.githooks/verificar-secretos.mjs" pre-push "$@"
