@@ -50,7 +50,7 @@ Cada cita es `{ "document": "<key>", "page": 34, "section": "4.2.1", "quote": "�
 
 ## 5. Lista de control antes de cerrar un pliego
 
-- [ ] El `sha256` coincide con el PDF guardado en la carpeta privada. En Windows: `Get-FileHash -Algorithm SHA256 .\\pliego-definitivo.pdf` (PowerShell); en Linux o macOS: `sha256sum pliego-definitivo.pdf`.
+- [ ] El `sha256` coincide con el PDF guardado en la carpeta privada. En Windows: `Get-FileHash -Algorithm SHA256 .\pliego-definitivo.pdf` (PowerShell); en Linux o macOS: `sha256sum pliego-definitivo.pdf`.
 - [ ] Están todas las adendas publicadas hasta el cierre.
 - [ ] Cada requisito y cada factor tiene al menos una cita con página.
 - [ ] Ninguna cita contiene datos de personas sin redactar.
