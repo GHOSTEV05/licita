@@ -1,13 +1,37 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { groundingIssues, legalFactorWarnings, pliegoExtractionSchema } from "../src/index.ts";
-import type { PliegoExtraction } from "../src/index.ts";
+import type { Citation, PliegoExtraction, PliegoPage } from "../src/index.ts";
 
 /** Elemento de una lista; falla la prueba si no existe. */
 function at<T>(list: readonly T[], index: number): T {
   const item = list[index];
   if (item === undefined) throw new Error(`no hay elemento ${String(index)}`);
   return item;
+}
+
+/** Documentos cuyo texto contiene exactamente las citas de la extracción (para que se verifiquen). */
+function documentsFrom(extraction: PliegoExtraction): Map<string, PliegoPage[]> {
+  const all: Citation[] = [
+    ...(extraction.budget?.citations ?? []),
+    ...extraction.schedule.flatMap((entry) => entry.citations),
+    ...extraction.requirements.flatMap((requirement) => requirement.citations),
+    ...extraction.scoringFactors.flatMap((factor) => factor.citations),
+    ...(extraction.totalPoints?.citations ?? []),
+    ...(extraction.pluralBidders?.citations ?? []),
+  ];
+  const documents = new Map<string, PliegoPage[]>();
+  for (const citation of all) {
+    const pages = documents.get(citation.document) ?? [];
+    const page = pages.find((p) => p.number === citation.page);
+    if (page) pages[pages.indexOf(page)] = { number: page.number, text: `${page.text}\n${citation.quote}` };
+    else pages.push({ number: citation.page, text: citation.quote });
+    documents.set(
+      citation.document,
+      pages.sort((a, b) => a.number - b.number),
+    );
+  }
+  return documents;
 }
 
 const cite = (page: number, quote: string) => [{ document: "pliego", page, quote }];
@@ -113,7 +137,7 @@ describe("pliegoExtractionSchema (F5-T02)", () => {
     ) as { extraction: unknown };
     const result = pliegoExtractionSchema.safeParse(example.extraction);
     expect(result.error?.issues ?? []).toEqual([]);
-    if (result.success) expect(groundingIssues(result.data)).toEqual([]);
+    if (result.success) expect(groundingIssues(result.data, documentsFrom(result.data))).toEqual([]);
   });
 
   it("rechaza campos inventados por el modelo", () => {
@@ -123,7 +147,7 @@ describe("pliegoExtractionSchema (F5-T02)", () => {
 
 describe("groundingIssues (OWASP LLM09)", () => {
   it("no reporta nada si cada valor aparece en su cita", () => {
-    expect(groundingIssues(sampleExtraction)).toEqual([]);
+    expect(groundingIssues(sampleExtraction, documentsFrom(sampleExtraction))).toEqual([]);
   });
 
   it("reporta un umbral o un puntaje que no está en el fragmento citado", () => {
@@ -131,9 +155,55 @@ describe("groundingIssues (OWASP LLM09)", () => {
     const rule = at(input.requirements, 0).rule;
     if (rule) rule.threshold = 1.2;
     at(input.scoringFactors, 1).maxPoints = 20;
-    expect(groundingIssues(input).map((issue) => issue.path)).toEqual([
+    expect(groundingIssues(input, documentsFrom(sampleExtraction)).map((issue) => issue.path)).toEqual([
       "requirements.0.rule.threshold",
       "scoringFactors.1.maxPoints",
+    ]);
+  });
+});
+
+describe("groundingIssues: casos que un modelo manipulado intentaría (OWASP LLM09)", () => {
+  it("una cita que no se verifica contra el PDF no ancla el valor", () => {
+    const documents = documentsFrom(sampleExtraction);
+    documents.set(
+      "pliego",
+      (documents.get("pliego") ?? []).filter((page) => page.number !== 31),
+    );
+    expect(groundingIssues(sampleExtraction, documents).map((i) => i.path)).toContain(
+      "requirements.0.rule.threshold",
+    );
+  });
+
+  it("no acepta el umbral de otro indicador cosido con «…»", () => {
+    const input = structuredClone(sampleExtraction);
+    const requirement = at(input.requirements, 0);
+    if (requirement.rule) requirement.rule.threshold = 0.6;
+    requirement.citations = cite(31, "Índice de liquidez: mayor … endeudamiento: menor o igual a 0,6");
+    const documents = new Map([
+      [
+        "pliego",
+        [
+          {
+            number: 31,
+            text: "Índice de liquidez: mayor o igual a 1,5\nÍndice de endeudamiento: menor o igual a 0,6",
+          },
+        ],
+      ],
+    ]);
+    const paths = groundingIssues(input, documents).map((i) => i.path);
+    expect(paths).toContain("requirements.0.rule.threshold");
+  });
+
+  it("revisa los lotes, las fechas y las clases UNSPSC", () => {
+    const input = structuredClone(sampleExtraction);
+    if (input.budget) input.budget.lots = [{ lot: "1", amountCop: 200_000_000 }];
+    at(input.schedule, 0).value = "2026-12-19T10:00:00-05:00";
+    const experience = at(input.requirements, 1).experience;
+    if (experience) experience.unspscClasses = ["81111500", "43233200"];
+    expect(groundingIssues(input, documentsFrom(sampleExtraction)).map((i) => i.path)).toEqual([
+      "budget.lots.0.amountCop",
+      "schedule.0.value",
+      "requirements.1.experience.unspscClasses.1",
     ]);
   });
 });
@@ -159,6 +229,21 @@ describe("legalFactorWarnings (RF-029)", () => {
       "F-05: el concurso de méritos no puede evaluar el precio como factor.",
       expect.stringContaining("F-02: industria nacional pesa 22,26 %") as unknown,
       expect.stringContaining("F-03: mipyme pesa 3,71 %; el tope legal es 0,25 %") as unknown,
+    ]);
+  });
+
+  it("suma los factores del mismo tipo: partir mipyme en dos no evade el tope", () => {
+    const input = structuredClone(sampleExtraction);
+    at(input.scoringFactors, 2).maxPoints = 0.2;
+    input.scoringFactors.push({
+      id: "F-05",
+      type: "mipyme",
+      maxPoints: 0.2,
+      citations: cite(41, "otro puntaje adicional del 0,2% a las Mipymes"),
+    });
+    at(input.scoringFactors, 0).maxPoints = 89.35; // la suma sigue siendo 100
+    expect(legalFactorWarnings(input)).toEqual([
+      expect.stringContaining("F-03, F-05: mipyme pesa 0,4 %") as unknown,
     ]);
   });
 

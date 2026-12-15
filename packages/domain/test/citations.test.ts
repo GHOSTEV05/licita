@@ -180,7 +180,20 @@ describe("verifyCitation (RF-027)", () => {
   it("detecta si el valor extraído está en el fragmento citado", () => {
     expect(quoteMentionsNumber("Índice de liquidez: mayor o igual a 1,5", 1.5)).toBe(true);
     expect(quoteMentionsNumber("Índice de liquidez: mayor o igual a 1,55", 1.5)).toBe(false);
-    expect(quoteMentionsNumber("endeudamiento menor o igual al 60 %", 0.6)).toBe(true);
+    expect(quoteMentionsNumber("endeudamiento menor o igual al 60 %", 0.6, { allowPercent: true })).toBe(
+      true,
+    );
+    expect(
+      quoteMentionsNumber("endeudamiento menor o igual al 60 por ciento", 0.6, { allowPercent: true }),
+    ).toBe(true);
+    // Sin «%» o sin permiso, 60 no equivale a 0,6 (pesos, puntos y contratos van exactos).
+    expect(quoteMentionsNumber("endeudamiento menor o igual al 60 %", 0.6)).toBe(false);
+    expect(quoteMentionsNumber("hasta 60 puntos para el factor técnico", 0.6, { allowPercent: true })).toBe(
+      false,
+    );
+    expect(quoteMentionsNumber("El presupuesto es de $ 480'000.000", 480_000_000)).toBe(true);
+    expect(quoteMentionsNumber("El presupuesto es de 480 000 000 pesos", 480_000_000)).toBe(true);
+    expect(quoteMentionsNumber("vigencia 2025 120 SMMLV", 2_025_120)).toBe(false);
     expect(quoteMentionsNumber("El presupuesto oficial es de $480.000.000 M/CTE", 480_000_000)).toBe(true);
     expect(quoteMentionsNumber("hasta diez (10) puntos por industria nacional", 10)).toBe(true);
     expect(quoteMentionsNumber("hasta diez (10) puntos por industria nacional", 20)).toBe(false);

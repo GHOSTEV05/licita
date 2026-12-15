@@ -223,21 +223,27 @@ export function legalFactorWarnings(extraction: PliegoExtraction, modality?: str
   }
 
   const percent = (share: number) => `${format(share * 100)} %`;
+  // Los topes son por tipo de factor: se suman todas sus entradas, para que partir un factor en varios no los
+  // evada (p. ej. dos factores «mipyme» de 0,2 % cada uno suman 0,4 %).
+  const byType = new Map<ScoringFactor["type"], { points: number; ids: string[] }>();
   for (const factor of extraction.scoringFactors) {
-    const share = factor.maxPoints / total;
-    if (factor.type === "industria-nacional") {
+    const entry = byType.get(factor.type) ?? { points: 0, ids: [] };
+    entry.points += factor.maxPoints;
+    entry.ids.push(factor.id);
+    byType.set(factor.type, entry);
+  }
+  for (const [type, { points, ids }] of byType) {
+    const share = points / total;
+    const who = ids.join(", ");
+    if (type === "industria-nacional") {
       const { minShare, maxShare } = LEGAL_FACTOR_LIMITS["industria-nacional"];
       if (share < minShare || share > maxShare) {
-        warnings.push(
-          `${factor.id}: industria nacional pesa ${percent(share)}; la ley fija entre 10 % y 20 %.`,
-        );
+        warnings.push(`${who}: industria nacional pesa ${percent(share)}; la ley fija entre 10 % y 20 %.`);
       }
-    } else if (factor.type === "mipyme" || factor.type === "mujeres" || factor.type === "discapacidad") {
-      const { maxShare } = LEGAL_FACTOR_LIMITS[factor.type];
+    } else if (type === "mipyme" || type === "mujeres" || type === "discapacidad") {
+      const { maxShare } = LEGAL_FACTOR_LIMITS[type];
       if (share > maxShare) {
-        warnings.push(
-          `${factor.id}: ${factor.type} pesa ${percent(share)}; el tope legal es ${percent(maxShare)}.`,
-        );
+        warnings.push(`${who}: ${type} pesa ${percent(share)}; el tope legal es ${percent(maxShare)}.`);
       }
     }
   }

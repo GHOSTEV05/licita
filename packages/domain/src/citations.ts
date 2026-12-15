@@ -3,8 +3,9 @@
  *
  * Una cita está **verificada** si su fragmento aparece en el texto de la página citada del documento citado,
  * tras normalizar lo que cambia al extraer texto de un PDF. Se admite que el fragmento continúe en la página
- * siguiente y que omita partes con «…» o «...» (cada parte debe aparecer, en orden). Si no se verifica, el
- * elemento se marca «cita no verificada» y no cuenta para la compatibilidad. El LLM nunca decide esto.
+ * siguiente y que omita partes con «…» o «...» (cada parte debe aparecer, en orden y cerca de la anterior). Si
+ * no se verifica, el elemento se marca «cita no verificada» y no cuenta para la compatibilidad. El LLM nunca
+ * decide esto.
  */
 import { MIN_QUOTE_LENGTH } from "./extraction.ts";
 import type { Citation } from "./extraction.ts";
@@ -50,11 +51,14 @@ export function normalizeForCitation(text: string): string {
     .toLowerCase();
 }
 
-/** Límites de las citas con elipsis: evitan «coser» un fragmento con trozos sueltos del texto (OWASP LLM09). */
-export const QUOTE_PART_LIMITS = { maxParts: 3, minPartLength: 12, maxGap: 600 } as const;
+/**
+ * Límites de las citas con elipsis: evitan «coser» un fragmento con trozos sueltos del texto (OWASP LLM09).
+ * Además, el anclaje de valores (grounding.ts) exige que cada número esté en una sola parte continua.
+ */
+export const QUOTE_PART_LIMITS = { maxParts: 3, minPartLength: 12, maxGap: 200 } as const;
 
-/** Partes de una cita separadas por elipsis; cada una debe aparecer en orden. */
-function quoteParts(quote: string): string[] {
+/** Partes de una cita separadas por elipsis, normalizadas; cada una debe aparecer en orden. */
+export function quoteParts(quote: string): string[] {
   return normalizeForCitation(quote)
     .split(/\s*(?:…|\.\.\.|\[\.\.\.\]|\(\.\.\.\))\s*/)
     .map((part) => part.trim())
@@ -62,6 +66,9 @@ function quoteParts(quote: string): string[] {
 }
 
 const WORD_CHAR = /[\p{L}\p{N}]/u;
+/** Separadores dentro de un número: «1,5», «480.000», «480'000». */
+const NUMBER_JOINER_AFTER = /^[.,']\d/;
+const NUMBER_JOINER_BEFORE = /\d[.,']$/;
 
 /**
  * Busca `part` desde `from` respetando los bordes: no puede empezar ni terminar a mitad de una palabra o de un
@@ -75,9 +82,9 @@ function findBounded(haystack: string, part: string, from: number, until = hayst
     const after = haystack.charAt(end);
     const startsInsideWord = WORD_CHAR.test(part.charAt(0)) && WORD_CHAR.test(before);
     const endsInsideWord = WORD_CHAR.test(part.charAt(part.length - 1)) && WORD_CHAR.test(after);
-    const numberContinues = /\d$/.test(part) && /^[.,]\d/.test(haystack.slice(end, end + 2));
+    const numberContinues = /\d$/.test(part) && NUMBER_JOINER_AFTER.test(haystack.slice(end, end + 2));
     const numberStartedBefore =
-      /^\d/.test(part) && /\d[.,]$/.test(haystack.slice(Math.max(0, index - 2), index));
+      /^\d/.test(part) && NUMBER_JOINER_BEFORE.test(haystack.slice(Math.max(0, index - 2), index));
     if (!startsInsideWord && !endsInsideWord && !numberContinues && !numberStartedBefore) return index;
     index = haystack.indexOf(part, index + 1);
   }
@@ -145,6 +152,19 @@ export function verifyCitation(
     : { verified: false, reason: "quote-not-found", foundOnPage };
 }
 
+/**
+ * Lleva los separadores de miles con apóstrofo o espacio al formato con puntos: «480'000.000» y «480 000 000»
+ * → «480.000.000». El espacio solo se une si el primer grupo tiene de 1 a 3 cifras («2025 120» no se une).
+ */
+function unifyThousands(text: string): string {
+  return text
+    .replace(/(\d)'(?=\d{3}(?!\d))/g, "$1.")
+    .replace(
+      /(?<![\d.,])(\d{1,3})((?: \d{3})+)(?![\d.,])/g,
+      (_match, head: string, groups: string) => `${head}${groups.replaceAll(" ", ".")}`,
+    );
+}
+
 /** Interpreta un número escrito a la colombiana o a la inglesa («480.000.000», «1,5», «1.5», «60»). */
 function parseNumberToken(token: string): number {
   if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(token)) return Number(token.replaceAll(".", "").replace(",", "."));
@@ -152,16 +172,29 @@ function parseNumberToken(token: string): number {
   return Number(token.replace(",", "."));
 }
 
+export interface NumberMatchOptions {
+  /**
+   * Admite la forma en porcentaje (0,6 ↔ «60 %» o «60 por ciento»). Solo para valores que son fracciones:
+   * umbrales de indicadores o experiencia en porcentaje del presupuesto. Pesos, puntos y contratos van exactos.
+   */
+  readonly allowPercent?: boolean;
+}
+
 /**
- * Indica si el fragmento menciona el número `value` (o su forma en porcentaje: 0,6 ↔ «60 %»). Sirve para
- * comprobar que un umbral, un presupuesto o un puntaje extraído está **en** la cita que lo respalda, y no solo
- * que la cita exista (un modelo manipulado podría citar un texto real con otro valor).
+ * Indica si el texto menciona el número `value`. Sirve para comprobar que un umbral, un presupuesto o un
+ * puntaje extraído está **en** la cita que lo respalda (un modelo manipulado podría citar un texto real y
+ * devolver otro valor).
  */
-export function quoteMentionsNumber(quote: string, value: number): boolean {
-  const tokens = normalizeForCitation(quote).match(/\d[\d.,]*\d|\d/g) ?? [];
+export function quoteMentionsNumber(text: string, value: number, options: NumberMatchOptions = {}): boolean {
+  const normalized = unifyThousands(normalizeForCitation(text));
   const close = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
-  return tokens.some((token) => {
-    const n = parseNumberToken(token);
-    return Number.isFinite(n) && (close(n, value) || close(n / 100, value));
-  });
+  for (const match of normalized.matchAll(/\d[\d.,]*\d|\d/g)) {
+    const n = parseNumberToken(match[0]);
+    if (!Number.isFinite(n)) continue;
+    if (close(n, value)) return true;
+    const after = normalized.slice(match.index + match[0].length);
+    if (options.allowPercent === true && close(n / 100, value) && /^\s*(%|por ciento)/.test(after))
+      return true;
+  }
+  return false;
 }
