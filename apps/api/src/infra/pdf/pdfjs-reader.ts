@@ -2,12 +2,16 @@ import { Worker } from "node:worker_threads";
 import type { PdfLimits, PdfReadResult, PdfReader } from "../../documents/pdf-reader.ts";
 
 const PDF_SIGNATURE = "%PDF-";
+const MB = 1024 * 1024;
 /** 🟡 PROVISIONAL: 60 s alcanzan para 300 páginas de texto; se ajusta con el mini conjunto dorado. */
 const DEFAULT_MAX_MILLIS = 60_000;
-/** 🟡 PROVISIONAL: memoria del worker; un pliego de 300 páginas de texto usa bastante menos. */
+/** 🟡 PROVISIONAL: tope del heap de V8 del worker (no incluye los ArrayBuffer; ver el vigía de memoria). */
 const WORKER_HEAP_MB = 512;
+/** 🟡 PROVISIONAL: crecimiento máximo de la memoria residente del proceso durante una lectura. */
+const DEFAULT_MAX_MEMORY_GROWTH_MB = 1024;
 /** 🟡 PROVISIONAL: ~6 000 caracteres por página × 300 páginas, con margen. */
 const DEFAULT_MAX_CHARS = 3_000_000;
+const MEMORY_POLL_MS = 50;
 
 /** Verifica la firma `%PDF-` en los primeros 1024 bytes (la especificación permite basura antes). */
 export function hasPdfSignature(bytes: Uint8Array): boolean {
@@ -24,18 +28,50 @@ export function hasEncryptDictionary(bytes: Uint8Array): boolean {
   return /\/Encrypt\s+(\d+\s+\d+\s+R|<<)/.test(tail);
 }
 
+export interface PdfjsReaderOptions {
+  /** Crecimiento máximo de memoria residente (MB) antes de abortar la lectura. */
+  readonly maxMemoryGrowthMb?: number;
+  /** Mide la memoria residente del proceso en bytes (inyectable para pruebas). */
+  readonly memoryProbe?: () => number;
+}
+
 /**
  * Adaptador de pdf.js (Mozilla, Apache-2.0). 🟡 PROVISIONAL: librería intercambiable detrás de `PdfReader`.
- * Cada lectura corre en un worker con memoria acotada que se termina al vencer el plazo, porque el análisis
- * del PDF es CPU síncrona que un `Promise.race` no puede interrumpir (AM-06).
+ *
+ * Defensas ante PDF manipulados (AM-06):
+ * - cada lectura corre en un worker que se **termina** al vencer el plazo (el análisis es CPU síncrona que un
+ *   `Promise.race` no interrumpe);
+ * - `resourceLimits` acota solo el heap de V8 del worker. Los flujos descomprimidos viven en `ArrayBuffer`
+ *   fuera de ese heap, así que un **vigía** mide la memoria residente del proceso y termina el worker si crece
+ *   más de lo permitido (bomba de descompresión). Una sola asignación enorme puede adelantarse al vigía: en
+ *   despliegue, el límite duro lo pone el contenedor (memoria máxima, F3-T07);
+ * - una sola lectura a la vez por proceso, para que el vigía mida una lectura y no varias.
  */
 export class PdfjsReader implements PdfReader {
+  /** Cola compartida: lecturas de PDF de una en una. */
+  static #queue: Promise<unknown> = Promise.resolve();
+
+  readonly #maxGrowthBytes: number;
+  readonly #memoryProbe: () => number;
+
+  constructor(options: PdfjsReaderOptions = {}) {
+    this.#maxGrowthBytes = (options.maxMemoryGrowthMb ?? DEFAULT_MAX_MEMORY_GROWTH_MB) * MB;
+    this.#memoryProbe = options.memoryProbe ?? (() => process.memoryUsage.rss());
+  }
+
   read(bytes: Uint8Array, limits: PdfLimits): Promise<PdfReadResult> {
     if (!hasPdfSignature(bytes)) return Promise.resolve({ ok: false, reason: "not-pdf" });
     if (bytes.length > limits.maxBytes) return Promise.resolve({ ok: false, reason: "too-large" });
     if (hasEncryptDictionary(bytes)) return Promise.resolve({ ok: false, reason: "encrypted" });
 
+    const run = PdfjsReader.#queue.then(() => this.#readIsolated(bytes, limits));
+    PdfjsReader.#queue = run.catch(() => undefined);
+    return run;
+  }
+
+  #readIsolated(bytes: Uint8Array, limits: PdfLimits): Promise<PdfReadResult> {
     return new Promise((resolve) => {
+      const baseline = this.#memoryProbe();
       // Se envía una copia: el worker se queda con ella y el buffer del llamador no cambia.
       const copy = bytes.slice();
       const worker = new Worker(new URL("./pdfjs-worker.ts", import.meta.url), {
@@ -50,6 +86,7 @@ export class PdfjsReader implements PdfReader {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        clearInterval(watchdog);
         void worker.terminate();
         resolve(result);
       };
@@ -59,11 +96,14 @@ export class PdfjsReader implements PdfReader {
         },
         Math.max(0, limits.maxMillis ?? DEFAULT_MAX_MILLIS),
       );
+      const watchdog = setInterval(() => {
+        if (this.#memoryProbe() - baseline > this.#maxGrowthBytes) finish({ ok: false, reason: "too-heavy" });
+      }, MEMORY_POLL_MS);
 
       worker.once("message", (result: PdfReadResult) => {
         finish(result);
       });
-      // Falta de memoria (ERR_WORKER_OUT_OF_MEMORY) o error inesperado: PDF ilegible, sin detalles al llamador.
+      // Falta de memoria del heap (ERR_WORKER_OUT_OF_MEMORY) o error inesperado: PDF ilegible, sin detalles.
       worker.once("error", () => {
         finish({ ok: false, reason: "unreadable" });
       });

@@ -1,3 +1,4 @@
+import { deflateSync } from "node:zlib";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { beforeAll, describe, expect, it } from "vitest";
 import { joinTextItems } from "../src/infra/pdf/pdfjs-extract.ts";
@@ -92,6 +93,38 @@ describe("PdfjsReader (F5-T03; RF-018, RF-020)", () => {
       ok: false,
       reason: "too-slow",
     });
+  });
+
+  it("aborta la lectura si la memoria del proceso crece demasiado (bomba de descompresión, AM-06)", async () => {
+    let calls = 0;
+    const probe = () => (calls++ === 0 ? 100 * 1024 * 1024 : 4 * 1024 * 1024 * 1024);
+    const guarded = new PdfjsReader({ maxMemoryGrowthMb: 256, memoryProbe: probe });
+    expect(await guarded.read(threePages, LIMITS)).toEqual({ ok: false, reason: "too-heavy" });
+  });
+
+  it("detiene un PDF real con una bomba de descompresión (256 MB en pocos KB)", async () => {
+    const bomb = deflateSync(Buffer.alloc(256 * 1024 * 1024, 0x20), { level: 9 });
+    const head = Buffer.from(
+      "%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n" +
+        "2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n" +
+        "3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R>> endobj\n" +
+        `4 0 obj <</Length ${String(bomb.length)}/Filter/FlateDecode>> stream\n`,
+      "latin1",
+    );
+    const tail = Buffer.from("\nendstream endobj\ntrailer <</Root 1 0 R>>\n%%EOF\n", "latin1");
+    const pdf = new Uint8Array(Buffer.concat([head, bomb, tail]));
+    expect(pdf.length).toBeLessThan(1024 * 1024);
+
+    const guarded = new PdfjsReader({ maxMemoryGrowthMb: 160 });
+    const result = await guarded.read(pdf, { ...LIMITS, maxMillis: 30_000 });
+    expect(result).toEqual({ ok: false, reason: "too-heavy" });
+  }, 40_000);
+
+  it("atiende lecturas simultáneas de una en una sin mezclar resultados", async () => {
+    const scanned = await makePdf([[], []]);
+    const [a, b] = await Promise.all([reader.read(threePages, LIMITS), reader.read(scanned, LIMITS)]);
+    expect(a).toMatchObject({ ok: true, pageCount: 3, needsOcr: false });
+    expect(b).toMatchObject({ ok: true, pageCount: 2, needsOcr: true });
   });
 
   it("rechaza un PDF dañado sin lanzar excepciones", async () => {
