@@ -34,6 +34,7 @@ Decisiones 🔴 **BLOQUEANTES** que solo Santiago puede tomar. Para responder: e
 | D-026 | Cuentas con varias empresas (consultores) | Recomendación: B — modelo preparado, plan en F7-T01 | F2-T03, F7-T01 | ⏳ |
 | D-027 | Presupuesto y uso de la API de Claude | Recomendación: A+B+C+D — USD 30/mes con créditos prepagados, Haiku en desarrollo y Sonnet en la demo, caché y límites | F5-T08, F9-T03 | ⏳ |
 | D-028 | Obtención de los PDF de los pliegos después del MVP | Recomendación: A+B — carga manual asistida y derecho de petición a Colombia Compra Eficiente | F4-T06 | ⏳ |
+| D-029 | Datos reales en el video y las capturas de la demo | Recomendación: B — procesos reales con nombres de personas difuminados | F9-T02, F9-T03 | ⏳ |
 
 ---
 
@@ -225,6 +226,31 @@ Las opciones se pueden combinar.
 
 ---
 
+### D-029 — Datos reales en el video de la demo y en las capturas del README
+
+- **Estado:** ⏳ Pendiente
+- **Fecha:** 2026-12-14
+- **Categoría:** Legal / datos personales
+- **Bloquea:** F9-T02 (README con capturas), F9-T03 (guion y video)
+
+**Contexto**
+El video y las capturas son públicos y forman parte del portafolio. Si muestran procesos y pliegos reales, los fragmentos citados pueden incluir **nombres de funcionarios, supervisores o contratistas** (personas naturales). Son datos publicados por las entidades, pero publicarlos de nuevo en otro contexto y con otra finalidad sigue siendo un tratamiento según la Ley 1581 (finalidad y circulación restringida, [tratamiento-datos.md](../legal/tratamiento-datos.md), LEG-19 y LEG-23). [ADR-0021](adr/0021-repo-publico-evals-privadas.md) cubre el repositorio y las evals, pero no el material de difusión. También hay una cuestión de imagen: la demo puede mostrar a una entidad real con un mal resultado de compatibilidad.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Procesos reales sin redactar** | Lo más creíble; cero trabajo extra | Republica nombres de personas; riesgo legal y reputacional; un video publicado es difícil de retirar | Sin costo; difícil de revertir |
+| B | **Procesos reales con los nombres de personas naturales difuminados** en el video y las capturas (las entidades y los datos del proceso se ven) | Creíble y conserva el valor de la demo; minimiza datos personales | Hay que revisar cada fotograma y cada captura; algo de edición | Unas horas de edición; reversible antes de publicar |
+| C | **Procesos y pliegos sintéticos** escritos para la demo | Sin riesgo de datos personales | Menos creíble para el portafolio («¿funciona con pliegos reales?»); hay que redactar un pliego verosímil | Un día de trabajo; reversible |
+
+**Recomendación de Claude:** **B.** Mantiene la credibilidad de mostrar SECOP real y reduce el riesgo a lo que se ve en pantalla. Para que sea práctico: (1) elegir para la demo procesos cuyos fragmentos citados no muestren nombres; (2) usar la empresa sintética del MVP, que ya no tiene datos personales; (3) revisar el video completo antes de publicarlo. Riesgo: que se escape un nombre en un fotograma. Se mitiga con una lista de verificación en F9-T03.
+
+**Decisión de Santiago:**
+<!-- Escribe aquí la opción elegida (p. ej. "B") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+
+---
+
 ## Provisionales 🟡
 
 Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuando quieras.
@@ -233,6 +259,7 @@ Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuan
 |---|---|---|---|---|
 | 2026-12-14 | Herramientas del MVP (se confirman en F3-T01) | Monorepo con pnpm, Vitest, Drizzle ORM, Tailwind + shadcn/ui, unpdf para leer PDF | F3-T01, F5-T03, F6-T01 | Si alguna bloquea el avance del MVP |
 | 2026-12-14 | Ubicación del conjunto dorado real (privado) | Carpeta local fuera del repo + copia en el almacenamiento S3-compatible | [ADR-0021](adr/0021-repo-publico-evals-privadas.md) | F5-T01 |
+| 2026-12-14 | Valores por defecto del SRS del MVP | Ventana de ingesta 60 días; 20 resultados por página, orden por cierre; PDF ≤ 30 MB y ≤ 300 páginas; umbral de PDF sin texto; fragmento de cita ≥ 20 caracteres; 1 reintento por salida inválida; 5 reintentos a SODA; intentos fallidos cuentan para el límite; metas de desempeño (búsqueda 1 s, ficha 2 s, análisis 5 min, ingesta 10 min); meta de exactitud ≥ 80 %; cobertura ≥ 80 % en compatibilidad; navegadores; dependency-cruiser; empresa de ejemplo sintética persona jurídica; palabras clave de TI | [SRS.md](../requisitos/SRS.md) (marcas 🟡) | F5-T09 y primera corrida del mini conjunto dorado (F5-T08) |
 
 ## Resueltas
 
