@@ -4,11 +4,31 @@ SaaS con IA que ayuda a pymes colombianas a encontrar procesos de contratación 
 
 ## Estado
 
-🚧 **Fase 0: configuración.** Todavía no hay código de producto. Las decisiones de stack, proveedor LLM, nube, precios y otras están pendientes en [docs/decisiones/PENDIENTES.md](docs/decisiones/PENDIENTES.md).
+🚧 **MVP en construcción** (demo para el 10 de enero de 2027). El stack está decidido en los [ADR](docs/decisiones/adr/); las decisiones abiertas están en [docs/decisiones/PENDIENTES.md](docs/decisiones/PENDIENTES.md).
+
+## Desarrollo
+
+Requisitos: Node.js 26 (ver `.nvmrc`). Node ejecuta TypeScript directamente, sin paso de compilación.
+
+```sh
+npm install          # instala todos los paquetes del monorepo (npm workspaces)
+npm run check        # formato, lint, typecheck y verificación de fixtures
+npm run dev -w @licita/api   # API en http://127.0.0.1:3001 (GET /health)
+```
+
+| Carpeta | Contenido |
+|---|---|
+| `apps/api` | API Fastify (ADR-0002) |
+| `packages/domain` | Modelo de dominio sin dependencias de infraestructura |
+| `fixtures/secop` | Respuestas reales de SECOP II, redactadas (ADR-0021) |
+| `scripts` | Utilidades de mantenimiento |
+
+La aplicación web (Next.js, ADR-0003) se agrega en F6-T01.
 
 ## Documentación
 
 - [Plan por fases](docs/PLAN.md)
+- [Requisitos (SRS)](docs/requisitos/SRS.md), [arquitectura (C4)](docs/arquitectura/README.md), [modelo de amenazas](docs/seguridad/modelo-amenazas.md) y [fuentes de datos de SECOP](docs/datos/fuentes-secop.md)
 - [Decisiones pendientes](docs/decisiones/PENDIENTES.md) y [ADR](docs/decisiones/adr/)
 - [Guía para Claude y estándares](CLAUDE.md)
 

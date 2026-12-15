@@ -1,0 +1,29 @@
+{
+  "name": "licita",
+  "private": true,
+  "description": "Licita: encuentra procesos de SECOP II, analiza pliegos con IA y calcula la compatibilidad de una pyme.",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc -p tsconfig.json",
+    "verify:fixtures": "node scripts/verificar-fixtures.mjs",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm run verify:fixtures"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0"
+  }
+}

@@ -1,0 +1,11 @@
+# La documentación y los fixtures se mantienen a mano (tablas largas, respuestas reales).
+docs/
+fixtures/
+*.md
+package-lock.json
+node_modules/
+dist/
+coverage/
+.next/
+.claude/
+.githooks/

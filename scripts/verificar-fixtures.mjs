@@ -9,13 +9,17 @@ import { join } from "node:path";
 const dir = process.argv[2] ?? "fixtures";
 
 // Nombres de campo que nunca deben aparecer con valor real en un fixture.
-const SENSITIVE_FIELD = /(nombre_del_(proveedor|adjudicador)|nit_del_proveedor|codigoproveedor|c[eé]dula|documento_(del_)?(proveedor|representante|persona)|g[eé]nero|cuenta|banco|correo|email|tel[eé]fono|celular|direcci[oó]n_(del_)?proveedor)/i;
+const SENSITIVE_FIELD =
+  /(nombre_del_(proveedor|adjudicador)|nit_del_proveedor|codigoproveedor|c[eé]dula|documento_(del_)?(proveedor|representante|persona)|g[eé]nero|cuenta|banco|correo|email|tel[eé]fono|celular|direcci[oó]n_(del_)?proveedor)/i;
 const PLACEHOLDER = /^(\[REDACTADO\]|No Definido|No definido|No Aplica|No Adjudicado|)$/;
 
 // Patrones en cualquier valor de texto.
 const VALUE_PATTERNS = [
   { name: "correo electrónico", re: /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i },
-  { name: "cédula con prefijo", re: /\b(C\.?\s?C\.?|c[eé]dula( de ciudadan[ií]a)?)\s*(No\.?|n[uú]mero)?\s*[:#]?\s*\d[\d.]{5,}/i },
+  {
+    name: "cédula con prefijo",
+    re: /\b(C\.?\s?C\.?|c[eé]dula( de ciudadan[ií]a)?)\s*(No\.?|n[uú]mero)?\s*[:#]?\s*\d[\d.]{5,}/i,
+  },
   { name: "cuenta bancaria", re: /\bcuenta\s+(de\s+)?(ahorros|corriente)\b/i },
   { name: "celular colombiano", re: /(?<!\d)3\d{2}[\s-]?\d{3}[\s-]?\d{4}(?!\d)/ },
 ];
@@ -42,7 +46,10 @@ const findings = [];
 for (const file of jsonFiles(dir)) {
   const data = JSON.parse(readFileSync(file, "utf8"));
   for (const [keyPath, value] of walk(data)) {
-    const field = keyPath.split(".").pop().replace(/\[\d+\]$/, "");
+    const field = keyPath
+      .split(".")
+      .pop()
+      .replace(/\[\d+\]$/, "");
     const text = value == null ? "" : String(value);
     if (SENSITIVE_FIELD.test(field) && !PLACEHOLDER.test(text)) {
       findings.push(`${file} ${keyPath}: campo sensible con valor sin redactar`);

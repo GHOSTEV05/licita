@@ -1,0 +1,15 @@
+{
+  "name": "@licita/api",
+  "version": "0.0.0",
+  "private": true,
+  "description": "API de Licita (Fastify, puertos y adaptadores; ADR-0002).",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/server.ts",
+    "start": "node src/server.ts"
+  },
+  "dependencies": {
+    "@licita/domain": "*",
+    "fastify": "^5.12.9"
+  }
+}
