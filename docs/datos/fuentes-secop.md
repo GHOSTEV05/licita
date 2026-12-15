@@ -99,6 +99,7 @@ Para el token de aplicación hay que crear una cuenta gratuita en datos.gov.co. 
 | UNSPSC principal mal asignado (ruido en el segmento 43) | Procesos que no son de TI en el filtro | Filtro por UNSPSC + palabras clave del objeto; marcar como «posiblemente fuera del sector» |
 | Documentos duplicados | Listas largas y confusas | Quitar duplicados por nombre y tamaño |
 | Fechas sin zona horaria | Error de horas en el cierre | Interpretar en `America/Bogota` (⚠ verificar con un proceso conocido) |
+| **Retraso del conjunto de datos** (medido el 2026-12-14 con el cliente de F4-T03: la última `fecha_de_ultima_publicaci` era del 2026-12-09 y la última publicación del 2026-12-10, aunque el catálogo dice «actualización diaria») | Un proceso nuevo aparece en Licita unos 4 o 5 días después de publicarse; los de cierre corto (mínima cuantía) pueden llegar casi cerrados | Mostrar la fecha de los datos en la UI; filtrar por cierre futuro; ingesta con ventana amplia (RF-001); medir el retraso de nuevo en F4-T06 |
 | Fecha de cierre vacía fuera de las modalidades del MVP | No se puede mostrar el cierre | Extraerla del cronograma del pliego (F5-T06) |
 | Campos numéricos como texto y centinelas «No Definido» | Errores de tipo | Normalización con esquema validado (F4-T04) |
 

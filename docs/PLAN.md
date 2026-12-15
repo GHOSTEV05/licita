@@ -41,7 +41,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 ## Semana 2 — 21 a 27 de diciembre: ingesta y base del motor de IA
 
 - [ ] **F4-T02** Mapeo **mínimo** de campos SECOP → modelo de dominio en `docs/datos/ocds-mapeo.md` (el mapeo OCDS completo es post-MVP). dep: F4-T01, F2-T03
-- [ ] **F4-T03** Cliente de la API de datos abiertos con paginación, reintentos y límites de tasa. dep: F4-T01, F3-T02
+- [x] **F4-T03** Cliente de la API de datos abiertos con paginación, reintentos y límites de tasa. dep: F4-T01, F3-T02 ✅ 2026-12-14 — `apps/api/src/infra/secop/`; 11 pruebas con fetch falso; el conjunto de datos tiene ~5 días de retraso.
 - [ ] **F4-T04** Normalización y persistencia de procesos, entidades y UNSPSC con filtro del sector TI (segmentos 43 y 81); idempotencia. dep: F4-T02, F4-T03, F3-T04
 - [ ] **F4-T05** Obtención y almacenamiento del pliego: descarga por datos abiertos si F4-T01 la confirma; si no, **carga manual del PDF** asociada al proceso, con enlace a SECOP. dep: F4-T04
 - [ ] **F5-T02** Esquema de salida estructurada (requisitos, fechas, presupuesto, citas con página) y del perfil de empresa. dep: F2-T03
