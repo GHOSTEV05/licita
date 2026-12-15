@@ -32,6 +32,7 @@ Decisiones 🔴 **BLOQUEANTES** que solo Santiago puede tomar. Para responder: e
 | D-024 | Posicionamiento frente a competidores con IA | Recomendación: B — calidad verificable (evals publicadas), con D como red | F1-T03 | ⏳ |
 | D-025 | Marca comercial (colisión con «Licita») | Recomendación: C — nombre interno; marca antes del lanzamiento | F7-T05, F8-T03 | ⏳ |
 | D-026 | Cuentas con varias empresas (consultores) | Recomendación: B — modelo preparado, plan en F7-T01 | F2-T03, F7-T01 | ⏳ |
+| D-027 | Presupuesto y uso de la API de Claude | Recomendación: A+B+C+D — USD 30/mes con créditos prepagados, Haiku en desarrollo y Sonnet en la demo, caché y límites | F5-T08, F9-T03 | ⏳ |
 
 ---
 
@@ -138,12 +139,71 @@ Los consultores de licitaciones (usuarios previstos en CLAUDE.md) gestionan vari
 
 ---
 
+### D-027 — Presupuesto y uso de la API de Claude dentro de la aplicación
+
+- **Estado:** ⏳ Pendiente
+- **Fecha:** 2026-12-14
+- **Categoría:** IA
+- **Bloquea:** F5-T08, F9-T03 (las ejecuciones con la API real; el desarrollo y las pruebas siguen con el cliente falso)
+
+**Contexto**
+El motor de IA de Licita llama a la API de Claude ([ADR-0005](adr/0005-llm-multiproveedor-claude-principal.md)). **Esa API se paga aparte del plan Claude Pro**: hace falta una cuenta en la Claude Console con créditos, y comprarlos es una acción de Santiago. El MVP debe estar listo el 10 de enero de 2027, con evals mínimas (5 pliegos) y una demo. Hay que fijar presupuesto, modelos, caché y límites antes de la primera ejecución real (≈ 28 de diciembre).
+
+**Estimación del costo por pliego analizado**
+
+*Supuestos, a medir en F5-T09 con `count_tokens` y `usage` sobre pliegos reales:*
+- Pliego de 100 páginas a ~700 tokens por página (≈ 470 palabras por página × ~1,4 tokens por palabra en español): ≈ 70.000 tokens, más ~3.000 de instrucciones y esquema. **Entrada ≈ 73.000 tokens.**
+- Salida: ~4.000 tokens de JSON con requisitos, fechas, presupuesto y citas, más ~4.000 de razonamiento con esfuerzo `medium`. **Salida ≈ 8.000 tokens.**
+- Se envía el **texto extraído con su número de página**, no el PDF directo. El PDF directo cuenta además cada página como imagen y cuesta unas 2–3 veces más.
+
+*Precios de Anthropic (USD por millón de tokens, entrada / salida), referencia de noviembre de 2026; ⚠ verificar en la página oficial de precios antes de comprar créditos:*
+
+| Modelo | Precio | Cálculo (millones de tokens × precio) | Por pliego de 100 págs. | Rango de 50 a 150 págs. | ≈ COP (TRM 4.000 ⚠) |
+|---|---|---|---|---|---|
+| Haiku 5.5 | 0,10 / 0,50 (0,50 / 2,50 si la entrada pasa de 100.000 tokens) | 0,073×0,10 + 0,008×0,50 | **≈ USD 0,01** | USD 0,01 – 0,07 | ≈ 45 |
+| Sonnet 5.5 | 2 / 10 | 0,073×2 + 0,008×10 | **≈ USD 0,23** | USD 0,13 – 0,33 | ≈ 900 |
+| Opus 5.5 | 4 / 20 | 0,073×4 + 0,008×20 | **≈ USD 0,45** | USD 0,25 – 0,65 | ≈ 1.800 |
+
+- **Compatibilidad:** son reglas deterministas más una explicación corta (≈ 5.000 tokens de entrada y 1.000 de salida). Con Sonnet cuesta ≈ USD 0,01–0,02.
+- **Procesamiento por lotes:** cuesta 50 % menos en análisis que no son urgentes.
+- **Caché de análisis:** volver a mostrar un pliego ya analizado cuesta USD 0.
+- **Caché de prompts:** solo ahorra en las instrucciones fijas (~3.000 tokens), así que el impacto es menor.
+
+*Presupuesto mensual estimado para el MVP:*
+
+| Uso | Detalle | Costo |
+|---|---|---|
+| Desarrollo con Haiku | ~300 ejecuciones | ≈ USD 4 |
+| Mini evals con Sonnet | 5 pliegos × 10 rondas | ≈ USD 12 |
+| Una comparación con Opus | 5 pliegos | ≈ USD 3 |
+| Demo con Sonnet | ~50 análisis | ≈ USD 12 |
+| **Total** | | **≈ USD 30/mes** |
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Presupuesto y tope de gasto:** USD 30/mes con créditos prepagados de ~USD 40 **sin recarga automática**, que funcionan como tope duro, más alertas o límite de gasto en la consola si el tipo de cuenta lo permite (⚠ verificar) | Imposible gastar de más; cifra alineada con la estimación | Si se agotan los créditos, la demo se detiene hasta recargar | ~USD 30–40/mes; reversible |
+| B | **Modelo por entorno:** Haiku 5.5 en desarrollo y Sonnet 5.5 (esfuerzo `medium`) para la demo; Opus 5.5 solo si el mini conjunto dorado muestra una mejora medida | Desarrollo casi gratis; calidad de la demo decidida con datos | Haiku puede comportarse distinto que Sonnet, así que hay que validar con Sonnet antes de la demo | Cambiar de modelo = cambiar la configuración |
+| C | **Caché de análisis** por huella SHA-256 del PDF + versión del prompt + modelo; solo se reanaliza con una adenda, una nueva versión del pliego o un cambio de prompt o modelo | Ahorro grande en la demo y las evals, que repiten pliegos | Hay que invalidar bien la caché cuando cambian el prompt o el modelo | Sin costo |
+| D | **Límites de uso:** 10 pliegos por empresa y por día, y 100 en total por día (configurables); se rechaza el análisis al superarlos, con un mensaje claro | Evita picos de gasto por error o abuso | Puede frenar una demo intensa (se sube el límite en la configuración) | Sin costo |
+
+Las opciones se pueden combinar.
+
+**Recomendación de Claude:** **A + B + C + D juntas.** Las cifras son configurables desde F3-T05 y F5-T04. Los riesgos son tres: que la estimación por página quede corta, que Haiku no represente bien a Sonnet y que la estimación de precio quede desactualizada. Se mitigan midiendo el costo real en F5-T09 con los primeros pliegos y ajustando las cifras; validando con Sonnet antes de la demo; y verificando los precios antes de comprar créditos. **Mientras D-027 esté pendiente**, el motor se construye con el modelo, el esfuerzo y los límites leídos de la configuración, y todas las pruebas usan el `FakeLlmClient` con datos de ejemplo, sin llamar a la API real.
+
+**Decisión de Santiago:**
+<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+
+---
+
 ## Provisionales 🟡
 
 Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuando quieras.
 
 | Fecha | Decisión | Default elegido | Dónde | Revisar cuando |
 |---|---|---|---|---|
+| 2026-12-14 | Herramientas del MVP (se confirman en F3-T01) | Monorepo con pnpm, Vitest, Drizzle ORM, Tailwind + shadcn/ui, unpdf para leer PDF | F3-T01, F5-T03, F6-T01 | Si alguna bloquea el avance del MVP |
 | 2026-12-14 | Ubicación del conjunto dorado real (privado) | Carpeta local fuera del repo + copia en el almacenamiento S3-compatible | [ADR-0021](adr/0021-repo-publico-evals-privadas.md) | F5-T01 |
 
 ## Resueltas

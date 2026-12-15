@@ -1,103 +1,137 @@
 # Plan de Licita
 
 Fuente de verdad de las tareas. Leyenda: `[ ]` pendiente · `[~]` en curso · `[x]` hecha · `[BLOQUEADA por D-NNN]` espera una decisión de Santiago ([PENDIENTES.md](decisiones/PENDIENTES.md)).
-Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `/siguiente-tarea` toma la primera tarea no bloqueada cuyas dependencias estén hechas.
+Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). Los ID conservan su fase original para mantener la trazabilidad.
+
+**Replanificación 2026-12-14 (decisión de Santiago):** el trabajo se divide en dos bloques. El **MVP 10-ene** es una demo funcional para el portafolio con fecha límite del 10 de enero de 2027. **Post-MVP** contiene todo lo demás. No se borró ninguna tarea. Fecha para empezar a programar: **viernes 18 de diciembre**. `/siguiente-tarea` toma la primera tarea no bloqueada del bloque MVP, en orden de semana.
+
+**Alcance del MVP:**
+- Ingesta de procesos de SECOP II del sector TI.
+- Análisis de un pliego (requisitos, fechas y presupuesto, con citas a la página).
+- Compatibilidad con el perfil de la empresa y lista de «qué te falta».
+- Un frontend pulido para esos flujos.
+- Documentación mínima: SRS corto, C4 de contexto y contenedores, 4 diagramas UML, STRIDE básico y README.
+
+**Recortes aprobados para el MVP:**
+- Sin inicio de sesión: se usa una empresa de ejemplo con perfil editable.
+- Sin embeddings: el análisis trabaja sobre el texto del pliego con su número de página.
+- Si los datos abiertos no permiten descargar el pliego, el usuario sube el PDF y Licita enlaza al proceso en SECOP.
+- La demo corre en local con Docker y se muestra en video.
 
 ---
 
-## Fase 1 — Negocio y requisitos
+# Bloque MVP 10-ene
+
+## Semana 1 — 14 a 20 de diciembre: documentación corta y arranque
 
 - [x] **F1-T01** Glosario y modelo del dominio de contratación pública (SECOP II, modalidades, habilitantes, RUP, UNSPSC, OCDS) en `docs/negocio/dominio.md`. CA: fuentes normativas citadas; glosario de CLAUDE.md ampliado y coherente. ✅ 2026-12-14
-- [x] **F1-T02** Análisis de competidores y alternativas (servicios de alertas de licitaciones, consultores, búsqueda manual en SECOP) en `docs/negocio/competencia.md`. CA: ≥5 alternativas con precio público si existe, fuentes y diferenciadores. dep: F1-T01 ✅ 2026-12-14
+- [x] **F1-T10** Análisis legal inicial: Ley 1581 (datos de contactos de empresas, RUP), términos de uso de datos abiertos de SECOP, `docs/legal/tratamiento-datos.md`. CA: obligaciones listadas y supuestos marcados para revisión de un abogado. ✅ 2026-12-14
+- [x] **F1-T02** Competencia en **1 página** en `docs/negocio/competencia.md`: 3-5 alternativas (incluida la búsqueda manual o con asesor), qué hacen, precio público o «por validar», y diferencia de Licita. El análisis completo está en `docs/negocio/anexos/competencia-detallada.md`. dep: F1-T01 ✅ 2026-12-14
+- [ ] **F4-T01** *(15 dic — riesgo principal)* Investigación de fuentes: conjuntos de datos de SECOP II en datos.gov.co (API Socrata/SODA), publicación OCDS, límites, frecuencia y licencias, y **cómo obtener legalmente el PDF del pliego** (si no se puede, se confirma el respaldo de carga manual), en `docs/datos/fuentes-secop.md`. CA: ejemplos reales de respuesta guardados como fixtures **redactados** (ADR-0021); campo que distingue el régimen especial (ADR-0016).
+- [ ] **F1-T08** *(15–16 dic)* **SRS corto** ISO/IEC/IEEE 29148 del MVP en `docs/requisitos/SRS.md`. CA: RF/RNF con ID, verificables y con prioridad (Must/Should) según el alcance del MVP; RNF mapeados a ISO 25010; casos de uso como trazabilidad (las historias son post-MVP). dep: F1-T01
+- [ ] **F2-T02** *(16 dic)* C4 nivel 1 (contexto) y nivel 2 (contenedores) con las tecnologías elegidas (ADR-0002 a ADR-0005) en `docs/arquitectura/diagramas/`. dep: F1-T08
+- [ ] **F2-T03** *(16–17 dic)* **4 diagramas UML** en PlantUML: casos de uso, clases del dominio, secuencia del análisis de pliego y estados del proceso. dep: F1-T08 [BLOQUEADA por D-026]
+- [ ] **F2-T05** *(17 dic)* Modelo de amenazas **STRIDE básico** con diagrama de flujo de datos en `docs/seguridad/modelo-amenazas.md`. CA: incluye la inyección de instrucciones dentro de los pliegos (prompt injection indirecta) y sus controles. dep: F2-T02
+- [ ] **F3-T01** *(18 dic — se empieza a programar)* Estructura del repositorio, gestor de paquetes, TypeScript estricto, lint y formato. dep: F2-T02
+- [ ] **F3-T02** *(18 dic)* Framework de pruebas y primeras pruebas de humo. dep: F3-T01
+- [ ] **F3-T05** *(18 dic)* Configuración por entorno con validación al arrancar, incluidos el modelo del LLM, el esfuerzo y los límites de análisis (D-027). dep: F3-T01
+- [ ] **F3-T03** *(19 dic)* **CI básico** (lint, typecheck, test, build, escaneo de secretos) en GitHub Actions. dep: F3-T02
+- [ ] **F3-T04** *(19–20 dic)* PostgreSQL + pgvector en contenedor local, migraciones y semilla con la empresa de ejemplo. dep: F3-T01
+
+## Semana 2 — 21 a 27 de diciembre: ingesta y base del motor de IA
+
+- [ ] **F4-T02** Mapeo **mínimo** de campos SECOP → modelo de dominio en `docs/datos/ocds-mapeo.md` (el mapeo OCDS completo es post-MVP). dep: F4-T01, F2-T03
+- [ ] **F4-T03** Cliente de la API de datos abiertos con paginación, reintentos y límites de tasa. dep: F4-T01, F3-T02
+- [ ] **F4-T04** Normalización y persistencia de procesos, entidades y UNSPSC con filtro del sector TI (segmentos 43 y 81); idempotencia. dep: F4-T02, F4-T03, F3-T04
+- [ ] **F4-T05** Obtención y almacenamiento del pliego: descarga por datos abiertos si F4-T01 la confirma; si no, **carga manual del PDF** asociada al proceso, con enlace a SECOP. dep: F4-T04
+- [ ] **F5-T02** Esquema de salida estructurada (requisitos, fechas, presupuesto, citas con página) y del perfil de empresa. dep: F2-T03
+- [ ] **F5-T03** Lectura de PDF con número de página y secciones (**sin OCR** en el MVP). dep: F4-T05
+- [ ] **F5-T04** Interfaz `LlmClient` y adaptador de Claude. CA: **el modelo, el esfuerzo y los límites salen de la configuración**; las pruebas usan un `FakeLlmClient` con datos de ejemplo y **nunca llaman a la API real**; caché de análisis por huella del PDF + versión del prompt + modelo. dep: F3-T05
+
+## Semana 3 — 28 de diciembre a 3 de enero: motor de IA y búsqueda
+
+- [ ] **F5-T06** Extracción estructurada de requisitos, fechas y presupuesto con citas a la página, prompts versionados y defensa contra prompt injection (sobre el texto paginado, sin embeddings). dep: F5-T02, F5-T03, F5-T04
+- [ ] **F5-T07** Compatibilidad explicable (reglas deterministas + LLM) con habilitación y puntaje legal separados (ADR-0013), citas y **lista de «qué te falta»**. dep: F5-T06
+- [ ] **F5-T01** **Mini conjunto dorado: 5 pliegos de TI** anotados (requisitos, fechas, presupuesto) en `evals/` (pliegos reales fuera del repo, ADR-0021). CA: guía de anotación corta. dep: F4-T01
+- [ ] **F5-T08** Runner de evals **mínimo** (exactitud de campos y de citas) sobre el mini conjunto. CA: puede correr con el cliente falso; las ejecuciones con la API real requieren D-027. dep: F5-T01, F5-T06 [BLOQUEADA por D-027]
+- [ ] **F5-T09** Medición del costo real por pliego (tokens con `count_tokens` y `usage`) y aplicación de límites por empresa y por día, en `docs/ia/costos.md`. CA: compara la estimación de D-027 con lo medido; incluye la evaluación de un canal tipo conector/MCP (DD-C4 de `docs/negocio/anexos/competencia-detallada.md`) como nota para post-MVP. dep: F5-T06
+- [ ] **F4-T07** Búsqueda y filtros (texto, UNSPSC, cuantía, ubicación, modalidad, fechas). dep: F4-T04
+- [ ] **F6-T01** Sistema de diseño y layout accesible (WCAG 2.2 AA).
+
+## Semana 4 — 4 a 10 de enero: frontend y cierre
+
+- [ ] **F6-T02** Perfil de la empresa de ejemplo (RUP, UNSPSC, indicadores, experiencia y atributos de factores legales), editable **sin inicio de sesión**. dep: F6-T01, F3-T04
+- [ ] **F6-T03** Búsqueda y listado de procesos. dep: F6-T01, F4-T07
+- [ ] **F6-T04** Detalle del proceso con requisitos, fechas, presupuesto, compatibilidad, «qué te falta» y citas (fragmento + página + enlace al PDF en SECOP, ADR-0020). dep: F6-T03, F5-T07
+- [ ] **F6-T06** Pruebas e2e y de accesibilidad automatizadas **básicas** de los flujos de la demo. dep: F6-T04
+- [ ] **F9-T02** README con capturas, diagrama C4, cómo ejecutar la demo y resultados del mini conjunto dorado. dep: F6-T04
+- [ ] **F9-T03** *(8–9 ene)* Guion de demo y video corto. dep: F6-T04 [BLOQUEADA por D-027]
+- 10 de enero: margen para imprevistos.
+
+---
+
+# Bloque Post-MVP
+
+## Negocio y requisitos
+
 - [ ] **F1-T11** Prueba comparativa de competidores con IA: protocolo de prueba (Claude) y ejecución con planes gratuitos de Licitta, Leadcitaciones y otros con prueba gratuita sobre 2-3 pliegos de TI (Santiago crea las cuentas; sin pagos). Resultados en `docs/negocio/prueba-competidores.md`. CA: misma rúbrica para todos (exactitud de habilitantes, citas, errores). Insumo para D-024. dep: F1-T02
 - [ ] **F1-T03** Lean Canvas en `docs/negocio/lean-canvas.md`. CA: 9 bloques; supuestos marcados; precios como opciones con referencia a D-006. dep: F1-T02 [BLOQUEADA por D-024]
 - [ ] **F1-T04** Business Model Canvas en `docs/negocio/business-model-canvas.md`. CA: 9 bloques, coherente con Lean Canvas. dep: F1-T03
 - [ ] **F1-T05** Personas y mapa de viaje (gerente pyme, analista comercial, consultor) en `docs/requisitos/personas.md`. dep: F1-T01
-- [ ] **F1-T06** BPMN 2.0 «as-is» y «to-be» del proceso de una pyme para encontrar, evaluar y presentarse a un proceso, en `docs/requisitos/bpmn/`. CA: XML BPMN 2.0 válido (abre en bpmn.io) + descripción. dep: F1-T05
+- [ ] **F1-T06** BPMN 2.0 «as-is» y «to-be» completo del proceso de una pyme para encontrar, evaluar y presentarse a un proceso, en `docs/requisitos/bpmn/`. CA: XML BPMN 2.0 válido (abre en bpmn.io) + descripción. dep: F1-T05
 - [ ] **F1-T07** Historias de usuario con criterios de aceptación (Gherkin) en `docs/requisitos/historias.md`. dep: F1-T06
-- [ ] **F1-T08** SRS ISO/IEC/IEEE 29148 (borrador con todos los requisitos candidatos) en `docs/requisitos/SRS.md`. CA: RF/RNF con ID, verificables, mapeados a ISO 25010, trazados a historias. dep: F1-T07
-- [ ] **F1-T09** Priorización MoSCoW del SRS según el alcance del MVP. dep: F1-T08
-- [x] **F1-T10** Análisis legal inicial: Ley 1581 (datos de contactos de empresas, RUP), términos de uso de datos abiertos de SECOP, `docs/legal/tratamiento-datos.md`. CA: obligaciones listadas y supuestos marcados para revisión de un abogado. ✅ 2026-12-14
+- [ ] **F1-T09** SRS completo: ampliación del SRS corto con todos los requisitos candidatos, trazados a historias, y priorización MoSCoW detallada. dep: F1-T08, F1-T07
 
-## Fase 2 — Arquitectura y seguridad
+## Arquitectura y seguridad
 
-- [ ] **F2-T01** arc42 secciones 1-5 (objetivos, restricciones, contexto, estrategia de solución con decisiones pendientes encapsuladas, bloques) en `docs/arquitectura/arc42.md`. dep: F1-T08
-- [ ] **F2-T02** C4 nivel 1 (contexto) y nivel 2 (contenedores) con tecnologías genéricas. dep: F2-T01
-- [ ] **F2-T03** Modelo de dominio UML (clases) y diagramas de secuencia de ingesta y análisis de pliego. dep: F2-T01 [BLOQUEADA por D-026]
+- [ ] **F2-T01** arc42 secciones 1-5 (objetivos, restricciones, contexto, estrategia de solución, bloques) en `docs/arquitectura/arc42.md`. dep: F1-T08
 - [ ] **F2-T04** Escenarios de calidad ISO/IEC 25010 (arc42 §10): precisión de extracción, latencia de análisis, costo por pliego, disponibilidad, seguridad multi-tenant. dep: F2-T01
-- [ ] **F2-T05** Modelo de amenazas STRIDE con diagrama de flujo de datos en `docs/seguridad/modelo-amenazas.md`. dep: F2-T02
 - [ ] **F2-T06** Matriz OWASP ASVS L2 aplicable + OWASP Top 10 en `docs/seguridad/asvs-l2.md`. dep: F2-T05
-- [ ] **F2-T07** OWASP Top 10 for LLM: riesgos y controles (prompt injection indirecta en pliegos, aislamiento de tenants) en `docs/seguridad/owasp-llm-top10.md`. dep: F2-T05
+- [ ] **F2-T07** OWASP Top 10 for LLM completo: riesgos y controles (prompt injection indirecta en pliegos, aislamiento de tenants) en `docs/seguridad/owasp-llm-top10.md`. dep: F2-T05
 - [ ] **F2-T08** Gestión de riesgos de IA (referencia ISO/IEC 42001 + NIST AI RMF: gobernar, mapear, medir, gestionar) en `docs/ia/gestion-riesgos-ia.md`. dep: F2-T07
-- [ ] **F2-T09** Estrategia de pruebas ISO/IEC/IEEE 29119 en `docs/calidad/estrategia-pruebas.md` (sin herramientas concretas). dep: F2-T04
-- [ ] **F2-T10** Borrador de contrato API OpenAPI 3.1 en `docs/api/openapi.yaml`. dep: F2-T03
-- [ ] **F2-T11** arc42 secciones 6-12 con tecnologías concretas, C4 nivel 3 y diagrama de despliegue. dep: F2-T02
+- [ ] **F2-T09** Estrategia de pruebas ISO/IEC/IEEE 29119 en `docs/calidad/estrategia-pruebas.md`. dep: F2-T04
+- [ ] **F2-T10** Contrato API OpenAPI 3.1 en `docs/api/openapi.yaml` (puede generarse desde los esquemas de Fastify). dep: F2-T03
+- [ ] **F2-T11** arc42 secciones 6-12, C4 nivel 3 y diagrama de despliegue. dep: F2-T02
 
-## Fase 3 — Esqueleto e infraestructura
+## Infraestructura e ingesta
 
-- [ ] **F3-T01** Estructura del repositorio (monorepo o no), gestor de paquetes, TypeScript estricto, lint y formato.
-- [ ] **F3-T02** Framework de pruebas y primeras pruebas de humo. dep: F3-T01
-- [ ] **F3-T03** CI (lint, typecheck, test, build, auditoría de dependencias, escaneo de secretos). dep: F3-T02
-- [ ] **F3-T04** Base de datos local en contenedor, migraciones y semilla. dep: F3-T01
-- [ ] **F3-T05** Configuración y gestión de secretos por entorno (validación de variables al arrancar). dep: F3-T01
-- [ ] **F3-T06** Autenticación y multi-tenant (empresa/usuarios/roles) según ASVS L2. dep: F3-T04, F2-T06
+- [ ] **F3-T06** Autenticación y multi-tenant (cuenta, empresas, usuarios, roles) según ASVS L2. dep: F3-T04, F2-T06
 - [ ] **F3-T07** Contenedores de la app y entorno de staging. dep: F3-T03
-
-## Fase 4 — Ingesta SECOP
-
-- [ ] **F4-T01** Investigación de fuentes: conjuntos de datos de SECOP II en datos.gov.co (API Socrata/SODA), publicación OCDS, límites, frecuencia y licencias, en `docs/datos/fuentes-secop.md`. CA: ejemplos reales de respuesta guardados como fixtures.
-- [ ] **F4-T02** Mapeo de campos SECOP → OCDS → modelo de dominio en `docs/datos/ocds-mapeo.md`. dep: F4-T01, F2-T03
-- [ ] **F4-T03** Cliente de la API de datos abiertos con paginación, reintentos y límites de tasa. dep: F4-T01, F3-T02
-- [ ] **F4-T04** Normalización y persistencia de procesos, entidades y UNSPSC; idempotencia. dep: F4-T02, F4-T03, F3-T04
-- [ ] **F4-T05** Descarga y almacenamiento de documentos del proceso (pliegos, adendas) con control de versiones. dep: F4-T04
 - [ ] **F4-T06** Programación de la ingesta incremental y detección de adendas. dep: F4-T05
-- [ ] **F4-T07** Búsqueda y filtros (texto, UNSPSC, cuantía, ubicación, modalidad, fechas). dep: F4-T04
 
-## Fase 5 — Motor de IA
+## Motor de IA
 
-- [ ] **F5-T01** Conjunto dorado de evals: 20-30 pliegos reales anotados a mano (requisitos habilitantes, experiencia, factores) en `evals/`. CA: guía de anotación y formato documentados. dep: F4-T01
-- [ ] **F5-T02** Esquema de salida estructurada de requisitos (JSON Schema) y del perfil de empresa. dep: F2-T03
-- [ ] **F5-T03** Parsing de PDF con páginas y secciones (incluye PDFs escaneados/OCR). dep: F4-T05
-- [ ] **F5-T04** Interfaces `LlmClient` / `EmbeddingStore` y adaptador del proveedor elegido. dep: F3-T01
-- [ ] **F5-T05** Chunking, embeddings e indexación de pliegos. dep: F5-T03, F5-T04
-- [ ] **F5-T06** Extracción estructurada de requisitos con citas, prompts versionados y defensa contra prompt injection. dep: F5-T02, F5-T05
-- [ ] **F5-T07** Scoring de compatibilidad explicable (reglas deterministas + LLM) con citas. dep: F5-T06
-- [ ] **F5-T08** Runner de evals, métricas y umbral de regresión en CI. dep: F5-T01, F5-T06
-- [ ] **F5-T09** Medición y control de costos (tokens por pliego, caché, presupuestos por tenant) en `docs/ia/costos.md`. CA: incluye la evaluación de un canal tipo conector/MCP para asistentes de IA (DD-C4 de `docs/negocio/anexos/competencia-detallada.md`). dep: F5-T06
-- [ ] **F5-T10** Alertas de oportunidades (coincidencia perfil ↔ proceso, canales y frecuencia). dep: F5-T07, F4-T06
+- [ ] **F5-T05** Chunking, embeddings e indexación de pliegos (proveedor de embeddings según evals, ADR-0005). dep: F5-T03, F5-T04
+- [ ] **F5-T12** Conjunto dorado extenso: de 20 a 30 pliegos, estratificados por modalidad (ADR-0012), y umbral de regresión en CI. dep: F5-T01, F5-T08
+- [ ] **F5-T13** OCR para pliegos escaneados. dep: F5-T03
+- [ ] **F5-T10** Alertas de oportunidades (coincidencia perfil ↔ proceso; correo con Resend, ADR-0022). dep: F5-T07, F4-T06
 
-## Fase 6 — Frontend
+## Frontend
 
-- [ ] **F6-T01** Sistema de diseño y layout accesible (WCAG 2.2 AA).
-- [ ] **F6-T02** Registro, inicio de sesión y onboarding con perfil de empresa (RUP, UNSPSC, indicadores, experiencia). dep: F6-T01, F3-T06
-- [ ] **F6-T03** Búsqueda y listado de procesos. dep: F6-T01, F4-T07
-- [ ] **F6-T04** Detalle del proceso con requisitos extraídos, score, explicación y citas navegables al PDF. dep: F6-T03, F5-T07
-- [ ] **F6-T05** Configuración de alertas y notificaciones. dep: F6-T02, F5-T10
-- [ ] **F6-T06** Pruebas e2e y de accesibilidad automatizadas. dep: F6-T04
+- [ ] **F6-T07** Registro, inicio de sesión y onboarding multiusuario (lo que F6-T02 deja fuera del MVP). dep: F6-T02, F3-T06
+- [ ] **F6-T05** Configuración de alertas y notificaciones. dep: F6-T07, F5-T10
 
-## Fase 7 — Suscripciones y facturación
+## Suscripciones, facturación y legal
 
 - [ ] **F7-T01** Definición de planes y límites (consumo por plan). [BLOQUEADA por D-026]
-- [ ] **F7-T02** Integración con la pasarela de pagos (suscripciones, webhooks firmados, idempotencia). dep: F7-T01, F3-T06
+- [ ] **F7-T02** Integración con Wompi (suscripciones, webhooks firmados, idempotencia). dep: F7-T01, F3-T06
 - [ ] **F7-T03** Facturación electrónica DIAN. dep: F7-T02 [BLOQUEADA por D-016]
 - [ ] **F7-T04** Aplicación de límites por plan y medición de uso. dep: F7-T01, F5-T09
 - [ ] **F7-T05** Páginas legales: términos, política de tratamiento de datos (Ley 1581), aviso de privacidad. CA: cubre LEG-01 a LEG-04, LEG-08 y LEG-22 a LEG-25 y LEG-28 de `docs/legal/tratamiento-datos.md`. dep: F1-T10 [BLOQUEADA por D-016, D-025]
 - [ ] **F7-T06** Revisión legal externa de `docs/legal/tratamiento-datos.md` y de las páginas legales (cerrar las obligaciones marcadas ⚖). Acción de Santiago. dep: F7-T05
 
-## Fase 8 — Calidad, observabilidad y despliegue
+## Calidad, observabilidad y despliegue
 
 - [ ] **F8-T01** Observabilidad de la app (logs estructurados, métricas, trazas). dep: F3-T07
-- [ ] **F8-T02** Observabilidad LLM (trazas de prompts, costos, calidad). dep: F5-T06
+- [ ] **F8-T02** Observabilidad LLM con Langfuse (ADR-0010, ADR-0018). dep: F5-T06
 - [ ] **F8-T03** Despliegue a producción con CD, backups y recuperación. dep: F3-T07, F7-T06 [BLOQUEADA por D-025]
 - [ ] **F8-T04** Pruebas de carga y de seguridad (DAST) + cierre de la matriz ASVS L2. dep: F8-T03
-- [ ] **F8-T06** Programa de cumplimiento Ley 1581: manual interno, inventario de bases de datos y encargados, contratos de transmisión, evaluación de RNBD y revisión anual (LEG-12, LEG-15, LEG-16). dep: F7-T05
 - [ ] **F8-T05** Runbooks y gestión de incidentes en `docs/operacion/`. dep: F8-T03
+- [ ] **F8-T06** Programa de cumplimiento Ley 1581: manual interno, inventario de bases de datos y encargados, contratos de transmisión, evaluación de RNBD y revisión anual (LEG-12, LEG-15, LEG-16). dep: F7-T05
 
-## Fase 9 — Material de portafolio
+## Material de portafolio
 
 - [ ] **F9-T01** Caso de estudio técnico (problema, arquitectura, decisiones, evals, costos, lecciones) en `docs/portafolio/caso-de-estudio.md`. dep: F5-T08
-- [ ] **F9-T02** README final con capturas, diagrama C4 y resultados de evals. dep: F6-T04
-- [ ] **F9-T03** Guion de demo y video corto. dep: F6-T04
 - [ ] **F9-T04** Artículo/post técnico (extracción con citas sobre pliegos colombianos). dep: F9-T01
 
 ---
@@ -108,3 +142,4 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `
 |---|---|---|
 | 2026-12-14 | Documentación en español; identificadores de código en inglés | CLAUDE.md §5 |
 | 2026-12-14 | Hooks de calidad independientes del stack (detectan herramientas instaladas) | El stack está pendiente (D-001/D-002) |
+| 2026-12-14 | Replanificación en bloques MVP 10-ene / Post-MVP; F5-T01 reducida a 5 pliegos; nuevas tareas F5-T12 (conjunto extenso), F5-T13 (OCR) y F6-T07 (inicio de sesión), separadas de F5-T01, F5-T03 y F6-T02 | Petición de Santiago: demo funcional antes del 10-ene |
