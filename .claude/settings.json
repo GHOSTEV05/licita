@@ -25,10 +25,16 @@
       "Bash(git stash:*)",
       "Bash(git restore:*)",
       "Bash(git rev-parse:*)",
-      "Bash(git merge:*)"
+      "Bash(git merge:*)",
+      "Bash(git push origin main)",
+      "Bash(git push -u origin main)"
     ],
     "deny": [
-      "Bash(git push:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git push --force-with-lease:*)",
+      "Bash(git push --delete:*)",
+      "Bash(git push origin --delete:*)",
       "Read(./**/.env)",
       "Read(./**/.env.local)",
       "Read(./**/.env.development)",
