@@ -29,36 +29,24 @@ function comandoTocaSecretos(cmd) {
   return tokens.some((t) => esSecreto(t) || /(^|[\/\\])\.env(\.(?!example\b|sample\b|template\b)[\w-]+)?$/i.test(t));
 }
 
-// Archivos que saldrían del equipo con un commit (staged) o un push (commits sin subir).
-function archivosSalientes(cmd) {
-  const git = (args) => {
-    try {
-      return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
-        .split(/\r?\n/)
-        .filter(Boolean);
-    } catch {
-      return null;
-    }
-  };
-  if (/\bgit\s+commit\b/.test(cmd)) return git(["diff", "--cached", "--name-only"]) ?? [];
-  if (/\bgit\s+push\b/.test(cmd)) {
-    // Con upstream: solo lo nuevo. Sin upstream (primer push): todo el árbol de HEAD.
-    return git(["diff", "--name-only", "@{u}..HEAD"]) ?? git(["ls-tree", "-r", "--name-only", "HEAD"]) ?? [];
-  }
-  return [];
+// Comandos git sensibles. Los hooks de Git (.githooks/) verifican el contenido real
+// que se confirma o se sube; aquí solo se restringe la forma del comando.
+// Cada invocación de git que mencione "push" debe ser exactamente una de las permitidas
+// (lista blanca estricta: cualquier otra forma, opción global o ruta se bloquea).
+const PUSH_PERMITIDOS = [/^git push origin main$/, /^git push -u origin main$/];
+
+function segmentosGit(cmd, verbo) {
+  const re = new RegExp("\\bgit(?:\\.exe)?\\b[^;&|\\n]*?\\b" + verbo + "\\b[^;&|\\n]*", "g");
+  return [...cmd.matchAll(re)].map((m) => m[0].replace(/\s+\d?>\s*$/, "").replace(/\s+/g, " ").trim());
 }
 
-// Variantes de push que reescriben o borran historial remoto, en cualquier posición.
-function pushPeligroso(cmd) {
-  // Solo los argumentos de cada `git push`, hasta el siguiente separador de comandos.
-  const segmentos = [...cmd.matchAll(/\bgit\s+push\b([^;&|\n]*)/g)].map((m) => m[1]);
-  if (!segmentos.length) return false;
-  const tokens = segmentos.join(" ").split(/\s+/).filter(Boolean);
-  return tokens.some(
-    (t) =>
-      /^(-f|--force.*|--mirror|--delete|-d|--prune|--all|--tags)$/.test(t) ||
-      /^[+:]/.test(t) ||
-      /^-[a-zA-Z]*f[a-zA-Z]*$/.test(t)
+function pushNoPermitido(cmd) {
+  return segmentosGit(cmd, "push").some((seg) => !PUSH_PERMITIDOS.some((r) => r.test(seg)));
+}
+
+function addForzado(cmd) {
+  return segmentosGit(cmd, "add").some((seg) =>
+    seg.split(" ").some((t) => /^--force$/.test(t) || /^-[a-zA-Z]*f[a-zA-Z]*$/.test(t))
   );
 }
 
@@ -80,17 +68,14 @@ process.stdin.on("end", () => {
   if (!bloqueado && (herramienta === "Bash" || herramienta === "PowerShell")) {
     bloqueado = comandoTocaSecretos(ti.command);
     const cmd = ti.command ?? "";
-    if (pushPeligroso(cmd)) {
+    if (pushNoPermitido(cmd)) {
       process.stderr.write(
-        "Bloqueado por la política de Licita: push forzado, de borrado o masivo. Solo se permite `git push origin main`.\n"
+        "Bloqueado por la política de Licita: solo se permite `git push origin main` o `git push -u origin main`, sin opciones extra.\n"
       );
       process.exit(2);
     }
-    const salientes = archivosSalientes(cmd).filter(esSecreto);
-    if (salientes.length) {
-      process.stderr.write(
-        `Bloqueado por la política de Licita: el commit/push incluiría archivos de secretos: ${salientes.join(", ")}.\n`
-      );
+    if (addForzado(cmd)) {
+      process.stderr.write("Bloqueado por la política de Licita: `git add` forzado no está permitido.\n");
       process.exit(2);
     }
   }

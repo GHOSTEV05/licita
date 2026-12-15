@@ -1,0 +1,3 @@
+#!/bin/sh
+# Bloquea commits que incluyan archivos de secretos. Ver verificar-secretos.mjs.
+exec node "$(git rev-parse --show-toplevel)/.githooks/verificar-secretos.mjs" pre-commit
