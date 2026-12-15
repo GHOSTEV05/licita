@@ -192,7 +192,10 @@ describe("verifyCitation (RF-027)", () => {
       false,
     );
     expect(quoteMentionsNumber("El presupuesto es de $ 480'000.000", 480_000_000)).toBe(true);
-    expect(quoteMentionsNumber("El presupuesto es de 480 000 000 pesos", 480_000_000)).toBe(true);
+    expect(quoteMentionsNumber("El presupuesto es de $ 480 000 000 incluido IVA", 480_000_000)).toBe(true);
+    // Sin «$», los grupos separados por espacio son ambiguos: «lote 1 200 equipos» no es 1200.
+    expect(quoteMentionsNumber("El presupuesto es de 480 000 000 pesos", 480_000_000)).toBe(false);
+    expect(quoteMentionsNumber("lote 1 200 equipos portátiles", 1200)).toBe(false);
     expect(quoteMentionsNumber("vigencia 2025 120 SMMLV", 2_025_120)).toBe(false);
     expect(quoteMentionsNumber("El presupuesto oficial es de $480.000.000 M/CTE", 480_000_000)).toBe(true);
     expect(quoteMentionsNumber("hasta diez (10) puntos por industria nacional", 10)).toBe(true);

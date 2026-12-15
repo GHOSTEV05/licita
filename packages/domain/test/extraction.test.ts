@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { groundingIssues, legalFactorWarnings, pliegoExtractionSchema } from "../src/index.ts";
-import type { Citation, PliegoExtraction, PliegoPage } from "../src/index.ts";
+import type { Citation, PliegoExtraction, PliegoPage, Requirement } from "../src/index.ts";
 
 /** Elemento de una lista; falla la prueba si no existe. */
 function at<T>(list: readonly T[], index: number): T {
@@ -192,6 +192,93 @@ describe("groundingIssues: casos que un modelo manipulado intentaría (OWASP LLM
     ]);
     const paths = groundingIssues(input, documents).map((i) => i.path);
     expect(paths).toContain("requirements.0.rule.threshold");
+  });
+
+  /** Extracción mínima con un solo requisito y su cita en la página 7. */
+  function single(rule: Partial<NonNullable<Requirement["rule"]>>, quote: string, pageText = quote) {
+    const input = structuredClone(sampleExtraction);
+    const requirement = at(input.requirements, 0);
+    requirement.rule = {
+      indicator: "liquidityIndex",
+      comparator: ">=",
+      threshold: 1.5,
+      unit: "ratio",
+      ...rule,
+    };
+    requirement.citations = cite(7, quote);
+    const documents = documentsFrom(sampleExtraction);
+    documents.set("pliego", [...(documents.get("pliego") ?? []), { number: 7, text: pageText }]);
+    return groundingIssues(input, documents).map((i) => i.path);
+  }
+
+  it("exige que el comparador del texto coincida con el extraído", () => {
+    expect(single({}, "Índice de liquidez: mayor o igual a 1,5")).toEqual([]);
+    expect(single({ comparator: "<=" }, "Índice de liquidez: mayor o igual a 1,5")).toEqual([
+      "requirements.0.rule.threshold",
+    ]);
+  });
+
+  it("liga el número al tramo de su indicador", () => {
+    const text = "Índice de liquidez: mayor o igual a 1,2 e índice de endeudamiento: menor o igual a 1,5";
+    expect(single({}, text)).toEqual(["requirements.0.rule.threshold"]);
+    expect(single({ indicator: "debtRatio", comparator: "<=", threshold: 1.5 }, text)).toEqual([]);
+  });
+
+  it("con «%» solo acepta la fracción", () => {
+    expect(
+      single(
+        { indicator: "debtRatio", comparator: "<=", threshold: 0.6 },
+        "Endeudamiento: menor o igual al 60 %",
+      ),
+    ).toEqual([]);
+    expect(
+      single(
+        { indicator: "debtRatio", comparator: "<=", threshold: 60 },
+        "Endeudamiento: menor o igual al 60 %",
+      ),
+    ).toEqual(["requirements.0.rule.threshold"]);
+  });
+
+  it("exige la fecha completa, la hora si la hay y la zona de Colombia", () => {
+    const check = (value: string, quote: string) => {
+      const input = structuredClone(sampleExtraction);
+      at(input.schedule, 0).value = value;
+      at(input.schedule, 0).citations = cite(8, quote);
+      const documents = documentsFrom(sampleExtraction);
+      documents.set("pliego", [...(documents.get("pliego") ?? []), { number: 8, text: quote }]);
+      return groundingIssues(input, documents).map((i) => i.path);
+    };
+    expect(check("2026-12-18T15:00:00-05:00", "Cierre: 18 de diciembre de 2026 a las 3:00 p. m.")).toEqual(
+      [],
+    );
+    expect(check("2026-12-18T00:00:00-05:00", "Cierre del proceso: 18/12/2026, según el cronograma")).toEqual(
+      [],
+    );
+    expect(
+      check("2026-12-18T10:00:00-05:00", "Plazo de 18 días; cierre el 20 de diciembre de 2026 a las 10:00"),
+    ).toEqual(["schedule.0.value"]);
+    expect(check("2026-12-20T15:00:00-05:00", "cierre el 20 de diciembre de 2026 a las 10:00 a. m.")).toEqual(
+      ["schedule.0.value"],
+    );
+    expect(check("2026-12-20T10:00:00Z", "cierre el 20 de diciembre de 2026 a las 10:00 a. m.")).toEqual([
+      "schedule.0.value",
+    ]);
+  });
+
+  it("exige la palabra de rol en la experiencia", () => {
+    const input = structuredClone(sampleExtraction);
+    at(input.requirements, 1).citations = cite(
+      9,
+      "experiencia en la clase 811115 por el 100% del presupuesto y tres (3) años",
+    );
+    const documents = documentsFrom(sampleExtraction);
+    documents.set("pliego", [
+      ...(documents.get("pliego") ?? []),
+      { number: 9, text: "experiencia en la clase 811115 por el 100% del presupuesto y tres (3) años" },
+    ]);
+    expect(groundingIssues(input, documents).map((i) => i.path)).toEqual([
+      "requirements.1.experience.maxContracts",
+    ]);
   });
 
   it("revisa los lotes, las fechas y las clases UNSPSC", () => {

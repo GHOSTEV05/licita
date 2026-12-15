@@ -48,7 +48,12 @@ export function normalizeForCitation(text: string): string {
     .replace(/[\u2010-\u2014]/g, "-")
     .replace(/\s+/g, " ")
     .trim()
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/(\d)'(?=\d{3}(?!\d))/g, "$1.")
+    .replace(
+      /(\$ ?)(\d{1,3})((?: \d{3})+)(?![\d.,])/g,
+      (_m, sign: string, head: string, groups: string) => `${sign}${head}${groups.replaceAll(" ", ".")}`,
+    );
 }
 
 /**
@@ -152,19 +157,6 @@ export function verifyCitation(
     : { verified: false, reason: "quote-not-found", foundOnPage };
 }
 
-/**
- * Lleva los separadores de miles con apóstrofo o espacio al formato con puntos: «480'000.000» y «480 000 000»
- * → «480.000.000». El espacio solo se une si el primer grupo tiene de 1 a 3 cifras («2025 120» no se une).
- */
-function unifyThousands(text: string): string {
-  return text
-    .replace(/(\d)'(?=\d{3}(?!\d))/g, "$1.")
-    .replace(
-      /(?<![\d.,])(\d{1,3})((?: \d{3})+)(?![\d.,])/g,
-      (_match, head: string, groups: string) => `${head}${groups.replaceAll(" ", ".")}`,
-    );
-}
-
 /** Interpreta un número escrito a la colombiana o a la inglesa («480.000.000», «1,5», «1.5», «60»). */
 function parseNumberToken(token: string): number {
   if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(token)) return Number(token.replaceAll(".", "").replace(",", "."));
@@ -180,21 +172,39 @@ export interface NumberMatchOptions {
   readonly allowPercent?: boolean;
 }
 
+/** Posición de un número dentro de un texto ya normalizado. */
+export interface NumberMatch {
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * Busca `value` en un texto **ya normalizado** (`normalizeForCitation`). Con `allowPercent`, un número seguido de
+ * «%» o «por ciento» solo vale como fracción (60 % → 0,6), nunca como 60.
+ */
+export function findNumber(
+  normalized: string,
+  value: number,
+  options: NumberMatchOptions = {},
+): NumberMatch[] {
+  const close = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
+  const matches: NumberMatch[] = [];
+  for (const match of normalized.matchAll(/\d[\d.,]*\d|\d/g)) {
+    const n = parseNumberToken(match[0]);
+    if (!Number.isFinite(n)) continue;
+    const end = match.index + match[0].length;
+    const isPercent = /^\s*(%|por ciento)/.test(normalized.slice(end));
+    const hit = options.allowPercent === true && isPercent ? close(n / 100, value) : close(n, value);
+    if (hit) matches.push({ start: match.index, end });
+  }
+  return matches;
+}
+
 /**
  * Indica si el texto menciona el número `value`. Sirve para comprobar que un umbral, un presupuesto o un
  * puntaje extraído está **en** la cita que lo respalda (un modelo manipulado podría citar un texto real y
  * devolver otro valor).
  */
 export function quoteMentionsNumber(text: string, value: number, options: NumberMatchOptions = {}): boolean {
-  const normalized = unifyThousands(normalizeForCitation(text));
-  const close = (a: number, b: number) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
-  for (const match of normalized.matchAll(/\d[\d.,]*\d|\d/g)) {
-    const n = parseNumberToken(match[0]);
-    if (!Number.isFinite(n)) continue;
-    if (close(n, value)) return true;
-    const after = normalized.slice(match.index + match[0].length);
-    if (options.allowPercent === true && close(n / 100, value) && /^\s*(%|por ciento)/.test(after))
-      return true;
-  }
-  return false;
+  return findNumber(normalizeForCitation(text), value, options).length > 0;
 }
