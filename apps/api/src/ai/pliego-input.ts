@@ -4,9 +4,8 @@
  * - **Sin embeddings** en el MVP: si el pliego es largo se eligen las páginas con palabras clave de requisitos,
  *   factores, cronograma y presupuesto, más la página siguiente (las citas pueden continuar en ella).
  * - **Defensa contra inyección de instrucciones** (AM-01, OWASP LLM01): el texto va dentro de etiquetas
- *   `<documento>`/`<pagina>` que el prompt declara como dato. Si el pliego contiene esas etiquetas, se
- *   neutralizan con un espacio de ancho cero para que no pueda cerrar el bloque de datos. La verificación de
- *   citas ignora ese carácter, así que las citas siguen coincidiendo con el PDF.
+ *   `<documento>`/`<pagina>` que el prompt declara como dato, con todos sus «<» y «>» escapados
+ *   (`escapeMarkup`), así que ningún texto del pliego puede cerrar el bloque de datos.
  */
 import type { PliegoPage } from "@licita/domain";
 
@@ -100,9 +99,13 @@ export function selectRelevantPages(
   return { pages: [...chosen].sort((a, b) => a - b).flatMap((i) => pages[i] ?? []), truncated: true };
 }
 
-/** Neutraliza las etiquetas de delimitación que aparezcan dentro del texto del pliego. */
-export function neutralizeDelimiters(text: string): string {
-  return text.replace(/<(\/?)(documentos?|pagina)\b/gi, "<\u200b$1$2");
+/**
+ * Escapa todos los «<» y «>» del texto del pliego como «‹» y «›»: así ningún texto puede abrir ni cerrar las
+ * etiquetas de delimitación, se escriba como se escriba (mayúsculas, espacios, caracteres invisibles). La
+ * verificación de citas trata «‹›» y «<>» como iguales.
+ */
+export function escapeMarkup(text: string): string {
+  return text.replace(/</g, "\u2039").replace(/>/g, "\u203a");
 }
 
 /** Arma el mensaje del usuario con los documentos delimitados como dato. */
@@ -112,9 +115,7 @@ export function buildPliegoInput(
   const blocks = documents.map((document) => {
     if (!DOCUMENT_KEY.test(document.key)) throw new Error(`Clave de documento inválida: ${document.key}`);
     const pages = document.pages
-      .map(
-        (page) => `<pagina numero="${String(page.number)}">\n${neutralizeDelimiters(page.text)}\n</pagina>`,
-      )
+      .map((page) => `<pagina numero="${String(page.number)}">\n${escapeMarkup(page.text)}\n</pagina>`)
       .join("\n");
     return `<documento clave="${document.key}">\n${pages}\n</documento>`;
   });

@@ -26,12 +26,18 @@ export interface ElementCheck {
   /** Ruta del elemento: «budget», «schedule.0», «requirements.3», «scoringFactors.1», «totalPoints»… */
   readonly path: string;
   readonly verified: boolean;
+  /**
+   * `verified`: cita verificada y valores anclados. `citation-only`: la cita existe en el PDF pero algún valor no
+   * está en ella (no cuenta para la compatibilidad). `unverified`: ninguna cita se verificó.
+   */
+  readonly status: "verified" | "citation-only" | "unverified";
   readonly citations: readonly (CitationCheck & { readonly citation: Citation })[];
   /** Mensajes de anclaje (valor que no aparece en una cita verificada). */
   readonly problems: readonly string[];
 }
 
-export type AnalysisFailure = "needs-ocr" | "invalid-output" | "refused" | "truncated" | "provider-error";
+export type AnalysisFailure =
+  "needs-ocr" | "too-many-documents" | "invalid-output" | "refused" | "truncated" | "provider-error";
 
 export type AnalysisOutcome =
   | {
@@ -47,11 +53,14 @@ export type AnalysisOutcome =
       readonly fromCache: boolean;
       /** Páginas enviadas al LLM por documento. */
       readonly pagesSent: Readonly<Record<string, readonly number[]>>;
+      /** Documentos que no se analizaron porque no tienen texto seleccionable (p. ej. una adenda escaneada). */
+      readonly skippedDocuments: readonly string[];
     }
   | { readonly status: "failed"; readonly reason: AnalysisFailure; readonly message: string };
 
 export const FAILURE_MESSAGES: Record<AnalysisFailure, string> = {
   "needs-ocr": "El pliego no tiene texto seleccionable (parece escaneado). Licita aún no lee PDF escaneados.",
+  "too-many-documents": "Se cargaron demasiados documentos para un solo análisis.",
   "invalid-output": "El análisis no produjo un resultado válido. Intente de nuevo más tarde.",
   refused: "El proveedor de IA no analizó este documento.",
   truncated: "El pliego es demasiado extenso para analizarlo completo en una sola pasada.",
@@ -64,6 +73,10 @@ export interface PliegoAnalyzerOptions {
   readonly prompt?: VersionedPrompt;
   readonly maxInputChars?: number;
 }
+
+/** 🟡 PROVISIONAL: documentos por análisis (pliego + adendas) y mínimo de caracteres por documento. */
+const MAX_DOCUMENTS = 10;
+const MIN_CHARS_PER_DOCUMENT = 20_000;
 
 /** Reintentos ante una salida que no cumple el esquema (RF-028: 🟡 1 reintento, limita el costo). */
 const INVALID_OUTPUT_RETRIES = 1;
@@ -86,15 +99,28 @@ export class PliegoAnalyzer {
   }
 
   async analyze(documents: readonly AnalysisDocument[], modality?: string): Promise<AnalysisOutcome> {
-    const allPages = documents.flatMap((document) => document.pages);
-    if (documents.length === 0 || needsOcr(allPages)) return failed("needs-ocr");
+    if (documents.length === 0) return failed("needs-ocr");
+    if (documents.length > MAX_DOCUMENTS) return failed("too-many-documents");
+    // Cada documento se revisa por separado: una adenda escaneada no debe quedar oculta en el promedio. Si el
+    // documento principal (el primero) no tiene texto, no hay análisis; si es otro, se omite y se avisa.
+    const [main] = documents;
+    if (!main || needsOcr(main.pages)) return failed("needs-ocr");
+    const readable = documents.filter((document) => !needsOcr(document.pages));
+    const skippedDocuments = documents
+      .filter((document) => needsOcr(document.pages))
+      .map((document) => document.key);
 
-    // Reparto del presupuesto de caracteres: proporcional al tamaño de cada documento.
-    const totalChars = allPages.reduce((sum, page) => sum + page.text.length, 0) || 1;
-    const selections = documents.map((document) => {
-      const chars = document.pages.reduce((sum, page) => sum + page.text.length, 0);
-      const budget = Math.max(20_000, Math.floor((this.#maxInputChars * chars) / totalChars));
-      return { document, ...selectRelevantPages(document.pages, budget) };
+    // Presupuesto de caracteres repartido en proporción al tamaño, con un contador del espacio que queda: la
+    // suma nunca supera el máximo.
+    const sizes = readable.map((document) => document.pages.reduce((sum, page) => sum + page.text.length, 0));
+    const totalChars = sizes.reduce((sum, size) => sum + size, 0) || 1;
+    let remaining = this.#maxInputChars;
+    const selections = readable.map((document, i) => {
+      const share = Math.floor((this.#maxInputChars * (sizes[i] ?? 0)) / totalChars);
+      const budget = Math.min(remaining, Math.max(share, Math.min(MIN_CHARS_PER_DOCUMENT, remaining)));
+      const selection = selectRelevantPages(document.pages, budget);
+      remaining -= selection.pages.reduce((sum, page) => sum + page.text.length, 0);
+      return { document, ...selection };
     });
     const input = buildPliegoInput(selections.map(({ document, pages }) => ({ key: document.key, pages })));
 
@@ -139,6 +165,9 @@ export class PliegoAnalyzer {
     const warnings = [
       ...extraction.warnings.map((warning) => `Aviso del análisis: ${warning}`),
       ...legalFactorWarnings(extraction, modality),
+      ...skippedDocuments.map(
+        (name) => `El documento «${name}» no tiene texto seleccionable (parece escaneado) y no se analizó.`,
+      ),
       ...(omitted.length > 0
         ? [`Por su extensión, se analizaron solo las páginas pertinentes de: ${omitted.join(", ")}.`]
         : []),
@@ -154,6 +183,7 @@ export class PliegoAnalyzer {
       schemaVersion: extraction.schemaVersion,
       usage: result.usage,
       fromCache: result.fromCache,
+      skippedDocuments,
       pagesSent: Object.fromEntries(
         selections.map(({ document, pages }) => [document.key, pages.map((page) => page.number)]),
       ),
@@ -193,12 +223,19 @@ export function checkElements(
   const issues = groundingIssues(extraction, documents);
   return elementsOf(extraction).map(({ path, citations }) => {
     const checks = citations.map((citation) => ({ ...verifyCitation(documents, citation), citation }));
+    const anyVerified = checks.some((check) => check.verified);
     const problems = issues
       .filter((issue) => issue.path === path || issue.path.startsWith(`${path}.`))
       .map((issue) => issue.message);
+    const status: ElementCheck["status"] = !anyVerified
+      ? "unverified"
+      : problems.length > 0
+        ? "citation-only"
+        : "verified";
     return {
       path,
-      verified: checks.some((check) => check.verified) && problems.length === 0,
+      verified: status === "verified",
+      status,
       citations: checks,
       problems,
     };

@@ -4,7 +4,7 @@ import { InMemoryAnalysisCache } from "../src/ai/analysis-cache.ts";
 import { FakeLlmClient } from "../src/ai/fake-llm-client.ts";
 import { LlmRefusalError } from "../src/ai/llm-client.ts";
 import { PliegoAnalyzer } from "../src/ai/pliego-analyzer.ts";
-import { buildPliegoInput, neutralizeDelimiters, selectRelevantPages } from "../src/ai/pliego-input.ts";
+import { buildPliegoInput, escapeMarkup, selectRelevantPages } from "../src/ai/pliego-input.ts";
 import { loadPrompt } from "../src/ai/prompts.ts";
 
 const filler =
@@ -125,8 +125,65 @@ describe("PliegoAnalyzer (F5-T06)", () => {
     const outcome = await analyzerWith(new FakeLlmClient([tampered])).analyze(DOCUMENTS);
     if (outcome.status !== "completed") throw new Error("se esperaba un análisis completo");
     const element = outcome.elements.find((e) => e.path === "requirements.0");
-    expect(element).toMatchObject({ verified: false, citations: [{ verified: true }] });
+    expect(element).toMatchObject({
+      verified: false,
+      status: "citation-only",
+      citations: [{ verified: true }],
+    });
     expect(element?.problems[0]).toContain("umbral");
+  });
+
+  it("una cita con «<» o «>» se verifica aunque el texto enviado los lleve escapados", async () => {
+    const pages = [
+      ...PAGES,
+      { number: 41, text: `Mipyme: puntaje adicional < 0,25 % del total.\n${filler}` },
+    ];
+    const llm = new FakeLlmClient([extraction()]);
+    await analyzerWith(llm).analyze([{ key: "pliego", sha256: "c".repeat(64), pages }]);
+    expect(llm.calls[0]?.input).toContain("puntaje adicional \u2039 0,25 %");
+  });
+
+  it("omite con aviso una adenda escaneada y falla si el escaneado es el pliego principal", async () => {
+    const scanned = { key: "adenda-1", sha256: "d".repeat(64), pages: [{ number: 1, text: "" }] };
+    const outcome = await analyzerWith(new FakeLlmClient([extraction()])).analyze([...DOCUMENTS, scanned]);
+    if (outcome.status !== "completed") throw new Error("se esperaba un análisis completo");
+    expect(outcome.skippedDocuments).toEqual(["adenda-1"]);
+    expect(outcome.warnings).toContain(
+      "El documento «adenda-1» no tiene texto seleccionable (parece escaneado) y no se analizó.",
+    );
+    expect(await analyzerWith(new FakeLlmClient([])).analyze([scanned, ...DOCUMENTS])).toMatchObject({
+      status: "failed",
+      reason: "needs-ocr",
+    });
+  });
+
+  it("respeta el máximo de documentos y el tope total de caracteres", async () => {
+    const many = Array.from({ length: 11 }, (_, i) => ({
+      key: `adenda-${String(i)}`,
+      sha256: "e".repeat(64),
+      pages: PAGES,
+    }));
+    expect(await analyzerWith(new FakeLlmClient([])).analyze(many)).toMatchObject({
+      reason: "too-many-documents",
+    });
+
+    const big = Array.from({ length: 40 }, (_, i) => ({
+      number: i + 1,
+      text: `capacidad financiera ${filler.repeat(20)}`,
+    }));
+    const docs = Array.from({ length: 8 }, (_, i) => ({
+      key: `doc-${String(i)}`,
+      sha256: "f".repeat(64),
+      pages: big,
+    }));
+    const llm = new FakeLlmClient(() =>
+      extraction({ budget: null, schedule: [], requirements: [], scoringFactors: [], totalPoints: null }),
+    );
+    const analyzer = new PliegoAnalyzer({ llm, cache: new InMemoryAnalysisCache(), maxInputChars: 100_000 });
+    await analyzer.analyze(docs);
+    const sent = (llm.calls[0]?.input ?? "").match(/<pagina numero="\d+">\n([\s\S]*?)\n<\/pagina>/g) ?? [];
+    const chars = sent.reduce((sum, block) => sum + block.length, 0);
+    expect(chars).toBeLessThanOrEqual(100_000 + sent.length * 40);
   });
 
   it("reintenta una vez ante una salida inválida y luego falla sin resultados parciales (RF-028)", async () => {
@@ -198,7 +255,7 @@ describe("defensa contra inyección de instrucciones (AM-01, OWASP LLM01)", () =
     expect(input.match(/<\/documentos>/g)).toHaveLength(1);
     expect(input.match(/<\/pagina>/g)).toHaveLength(1);
     expect(input.endsWith("</documentos>")).toBe(true);
-    expect(neutralizeDelimiters("<PAGINA numero=1>")).not.toMatch(/<pagina/i);
+    expect(escapeMarkup("< \u200b/PAGINA >")).not.toMatch(/[<>]/);
   });
 
   it("las instrucciones fijas no llevan texto del pliego y el pliego va solo en la entrada", async () => {

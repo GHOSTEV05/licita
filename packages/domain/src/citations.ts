@@ -38,22 +38,31 @@ const LIGATURES: Record<string, string> = {
  * guiones y espacios, expande ligaduras y pasa a minúsculas. Conserva las tildes: «más» y «mas» son distintas.
  */
 export function normalizeForCitation(text: string): string {
-  return text
-    .normalize("NFC")
-    .replace(/[\ufb00-\ufb04]/g, (c) => LIGATURES[c] ?? c)
-    .replace(/(\p{L})[-\u00ad]\s*\n\s*(\p{Ll})/gu, "$1$2")
-    .replace(/[\u00ad\u200b]/g, "")
-    .replace(/[\u201c\u201d\u00ab\u00bb\u201e]/g, '"')
-    .replace(/[\u2018\u2019\u201a`\u00b4]/g, "'")
-    .replace(/[\u2010-\u2014]/g, "-")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLowerCase()
-    .replace(/(\d)'(?=\d{3}(?!\d))/g, "$1.")
-    .replace(
-      /(\$ ?)(\d{1,3})((?: \d{3})+)(?![\d.,])/g,
-      (_m, sign: string, head: string, groups: string) => `${sign}${head}${groups.replaceAll(" ", ".")}`,
-    );
+  return (
+    text
+      .normalize("NFC")
+      .replace(/[\ufb00-\ufb04]/g, (c) => LIGATURES[c] ?? c)
+      .replace(/(\p{L})[-\u00ad]\s*\n\s*(\p{Ll})/gu, "$1$2")
+      .replace(/[\u00ad\u200b]/g, "")
+      .replace(/[\u201c\u201d\u00ab\u00bb\u201e]/g, '"')
+      .replace(/[\u2018\u2019\u201a`\u00b4]/g, "'")
+      .replace(/[\u2010-\u2014]/g, "-")
+      // El texto que se envía al LLM lleva «<» y «>» escapados como «‹» y «›» (pliego-input.ts): son equivalentes.
+      .replace(/\u2039/g, "<")
+      .replace(/\u203a/g, ">")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase()
+      .replace(/(\d)'(?=\d{3}(?!\d))/g, "$1.")
+      .replace(
+        /(\$ ?)(\d{1,3})((?: \d{3})+)(?![\d.,])/g,
+        (_m, sign: string, head: string, groups: string) => `${sign}${head}${groups.replaceAll(" ", ".")}`,
+      )
+      .replace(
+        /(?<![\d.,])(\d{1,3})((?: \d{3})+)(?= ?(?:pesos|cop\b|m\/cte))/g,
+        (_m, head: string, groups: string) => `${head}${groups.replaceAll(" ", ".")}`,
+      )
+  );
 }
 
 /**
@@ -193,6 +202,10 @@ export function findNumber(
     const n = parseNumberToken(match[0]);
     if (!Number.isFinite(n)) continue;
     const end = match.index + match[0].length;
+    // Fragmento de un número agrupado con espacios que no se unió por ambiguo («lote 1 200»): no es un número.
+    const spacedBefore = /\d $/.test(normalized.slice(Math.max(0, match.index - 2), match.index));
+    const spacedAfter = /^ \d{3}(?!\d)/.test(normalized.slice(end, end + 5));
+    if ((spacedBefore && /^\d{3}$/.test(match[0])) || spacedAfter) continue;
     const isPercent = /^\s*(%|por ciento)/.test(normalized.slice(end));
     const hit = options.allowPercent === true && isPercent ? close(n / 100, value) : close(n, value);
     if (hit) matches.push({ start: match.index, end });

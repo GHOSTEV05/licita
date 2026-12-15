@@ -218,6 +218,63 @@ describe("groundingIssues: casos que un modelo manipulado intentaría (OWASP LLM
     ]);
   });
 
+  it.each([
+    ["no superior a", "<="],
+    ["no mayor a", "<="],
+    ["no inferior a", ">="],
+    ["no menor a", ">="],
+    ["igual o superior a", ">="],
+    ["superior a", ">"],
+  ] as const)("lee «%s» como %s", (phrase, comparator) => {
+    const quote = `Índice de liquidez: ${phrase} 1,5 según el RUP`;
+    expect(single({ comparator }, quote)).toEqual([]);
+    const other = comparator === ">=" ? "<=" : ">=";
+    expect(single({ comparator: other }, quote)).toEqual(["requirements.0.rule.threshold"]);
+  });
+
+  it("toma el comparador más cercano al número, no uno anterior", () => {
+    const quote = "Índice de liquidez: mínimo 1,2 para mipymes y máximo 1,5 para las demás";
+    expect(single({ comparator: ">=", threshold: 1.5 }, quote)).toEqual(["requirements.0.rule.threshold"]);
+    expect(single({ comparator: "<=", threshold: 1.5 }, quote)).toEqual([]);
+  });
+
+  it("no da por verificado un requisito financiero sin regla", () => {
+    const input = structuredClone(sampleExtraction);
+    delete at(input.requirements, 0).rule;
+    expect(groundingIssues(input, documentsFrom(sampleExtraction)).map((i) => i.path)).toEqual([
+      "requirements.0.rule",
+    ]);
+  });
+
+  it("exige la regla de la cobertura indeterminada en la cita si se extrajo", () => {
+    const rule = {
+      indicator: "interestCoverage",
+      comparator: ">=",
+      threshold: 2,
+      undeterminedPasses: true,
+    } as const;
+    expect(single(rule, "Razón de cobertura de intereses: mayor o igual a 2")).toEqual([
+      "requirements.0.rule.undeterminedPasses",
+    ]);
+    expect(
+      single(
+        rule,
+        "Razón de cobertura de intereses: mayor o igual a 2; si los gastos de intereses son cero cumple",
+      ),
+    ).toEqual(["requirements.0.rule.undeterminedPasses"]);
+    expect(single(rule, "Razón de cobertura de intereses: mayor o igual a 2, o indeterminada")).toEqual([]);
+  });
+
+  it("revisa el tipo de factor y el tipo de hito", () => {
+    const input = structuredClone(sampleExtraction);
+    at(input.scoringFactors, 1).type = "mipyme";
+    at(input.schedule, 0).kind = "adjudicacion";
+    expect(groundingIssues(input, documentsFrom(sampleExtraction)).map((i) => i.path)).toEqual([
+      "schedule.0.kind",
+      "scoringFactors.1.type",
+    ]);
+  });
+
   it("liga el número al tramo de su indicador", () => {
     const text = "Índice de liquidez: mayor o igual a 1,2 e índice de endeudamiento: menor o igual a 1,5";
     expect(single({}, text)).toEqual(["requirements.0.rule.threshold"]);
@@ -263,6 +320,17 @@ describe("groundingIssues: casos que un modelo manipulado intentaría (OWASP LLM
     expect(check("2026-12-20T10:00:00Z", "cierre el 20 de diciembre de 2026 a las 10:00 a. m.")).toEqual([
       "schedule.0.value",
     ]);
+    // 00:00 no es comodín: si la cita trae otra hora después de la fecha, no coincide.
+    expect(check("2026-12-20T00:00:00-05:00", "cierre el 20 de diciembre de 2026 a las 10:00 a. m.")).toEqual(
+      ["schedule.0.value"],
+    );
+    // La hora debe seguir a la fecha extraída, no a otra fecha de la misma cita.
+    expect(
+      check(
+        "2026-12-20T15:00:00-05:00",
+        "cierre el 20 de diciembre de 2026; audiencia el 21 de diciembre de 2026 a las 3:00 p. m.",
+      ),
+    ).toEqual(["schedule.0.value"]);
   });
 
   it("exige la palabra de rol en la experiencia", () => {
