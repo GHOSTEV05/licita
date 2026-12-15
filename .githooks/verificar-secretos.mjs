@@ -61,8 +61,9 @@ async function prePush() {
     let archivos;
     try {
       if (CERO.test(shaRemoto)) {
+        // -m: incluye también los archivos introducidos en commits de merge.
         // Rama nueva en el remoto: todos los commits que el remoto no tiene.
-        archivos = git(["log", "--name-only", "--format=", shaLocal, "--not", "--remotes"]);
+        archivos = git(["log", "-m", "--name-only", "--format=", shaLocal, "--not", "--remotes"]);
       } else {
         // Debe ser fast-forward: el commit remoto tiene que ser ancestro del local.
         try {
@@ -70,7 +71,7 @@ async function prePush() {
         } catch {
           bloquear(`push no fast-forward (reescritura de historial) a ${refRemota}.`);
         }
-        archivos = git(["log", "--name-only", "--format=", `${shaRemoto}..${shaLocal}`]);
+        archivos = git(["log", "-m", "--name-only", "--format=", `${shaRemoto}..${shaLocal}`]);
       }
     } catch {
       bloquear(`no se pudo calcular el contenido del push de ${refLocal}.`);
