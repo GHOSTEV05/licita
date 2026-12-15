@@ -32,5 +32,5 @@ Tarea solicitada (opcional): $ARGUMENTS
 - Actualiza documentación afectada (delegando en `documentador` si son varios archivos) y diagramas si cambió el diseño.
 - Marca la tarea `- [x]` en PLAN.md con la fecha.
 - Commit(s) Conventional Commits en español: `feat(ingesta): …`, `docs(requisitos): …`, incluyendo en el cuerpo las decisiones 🟢 tomadas.
-- Fusiona a `main` localmente con `git merge --no-ff` **solo si** todas las verificaciones pasaron. **Nunca `git push`.**
+- Fusiona a `main` localmente con `git merge --no-ff` **solo si** todas las verificaciones pasaron, y luego `git push origin main`. Nunca push forzado.
 - Informa en ≤6 líneas: tarea, rama, archivos clave, verificación, decisiones registradas, siguiente tarea sugerida.
