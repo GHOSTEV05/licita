@@ -39,12 +39,12 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `
 - [ ] **F3-T03** CI (lint, typecheck, test, build, auditoría de dependencias, escaneo de secretos). dep: F3-T02
 - [ ] **F3-T04** Base de datos local en contenedor, migraciones y semilla. dep: F3-T01
 - [ ] **F3-T05** Configuración y gestión de secretos por entorno (validación de variables al arrancar). dep: F3-T01
-- [ ] **F3-T06** Autenticación y multi-tenant (empresa/usuarios/roles) según ASVS L2. dep: F3-T04, F2-T06 [BLOQUEADA por D-022]
-- [ ] **F3-T07** Contenedores de la app y entorno de staging. dep: F3-T03 [BLOQUEADA por D-017]
+- [ ] **F3-T06** Autenticación y multi-tenant (empresa/usuarios/roles) según ASVS L2. dep: F3-T04, F2-T06
+- [ ] **F3-T07** Contenedores de la app y entorno de staging. dep: F3-T03
 
 ## Fase 4 — Ingesta SECOP
 
-- [ ] **F4-T01** Investigación de fuentes: conjuntos de datos de SECOP II en datos.gov.co (API Socrata/SODA), publicación OCDS, límites, frecuencia y licencias, en `docs/datos/fuentes-secop.md`. CA: ejemplos reales de respuesta guardados como fixtures. [BLOQUEADA por D-021]
+- [ ] **F4-T01** Investigación de fuentes: conjuntos de datos de SECOP II en datos.gov.co (API Socrata/SODA), publicación OCDS, límites, frecuencia y licencias, en `docs/datos/fuentes-secop.md`. CA: ejemplos reales de respuesta guardados como fixtures.
 - [ ] **F4-T02** Mapeo de campos SECOP → OCDS → modelo de dominio en `docs/datos/ocds-mapeo.md`. dep: F4-T01, F2-T03
 - [ ] **F4-T03** Cliente de la API de datos abiertos con paginación, reintentos y límites de tasa. dep: F4-T01, F3-T02
 - [ ] **F4-T04** Normalización y persistencia de procesos, entidades y UNSPSC; idempotencia. dep: F4-T02, F4-T03, F3-T04
@@ -54,7 +54,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `
 
 ## Fase 5 — Motor de IA
 
-- [ ] **F5-T01** Conjunto dorado de evals: 20-30 pliegos reales anotados a mano (requisitos habilitantes, experiencia, factores) en `evals/`. CA: guía de anotación y formato documentados. dep: F4-T01 [BLOQUEADA por D-021]
+- [ ] **F5-T01** Conjunto dorado de evals: 20-30 pliegos reales anotados a mano (requisitos habilitantes, experiencia, factores) en `evals/`. CA: guía de anotación y formato documentados. dep: F4-T01
 - [ ] **F5-T02** Esquema de salida estructurada de requisitos (JSON Schema) y del perfil de empresa. dep: F2-T03
 - [ ] **F5-T03** Parsing de PDF con páginas y secciones (incluye PDFs escaneados/OCR). dep: F4-T05
 - [ ] **F5-T04** Interfaces `LlmClient` / `EmbeddingStore` y adaptador del proveedor elegido. dep: F3-T01
@@ -63,14 +63,14 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `
 - [ ] **F5-T07** Scoring de compatibilidad explicable (reglas deterministas + LLM) con citas. dep: F5-T06
 - [ ] **F5-T08** Runner de evals, métricas y umbral de regresión en CI. dep: F5-T01, F5-T06
 - [ ] **F5-T09** Medición y control de costos (tokens por pliego, caché, presupuestos por tenant) en `docs/ia/costos.md`. dep: F5-T06
-- [ ] **F5-T10** Alertas de oportunidades (coincidencia perfil ↔ proceso, canales y frecuencia). dep: F5-T07, F4-T06 [BLOQUEADA por D-022]
+- [ ] **F5-T10** Alertas de oportunidades (coincidencia perfil ↔ proceso, canales y frecuencia). dep: F5-T07, F4-T06
 
 ## Fase 6 — Frontend
 
 - [ ] **F6-T01** Sistema de diseño y layout accesible (WCAG 2.2 AA).
 - [ ] **F6-T02** Registro, inicio de sesión y onboarding con perfil de empresa (RUP, UNSPSC, indicadores, experiencia). dep: F6-T01, F3-T06
 - [ ] **F6-T03** Búsqueda y listado de procesos. dep: F6-T01, F4-T07
-- [ ] **F6-T04** Detalle del proceso con requisitos extraídos, score, explicación y citas navegables al PDF. dep: F6-T03, F5-T07 [BLOQUEADA por D-020]
+- [ ] **F6-T04** Detalle del proceso con requisitos extraídos, score, explicación y citas navegables al PDF. dep: F6-T03, F5-T07
 - [ ] **F6-T05** Configuración de alertas y notificaciones. dep: F6-T02, F5-T10
 - [ ] **F6-T06** Pruebas e2e y de accesibilidad automatizadas. dep: F6-T04
 
@@ -80,14 +80,14 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). `
 - [ ] **F7-T02** Integración con la pasarela de pagos (suscripciones, webhooks firmados, idempotencia). dep: F7-T01, F3-T06
 - [ ] **F7-T03** Facturación electrónica DIAN. dep: F7-T02 [BLOQUEADA por D-016]
 - [ ] **F7-T04** Aplicación de límites por plan y medición de uso. dep: F7-T01, F5-T09
-- [ ] **F7-T05** Páginas legales: términos, política de tratamiento de datos (Ley 1581), aviso de privacidad. CA: cubre LEG-01 a LEG-04, LEG-08 y LEG-22 a LEG-25 y LEG-28 de `docs/legal/tratamiento-datos.md`. dep: F1-T10 [BLOQUEADA por D-016, D-019]
-- [ ] **F7-T06** Revisión legal externa de `docs/legal/tratamiento-datos.md` y de las páginas legales (cerrar las obligaciones marcadas ⚖). Acción de Santiago. dep: F7-T05 [BLOQUEADA por D-023]
+- [ ] **F7-T05** Páginas legales: términos, política de tratamiento de datos (Ley 1581), aviso de privacidad. CA: cubre LEG-01 a LEG-04, LEG-08 y LEG-22 a LEG-25 y LEG-28 de `docs/legal/tratamiento-datos.md`. dep: F1-T10 [BLOQUEADA por D-016]
+- [ ] **F7-T06** Revisión legal externa de `docs/legal/tratamiento-datos.md` y de las páginas legales (cerrar las obligaciones marcadas ⚖). Acción de Santiago. dep: F7-T05
 
 ## Fase 8 — Calidad, observabilidad y despliegue
 
 - [ ] **F8-T01** Observabilidad de la app (logs estructurados, métricas, trazas). dep: F3-T07
-- [ ] **F8-T02** Observabilidad LLM (trazas de prompts, costos, calidad). dep: F5-T06 [BLOQUEADA por D-018]
-- [ ] **F8-T03** Despliegue a producción con CD, backups y recuperación. dep: F3-T07, F7-T06 [BLOQUEADA por D-019]
+- [ ] **F8-T02** Observabilidad LLM (trazas de prompts, costos, calidad). dep: F5-T06
+- [ ] **F8-T03** Despliegue a producción con CD, backups y recuperación. dep: F3-T07, F7-T06
 - [ ] **F8-T04** Pruebas de carga y de seguridad (DAST) + cierre de la matriz ASVS L2. dep: F8-T03
 - [ ] **F8-T06** Programa de cumplimiento Ley 1581: manual interno, inventario de bases de datos y encargados, contratos de transmisión, evaluación de RNBD y revisión anual (LEG-12, LEG-15, LEG-16). dep: F7-T05
 - [ ] **F8-T05** Runbooks y gestión de incidentes en `docs/operacion/`. dep: F8-T03
