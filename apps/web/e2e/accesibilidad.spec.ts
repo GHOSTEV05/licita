@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 const PAGES = [
-  { path: "/", heading: "Antes de preparar una oferta, sabe si puedes presentarte." },
+  { path: "/", heading: "Procesos de tecnología en SECOP II" },
   { path: "/diseno", heading: "Sistema de diseño" },
 ] as const;
 
@@ -58,7 +58,9 @@ test("el error de un campo está asociado al campo", async ({ page }) => {
 test("no hay desplazamiento horizontal a 320 px (WCAG 1.4.10)", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   for (const { path } of PAGES) {
-    await page.goto(path);
+    // Se mide con el contenido transmitido (Suspense) ya en la página, no con el de espera.
+    await page.goto(path, { waitUntil: "networkidle" });
+    await expect(page.getByText(/Cargando/)).toHaveCount(0);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, path).toBeLessThanOrEqual(0);
   }

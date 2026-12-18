@@ -94,3 +94,52 @@ export function restoreSampleProfile(companyId: string): Promise<ApiResult<Compa
   // Cuerpo JSON vacío: la API exige application/json en toda petición que modifica datos (AM-20).
   return request(`${profilePath(companyId)}/restore`, { method: "POST", body: "{}" });
 }
+
+/** Resumen de un proceso en la búsqueda (contrato de GET /processes; apps/api/src/processes/process-search.ts). */
+export interface ProcessSummary {
+  readonly portfolioId: string;
+  readonly title: string;
+  readonly entityName: string;
+  readonly modality: string;
+  readonly basePriceCop: number | null;
+  readonly closingAt: string | null;
+  readonly isSpecialRegime: boolean;
+  readonly isAnalyzable: boolean;
+  readonly department: string | null;
+  readonly city: string | null;
+  readonly analysisStatus: string;
+}
+
+export interface SearchPage {
+  readonly page: number;
+  readonly pageSize: number;
+  readonly total: number;
+  readonly items: readonly ProcessSummary[];
+}
+
+/** Filtros que la web envía a la API; solo se reenvían claves conocidas (la API rechaza las demás). */
+export const SEARCH_KEYS = [
+  "q",
+  "unspsc",
+  "minBudget",
+  "maxBudget",
+  "department",
+  "city",
+  "modality",
+  "regime",
+  "analyzable",
+  "open",
+  "closingFrom",
+  "closingTo",
+  "page",
+] as const;
+export type SearchParams = Partial<Record<(typeof SEARCH_KEYS)[number], string>>;
+
+export function searchProcesses(params: SearchParams): Promise<ApiResult<SearchPage>> {
+  const query = new URLSearchParams();
+  for (const key of SEARCH_KEYS) {
+    const value = params[key]?.trim();
+    if (value) query.set(key, value);
+  }
+  return request(`/processes?${query.toString()}`);
+}

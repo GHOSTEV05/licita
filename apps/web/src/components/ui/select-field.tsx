@@ -14,7 +14,7 @@ export function SelectField({ label, hint, error, id, className = "", options, .
   return (
     <FieldShell label={label} hint={hint} error={error} id={id} className={className}>
       {(control) => (
-        <select {...control} className={`min-h-11 ${CONTROL_CLASS}`} {...props}>
+        <select {...control} className={`min-h-11 w-full min-w-0 ${CONTROL_CLASS}`} {...props}>
           {options.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}

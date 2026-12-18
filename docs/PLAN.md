@@ -61,7 +61,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 ## Semana 4 — 4 a 10 de enero: frontend y cierre
 
 - [x] **F6-T02** Perfil de la empresa de ejemplo (RUP, UNSPSC, indicadores, experiencia y atributos de factores legales), editable **sin inicio de sesión**. dep: F6-T01, F3-T04 *(2026-12-15: esquema en `packages/domain`, API GET/PUT/restaurar, página `/perfil`)*
-- [ ] **F6-T03** Búsqueda y listado de procesos. dep: F6-T01, F4-T07
+- [x] **F6-T03** Búsqueda y listado de procesos. dep: F6-T01, F4-T07 *(2026-12-18: buscador en el inicio, formulario GET con filtros, 7 datos por proceso, paginación y estado vacío)*
 - [ ] **F6-T04** Detalle del proceso con requisitos, fechas, presupuesto, compatibilidad, «qué te falta» y citas (fragmento + página + enlace al PDF en SECOP, ADR-0020). dep: F6-T03, F5-T07
 - [ ] **F6-T06** Pruebas e2e y de accesibilidad automatizadas **básicas** de los flujos de la demo. dep: F6-T04
 - [ ] **F9-T02** README con capturas, diagrama C4, cómo ejecutar la demo y resultados del mini conjunto dorado. dep: F6-T04 [BLOQUEADA por D-029]

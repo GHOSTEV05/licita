@@ -31,7 +31,7 @@ export function FieldShell({ label, hint, error, id, className = "", children }:
   const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
 
   return (
-    <div className={`flex flex-col gap-1 ${className}`}>
+    <div className={`flex min-w-0 flex-col gap-1 ${className}`}>
       <label htmlFor={controlId} className="font-semibold">
         {label}
       </label>
