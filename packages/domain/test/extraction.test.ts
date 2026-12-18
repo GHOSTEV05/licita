@@ -292,6 +292,24 @@ describe("groundingIssues: casos que un modelo manipulado intentaría (OWASP LLM
     ).toEqual([]);
   });
 
+  it("no confunde «incumple» o «inválida» con la polaridad positiva", () => {
+    const rule = {
+      indicator: "interestCoverage",
+      comparator: ">=",
+      threshold: 2,
+      undeterminedPasses: true,
+    } as const;
+    for (const ending of [
+      "si es indeterminada, incumple",
+      "si es indeterminada será inválida",
+      "si es indeterminada no se considera habilitado",
+    ]) {
+      expect(single(rule, `Razón de cobertura de intereses: mayor o igual a 2; ${ending}`)).toEqual([
+        "requirements.0.rule.undeterminedPasses",
+      ]);
+    }
+  });
+
   it("revisa el tipo de factor y el tipo de hito", () => {
     const input = structuredClone(sampleExtraction);
     at(input.scoringFactors, 1).type = "mipyme";

@@ -343,13 +343,16 @@ export function groundingIssues(extraction: PliegoExtraction, documents: Documen
         const mention =
           /indeterminad|gastos de intereses (?:sean |iguales a |de )?(?:cero|0)|no tenga(?:n)? gastos de intereses/;
         const negative =
-          /no cumple|no (?:será |quedará |estará )?habilitad|rechaz|no se acept|no ser[aá] v[aá]lid/;
-        const positive = /cumple|habilitad|se acept|v[aá]lid/;
+          /no (?:\S+ ){0,3}(?:cumpl|habilit|v[aá]lid|acept)|incumpl|inhabilit|inv[aá]lid|rechaz/g;
+        const positive = /(?<![a-zñáéíóú])(?:cumple|habilitad|se acept|v[aá]lid)/;
         const ok = verifiedParts(documents, requirement.citations).some((part) => {
           if (!mention.test(part)) return false;
-          return rule.undeterminedPasses === true
-            ? positive.test(part.replace(new RegExp(negative.source, "g"), "")) && !negative.test(part)
-            : negative.test(part);
+          const hasNegative = negative.test(part);
+          negative.lastIndex = 0;
+          const hasPositive = positive.test(part.replace(negative, " "));
+          negative.lastIndex = 0;
+          // Falla cerrado: con las dos polaridades (o ninguna) la regla es ambigua y no se verifica.
+          return rule.undeterminedPasses === true ? hasPositive && !hasNegative : hasNegative && !hasPositive;
         });
         if (!ok) {
           report(
