@@ -68,7 +68,12 @@ describe.skipIf(!isTestDatabase)("ingesta de procesos (integración, F4-T04)", (
   it("guarda los procesos de TI, descarta los que no lo son y es idempotente", async () => {
     const client = fakeSoda({ "p6dx-8zbt": [...PROCESSES, NOT_IT] });
     const first = await ingestProcesses(handle.db, client, { since: new Date("2026-01-01") });
-    expect(first).toEqual({ received: PROCESSES.length + 1, saved: PROCESSES.length, discarded: 1 });
+    expect(first).toEqual({
+      received: PROCESSES.length + 1,
+      saved: PROCESSES.length,
+      discarded: 1,
+      failed: 0,
+    });
 
     await ingestProcesses(handle.db, client, { since: new Date("2026-01-01") });
     const [row] = await handle.db.select({ n: count() }).from(processes);

@@ -22,6 +22,8 @@ export interface IngestionReport {
   readonly saved: number;
   /** Filas descartadas: incompletas o fuera del sector TI. */
   readonly discarded: number;
+  /** Filas que fallaron al guardarse; no detienen la ingesta (SEC-105). */
+  readonly failed: number;
 }
 
 /** Columnas que se actualizan en un upsert (todas menos la clave `portfolio_id`). */
@@ -77,11 +79,17 @@ export async function upsertProcess(
 export async function ingestProcesses(
   db: Database,
   client: SodaClient,
-  options: { readonly since: Date; readonly maxRows?: number },
+  options: {
+    readonly since: Date;
+    readonly maxRows?: number;
+    /** Aviso por fila fallida (el llamador registra solo campos seguros, nunca la fila). */
+    readonly onRowError?: (portfolioId: string, error: unknown) => void;
+  },
 ): Promise<IngestionReport> {
   let received = 0;
   let saved = 0;
   let discarded = 0;
+  let failed = 0;
   for await (const row of itProcessesSince(client, options.since, options.maxRows)) {
     received++;
     const process = normalizeSecopProcess(row);
@@ -89,9 +97,15 @@ export async function ingestProcesses(
       discarded++;
       continue;
     }
-    if (await upsertProcess(db, process, row)) saved++;
+    // Una fila que la base rechaza no debe bloquear la ingesta de todas las siguientes (SEC-105).
+    try {
+      if (await upsertProcess(db, process, row)) saved++;
+    } catch (error) {
+      failed++;
+      options.onRowError?.(process.portfolioId, error);
+    }
   }
-  return { received, saved, discarded };
+  return { received, saved, discarded, failed };
 }
 
 /** Sincroniza la lista de documentos de un proceso desde SODA. Devuelve cuántos documentos quedaron guardados. */

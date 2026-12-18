@@ -54,10 +54,27 @@ const SECOP_HOST = "https://community.secop.gov.co/";
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
 /** Texto limpio o `null` si está vacío o es un valor centinela de SECOP. */
-function text(value: unknown): string | null {
+/** Longitud máxima por defecto de un texto de SECOP (los datos públicos pueden traer valores anómalos). */
+const MAX_TEXT = 500;
+
+/**
+ * Texto limpio o `null` si está vacío o es un valor centinela de SECOP. Quita caracteres de control (PostgreSQL
+ * rechaza NUL) y sustitutos UTF-16 sueltos, y recorta a `max` caracteres (auditoría 2026-12-18, SEC-105).
+ */
+function text(value: unknown, max = MAX_TEXT): string | null {
   if (typeof value !== "string") return null;
-  const trimmed = value.replace(/\s+/g, " ").trim();
+  const trimmed = value
+    .toWellFormed()
+    .replace(/\p{Cc}/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
   return SENTINELS.has(fold(trimmed)) ? null : trimmed;
+}
+
+/** Una fila de SODA debe ser un objeto plano; si no, se descarta. */
+function isRecord(row: unknown): row is SodaRecord {
+  return typeof row === "object" && row !== null && !Array.isArray(row);
 }
 
 /** Fecha de SODA (sin zona) interpretada en hora de Colombia (UTC−5). */
@@ -101,10 +118,11 @@ export function isSpecialRegimeModality(modality: string): boolean {
 
 /** Normaliza una fila de procesos (`p6dx-8zbt`). Devuelve `null` si faltan los datos obligatorios. */
 export function normalizeSecopProcess(row: SodaRecord): NormalizedProcess | null {
+  if (!isRecord(row)) return null;
   const portfolioId = text(row["id_del_portafolio"]);
   const secopProcessId = text(row["id_del_proceso"]);
   const entityName = text(row["entidad"]);
-  const title = text(row["nombre_del_procedimiento"]);
+  const title = text(row["nombre_del_procedimiento"], 1_000);
   const modality = text(row["modalidad_de_contratacion"]);
   if (
     !portfolioId ||
@@ -132,7 +150,7 @@ export function normalizeSecopProcess(row: SodaRecord): NormalizedProcess | null
     department: text(row["departamento_entidad"]),
     city: text(row["ciudad_entidad"]),
     title,
-    description: text(row["descripci_n_del_procedimiento"]),
+    description: text(row["descripci_n_del_procedimiento"], 20_000),
     modality,
     isSpecialRegime: isSpecialRegimeModality(modality),
     isAnalyzable: isAnalyzableModality(modality),
@@ -164,6 +182,7 @@ export function documentKind(fileName: string): DocumentKind {
 
 /** Normaliza una fila de documentos (`dmgg-8hin` y anteriores). Devuelve `null` si faltan datos obligatorios. */
 export function normalizeSecopDocument(row: SodaRecord): NormalizedDocument | null {
+  if (!isRecord(row)) return null;
   const portfolioId = text(row["proceso"]);
   const secopDocumentId = text(row["id_documento"]);
   const fileName = text(row["nombre_archivo"]);

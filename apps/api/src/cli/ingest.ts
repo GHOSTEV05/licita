@@ -3,6 +3,7 @@
  *   node src/cli/ingest.ts [--since AAAA-MM-DD] [--max N]
  * Por defecto trae lo publicado o actualizado en los últimos 30 días. Es idempotente: se puede repetir.
  */
+import { safeErrorFields } from "../app.ts";
 import { ConfigError, loadConfig } from "../config.ts";
 import { openDatabase } from "../infra/db/client.ts";
 import { ingestProcesses } from "../infra/secop/process-ingestion.ts";
@@ -32,15 +33,19 @@ try {
       const report = await ingestProcesses(handle.db, client, {
         since,
         ...(maxRows === undefined ? {} : { maxRows }),
+        onRowError: (portfolioId, error) => {
+          console.error(`No se guardó ${portfolioId}:`, JSON.stringify(safeErrorFields(error)));
+        },
       });
       console.warn(
-        `Recibidas: ${String(report.received)}. Guardadas: ${String(report.saved)}. Descartadas (fuera de TI o incompletas): ${String(report.discarded)}.`,
+        `Recibidas: ${String(report.received)}. Guardadas: ${String(report.saved)}. Descartadas (fuera de TI o incompletas): ${String(report.discarded)}. Con error: ${String(report.failed)}.`,
       );
     } finally {
       await handle.close();
     }
   }
 } catch (error) {
-  console.error(error instanceof ConfigError ? error.message : error);
+  // Nunca el error completo: un error de la base de datos lleva la fila en sus parámetros (SEC-002, SEC-105).
+  console.error(error instanceof ConfigError ? error.message : JSON.stringify(safeErrorFields(error)));
   process.exitCode = 1;
 }
