@@ -158,12 +158,8 @@
           "name": "analyses_process_id_processes_id_fk",
           "tableFrom": "analyses",
           "tableTo": "processes",
-          "columnsFrom": [
-            "process_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["process_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -369,12 +365,8 @@
           "name": "pliego_files_process_id_processes_id_fk",
           "tableFrom": "pliego_files",
           "tableTo": "processes",
-          "columnsFrom": [
-            "process_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["process_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -382,12 +374,8 @@
           "name": "pliego_files_process_document_id_process_documents_id_fk",
           "tableFrom": "pliego_files",
           "tableTo": "process_documents",
-          "columnsFrom": [
-            "process_document_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["process_document_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -510,12 +498,8 @@
           "name": "process_documents_process_id_processes_id_fk",
           "tableFrom": "process_documents",
           "tableTo": "processes",
-          "columnsFrom": [
-            "process_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["process_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
