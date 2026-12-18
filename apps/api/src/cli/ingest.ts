@@ -1,7 +1,7 @@
 /**
  * Ingesta de procesos de TI desde la API pública de datos abiertos de SECOP II (F4-T04):
  *   node src/cli/ingest.ts [--since AAAA-MM-DD] [--max N]
- * Por defecto trae lo publicado o actualizado en los últimos 30 días. Es idempotente: se puede repetir.
+ * Por defecto trae lo publicado o actualizado en los últimos 60 días (RF-001). Es idempotente: se puede repetir.
  */
 import { safeErrorFields } from "../app.ts";
 import { ConfigError, loadConfig } from "../config.ts";
@@ -18,7 +18,7 @@ try {
   const config = loadConfig(process.env);
   const sinceArg = argument("since");
   const maxArg = argument("max");
-  const since = sinceArg ? new Date(`${sinceArg}T00:00:00-05:00`) : new Date(Date.now() - 30 * 86_400_000);
+  const since = sinceArg ? new Date(`${sinceArg}T00:00:00-05:00`) : new Date(Date.now() - 60 * 86_400_000);
   const maxRows = maxArg === undefined ? undefined : Number(maxArg);
   if (
     Number.isNaN(since.getTime()) ||
