@@ -1,0 +1,134 @@
+/**
+ * Ingesta de procesos de SECOP II (F4-T04): consulta SODA, normaliza (docs/datos/ocds-mapeo.md), filtra el
+ * sector TI y guarda con *upsert* idempotente por `portfolio_id`.
+ *
+ * - Una fila vieja nunca pisa una más reciente: el *upsert* solo actualiza si `last_published_at` de la fila que
+ *   llega es igual o posterior a la guardada.
+ * - Los documentos se sincronizan **bajo demanda** (al abrir un proceso, F4-T05/F6-T04) para no hacer miles de
+ *   consultas a SODA en cada ingesta.
+ */
+import { normalizeSecopDocument, normalizeSecopProcess } from "@licita/domain";
+import type { NormalizedProcess } from "@licita/domain";
+import { eq, sql } from "drizzle-orm";
+import type { Database } from "../db/client.ts";
+import { processDocuments, processes } from "../db/schema.ts";
+import { documentsOfProcess, itProcessesSince } from "./secop-datasets.ts";
+import type { SodaClient } from "./soda-client.ts";
+
+export interface IngestionReport {
+  /** Filas recibidas de SODA. */
+  readonly received: number;
+  /** Procesos de TI guardados o actualizados. */
+  readonly saved: number;
+  /** Filas descartadas: incompletas o fuera del sector TI. */
+  readonly discarded: number;
+}
+
+/** Columnas que se actualizan en un upsert (todas menos la clave `portfolio_id`). */
+function processFields(p: NormalizedProcess, raw: Readonly<Record<string, unknown>>) {
+  return {
+    secopProcessId: p.secopProcessId,
+    reference: p.reference,
+    entityName: p.entityName,
+    entityNit: p.entityNit,
+    department: p.department,
+    city: p.city,
+    title: p.title,
+    description: p.description,
+    modality: p.modality,
+    isSpecialRegime: p.isSpecialRegime,
+    isAnalyzable: p.isAnalyzable,
+    unspscMain: p.unspscMain,
+    unspscAdditional: [...p.unspscAdditional],
+    isItSector: p.isItSector,
+    basePriceCop: p.basePriceCop === null ? null : String(p.basePriceCop),
+    phase: p.phase,
+    status: p.status,
+    openingStatus: p.openingStatus,
+    publishedAt: p.publishedAt,
+    lastPublishedAt: p.lastPublishedAt,
+    closingAt: p.closingAt,
+    secopUrl: p.secopUrl,
+    raw,
+  };
+}
+
+/** Guarda o actualiza un proceso normalizado. Devuelve `true` si escribió (la fila no era más vieja). */
+export async function upsertProcess(
+  db: Database,
+  process: NormalizedProcess,
+  raw: Readonly<Record<string, unknown>>,
+): Promise<boolean> {
+  const updatable = processFields(process, raw);
+  const values = { portfolioId: process.portfolioId, ...updatable };
+  const rows = await db
+    .insert(processes)
+    .values(values)
+    .onConflictDoUpdate({
+      target: processes.portfolioId,
+      set: { ...updatable, updatedAt: new Date() },
+      setWhere: sql`${processes.lastPublishedAt} is null or excluded.last_published_at is null or excluded.last_published_at >= ${processes.lastPublishedAt}`,
+    })
+    .returning({ id: processes.id });
+  return rows.length > 0;
+}
+
+/** Ingesta los procesos de TI publicados o actualizados desde `since`. */
+export async function ingestProcesses(
+  db: Database,
+  client: SodaClient,
+  options: { readonly since: Date; readonly maxRows?: number },
+): Promise<IngestionReport> {
+  let received = 0;
+  let saved = 0;
+  let discarded = 0;
+  for await (const row of itProcessesSince(client, options.since, options.maxRows)) {
+    received++;
+    const process = normalizeSecopProcess(row);
+    if (!process?.isItSector) {
+      discarded++;
+      continue;
+    }
+    if (await upsertProcess(db, process, row)) saved++;
+  }
+  return { received, saved, discarded };
+}
+
+/** Sincroniza la lista de documentos de un proceso desde SODA. Devuelve cuántos documentos quedaron guardados. */
+export async function syncProcessDocuments(
+  db: Database,
+  client: SodaClient,
+  portfolioId: string,
+): Promise<number> {
+  const [process] = await db
+    .select({ id: processes.id, publishedAt: processes.publishedAt })
+    .from(processes)
+    .where(eq(processes.portfolioId, portfolioId))
+    .limit(1);
+  if (!process) return 0;
+
+  const year = (process.publishedAt ?? new Date()).getFullYear();
+  let count = 0;
+  for (const row of await documentsOfProcess(client, portfolioId, year)) {
+    const document = normalizeSecopDocument(row);
+    if (document?.portfolioId !== portfolioId) continue;
+    const updatable = {
+      fileName: document.fileName,
+      extension: document.extension,
+      sizeBytes: document.sizeBytes,
+      kind: document.kind,
+      uploadedAt: document.uploadedAt,
+      downloadUrl: document.downloadUrl,
+    };
+    const values = { processId: process.id, secopDocumentId: document.secopDocumentId, ...updatable };
+    await db
+      .insert(processDocuments)
+      .values(values)
+      .onConflictDoUpdate({
+        target: processDocuments.secopDocumentId,
+        set: { ...updatable, updatedAt: new Date() },
+      });
+    count++;
+  }
+  return count;
+}

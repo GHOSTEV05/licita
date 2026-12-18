@@ -13,8 +13,15 @@ export interface UnspscCode {
 
 const SECOP_CODE = /^(?:V1\.)?(\d{8})$/;
 
-/** Segmentos del sector TI en el MVP (ADR-0006): 43 (TIC y equipos) y 81 (servicios de ingeniería e informática). */
+/** Segmentos que se consultan en SECOP para el sector TI del MVP (ADR-0006): 43 (TIC) y 81 (servicios). */
 export const IT_SEGMENTS: readonly string[] = ["43", "81"];
+
+/**
+ * 🟡 PROVISIONAL: del segmento 81 solo son TI las familias 8111 (servicios informáticos) y 8116 (entrega de
+ * servicios de TI y telecomunicaciones). El resto del 81 es ingeniería, economía, estadística, manufactura y
+ * ciencias de la tierra (evidencia en evals/mini/seleccion.md).
+ */
+export const IT_FAMILIES_81: readonly string[] = ["8111", "8116"];
 
 /** Interpreta un código UNSPSC de SECOP II. Devuelve `null` si no es un código válido de 8 dígitos. */
 export function parseUnspscCode(raw: string): UnspscCode | null {
@@ -29,7 +36,7 @@ export function parseUnspscCode(raw: string): UnspscCode | null {
   };
 }
 
-/** Indica si el código pertenece a un segmento del sector TI del MVP. */
+/** Indica si el código es del sector TI del MVP: segmento 43 completo, o familias 8111 y 8116 del 81. */
 export function isItSector(code: UnspscCode): boolean {
-  return IT_SEGMENTS.includes(code.segment);
+  return code.segment === "43" || IT_FAMILIES_81.includes(code.family);
 }

@@ -13,7 +13,7 @@ export type {
   ProfileFieldError,
   ProfileValidation,
 } from "./company-profile.ts";
-export { IT_SEGMENTS, isItSector, parseUnspscCode } from "./unspsc.ts";
+export { IT_FAMILIES_81, IT_SEGMENTS, isItSector, parseUnspscCode } from "./unspsc.ts";
 export type { UnspscCode } from "./unspsc.ts";
 export { OCR_THRESHOLDS, detectSections, needsOcr, sectionAt } from "./pliego-text.ts";
 export type { PliegoPage, PliegoSection } from "./pliego-text.ts";
@@ -53,3 +53,12 @@ export type {
   RequirementVerdict,
   Verdict,
 } from "./compatibility.ts";
+export {
+  documentKind,
+  isAnalyzableModality,
+  isSpecialRegimeModality,
+  normalizeSecopDocument,
+  normalizeSecopProcess,
+  parseSecopDate,
+} from "./secop-process.ts";
+export type { DocumentKind, NormalizedDocument, NormalizedProcess, SodaRecord } from "./secop-process.ts";

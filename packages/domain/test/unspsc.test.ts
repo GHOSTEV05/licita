@@ -25,6 +25,9 @@ describe("isItSector", () => {
     ["V1.43211500", true],
     ["V1.81112105", true],
     ["V1.86101802", false],
+    ["V1.81161700", true],
+    ["V1.81101500", false], // ingeniería civil
+    ["V1.81141601", false], // logística
   ])("%s → %s", (raw, expected) => {
     const code = parseUnspscCode(raw);
     expect(code).not.toBeNull();
