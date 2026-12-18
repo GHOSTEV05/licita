@@ -15,6 +15,8 @@ import type { FastifyInstance } from "fastify";
 export const LOOPBACK_HOSTNAMES: readonly string[] = ["127.0.0.1", "localhost", "[::1]"];
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+/** Única ruta que acepta un cuerpo application/pdf. */
+const PDF_UPLOAD_PATH = /^\/processes\/CO1\.BDOS\.\d+\/pliegos(?:\?|$)/;
 const ALLOWED_FETCH_SITES = new Set(["same-origin", "none"]);
 
 /** Nombre de host de una cabecera `Host` (sin puerto), en minúsculas. Admite IPv6 entre corchetes. */
@@ -47,7 +49,9 @@ export function registerRequestGuards(
 
     if (MUTATING_METHODS.has(request.method)) {
       const contentType = request.headers["content-type"] ?? "";
-      if (!/^application\/json(\s*;|$)/i.test(contentType)) {
+      // La carga del pliego (F4-T05) envía el PDF crudo; application/pdf tampoco es un tipo «simple» de CORS.
+      const isPdfUpload = PDF_UPLOAD_PATH.test(request.url) && /^application\/pdf(\s*;|$)/i.test(contentType);
+      if (!isPdfUpload && !/^application\/json(\s*;|$)/i.test(contentType)) {
         return reply
           .code(415)
           .send({ error: "UNSUPPORTED_MEDIA_TYPE", message: "Envíe el cuerpo como application/json." });

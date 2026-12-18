@@ -50,6 +50,8 @@ const EnvSchema = z
     // Pliegos (SRS: valores 🟡 PROVISIONALES).
     PDF_MAX_BYTES: intFromEnv(1).default(30 * 1024 * 1024),
     PDF_MAX_PAGES: intFromEnv(1).default(300),
+    // 🟡 PROVISIONAL: almacén local de los PDF cargados (fuera de cualquier carpeta servida; RNF-022).
+    PDF_STORE_DIR: z.string().trim().min(1).default("data/pliegos"),
 
     // Datos abiertos de SECOP II (docs/datos/fuentes-secop.md).
     SECOP_SODA_BASE_URL: z.url({ protocol: /^https$/ }).default("https://www.datos.gov.co/resource"),
@@ -90,7 +92,7 @@ export interface AppConfig {
         readonly apiKey: string;
       };
   readonly limits: { readonly analysesPerCompanyPerDay: number; readonly analysesGlobalPerDay: number };
-  readonly pdf: { readonly maxBytes: number; readonly maxPages: number };
+  readonly pdf: { readonly maxBytes: number; readonly maxPages: number; readonly storeDir: string };
   readonly secop: { readonly sodaBaseUrl: string; readonly appToken: string | undefined };
 }
 
@@ -132,7 +134,7 @@ export function loadConfig(source: Readonly<Record<string, string | undefined>>)
       analysesPerCompanyPerDay: e.ANALYSIS_LIMIT_PER_COMPANY_PER_DAY,
       analysesGlobalPerDay: e.ANALYSIS_LIMIT_GLOBAL_PER_DAY,
     },
-    pdf: { maxBytes: e.PDF_MAX_BYTES, maxPages: e.PDF_MAX_PAGES },
+    pdf: { maxBytes: e.PDF_MAX_BYTES, maxPages: e.PDF_MAX_PAGES, storeDir: e.PDF_STORE_DIR },
     secop: { sodaBaseUrl: e.SECOP_SODA_BASE_URL, appToken: e.SECOP_SODA_APP_TOKEN },
   });
 }

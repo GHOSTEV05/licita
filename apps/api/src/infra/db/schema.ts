@@ -110,3 +110,64 @@ export const companies = pgTable("companies", {
   profileVersion: integer("profile_version").notNull().default(1),
   ...timestamps,
 });
+
+/**
+ * PDF de un pliego cargado por la persona (F4-T05; RF-017 a RF-020). El archivo vive en el almacén local con
+ * nombre generado (la huella), fuera de cualquier carpeta servida (RNF-022); aquí se guardan la huella y el
+ * texto por página para analizar y verificar citas sin volver a leer el PDF.
+ */
+export const pliegoFiles = pgTable(
+  "pliego_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    processId: uuid("process_id")
+      .notNull()
+      .references(() => processes.id, { onDelete: "cascade" }),
+    /** Documento de la lista de SECOP al que corresponde; `null` si no aparece en la lista (RF-017). */
+    processDocumentId: uuid("process_document_id").references(() => processDocuments.id, {
+      onDelete: "set null",
+    }),
+    /** Clave del documento en el análisis: «pliego», «adenda-1»… */
+    documentKey: text("document_key").notNull(),
+    sha256: text("sha256").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    pageCount: integer("page_count").notNull(),
+    needsOcr: boolean("needs_ocr").notNull(),
+    /** Texto por página: [{ number, text }]. */
+    pages: jsonb("pages").notNull(),
+    sections: jsonb("sections").notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("pliego_files_process_sha_uq").on(t.processId, t.sha256),
+    uniqueIndex("pliego_files_process_key_uq").on(t.processId, t.documentKey),
+  ],
+);
+
+/** Análisis de un pliego (F5-T06; RF-022 estado asíncrono, RF-033 trazabilidad). */
+export const analyses = pgTable(
+  "analyses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    processId: uuid("process_id")
+      .notNull()
+      .references(() => processes.id, { onDelete: "cascade" }),
+    /** en-cola, en-proceso, completado o fallido. */
+    status: text("status").notNull(),
+    failureReason: text("failure_reason"),
+    /** Huellas de los PDF analizados, en orden de clave de documento (RF-033). */
+    pdfSha256s: text("pdf_sha256s").array().notNull(),
+    promptVersion: text("prompt_version"),
+    model: text("model"),
+    schemaVersion: integer("schema_version"),
+    extraction: jsonb("extraction"),
+    elements: jsonb("elements"),
+    warnings: jsonb("warnings"),
+    usage: jsonb("usage"),
+    fromCache: boolean("from_cache"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [index("analyses_process_idx").on(t.processId, t.createdAt)],
+);

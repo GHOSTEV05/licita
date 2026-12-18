@@ -15,6 +15,13 @@
       "when": 1797307826293,
       "tag": "0001_pgvector",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797620128253,
+      "tag": "0002_carga_pdf_y_analisis",
+      "breakpoints": true
     }
   ]
 }
