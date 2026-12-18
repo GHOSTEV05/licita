@@ -1,7 +1,9 @@
 import Fastify from "fastify";
 import type { FastifyError, FastifyInstance, FastifyServerOptions } from "fastify";
+import type { AnalysisService } from "./analysis/analysis-service.ts";
 import type { CompanyProfileService } from "./companies/profile-service.ts";
 import type { PliegoUploadService } from "./documents/pliego-upload.ts";
+import { registerAnalysisRoutes } from "./http/analysis-routes.ts";
 import { registerPliegoRoutes } from "./http/pliego-routes.ts";
 import { registerProcessRoutes } from "./http/process-routes.ts";
 import type { ProcessRoutesOptions } from "./http/process-routes.ts";
@@ -14,6 +16,8 @@ export interface AppOptions {
   readonly profileService?: CompanyProfileService;
   /** Carga de pliegos (F4-T05) y su tamaño máximo en bytes. */
   readonly pliegos?: { readonly service: PliegoUploadService; readonly maxBytes: number };
+  /** Análisis del pliego y compatibilidad (F5-T06, F5-T07). */
+  readonly analysisService?: AnalysisService;
   /** Búsqueda y ficha de procesos (F4-T07). */
   readonly processes?: ProcessRoutesOptions;
   /** Nombres de host aceptados en la cabecera `Host` (por defecto, solo loopback). */
@@ -48,6 +52,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
 
   if (options.profileService) registerProfileRoutes(app, options.profileService);
   if (options.processes) registerProcessRoutes(app, options.processes);
+  if (options.analysisService) registerAnalysisRoutes(app, options.analysisService);
   if (options.pliegos) registerPliegoRoutes(app, options.pliegos.service, options.pliegos.maxBytes);
 
   return app;

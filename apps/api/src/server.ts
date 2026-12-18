@@ -1,3 +1,8 @@
+import { SAMPLE_COMPANY_ID } from "@licita/domain";
+import { InMemoryAnalysisCache } from "./ai/analysis-cache.ts";
+import { createLlmClient } from "./ai/create-llm-client.ts";
+import { PliegoAnalyzer } from "./ai/pliego-analyzer.ts";
+import { AnalysisService } from "./analysis/analysis-service.ts";
 import { buildApp } from "./app.ts";
 import { CompanyProfileService } from "./companies/profile-service.ts";
 import { LocalPdfStore } from "./documents/pdf-store.ts";
@@ -34,11 +39,27 @@ const pliegoService = new PliegoUploadService(
   new LocalPdfStore(config.pdf.storeDir),
   { maxBytes: config.pdf.maxBytes, maxPages: config.pdf.maxPages },
 );
+// 🟡 PROVISIONAL: caché del análisis en memoria (se pierde al reiniciar); la persistente llega con la API real (D-027).
+const analysisService = new AnalysisService({
+  db: database.db,
+  analyzer: new PliegoAnalyzer({ llm: createLlmClient(config.llm), cache: new InMemoryAnalysisCache() }),
+  aiEnabled: config.llm.provider === "anthropic",
+  limits: {
+    perCompanyPerDay: config.limits.analysesPerCompanyPerDay,
+    globalPerDay: config.limits.analysesGlobalPerDay,
+  },
+  profile: async () => {
+    const result = await profileService.get(SAMPLE_COMPANY_ID);
+    return result.kind === "ok" ? result.view.profile : null;
+  },
+});
+await analysisService.recoverInterrupted();
 const soda = new SodaClient({ baseUrl: config.secop.sodaBaseUrl, appToken: config.secop.appToken });
 const app = buildApp({
   logger: { level: config.server.logLevel },
   profileService,
   pliegos: { service: pliegoService, maxBytes: config.pdf.maxBytes },
+  analysisService,
   processes: {
     db: database.db,
     syncDocuments: (portfolioId) => syncProcessDocuments(database.db, soda, portfolioId),
