@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "analyses_one_active_uq" ON "analyses" USING btree ("process_id") WHERE "analyses"."status" in ('en-cola', 'en-proceso');

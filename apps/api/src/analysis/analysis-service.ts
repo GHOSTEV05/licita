@@ -15,7 +15,7 @@ import type {
   PliegoExtraction,
   PliegoPage,
 } from "@licita/domain";
-import { and, count, desc, eq, gte, inArray, isNull, or } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import type { PliegoAnalyzer } from "../ai/pliego-analyzer.ts";
 import type { Database } from "../infra/db/client.ts";
 import { analyses, pliegoFiles, processes } from "../infra/db/schema.ts";
@@ -100,24 +100,32 @@ export class AnalysisService {
       .orderBy(pliegoFiles.documentKey);
     if (!files.some((file) => file.key === "pliego")) return { kind: "no-pliego" };
 
-    const [active] = await db
-      .select({ id: analyses.id, status: analyses.status })
-      .from(analyses)
-      .where(and(eq(analyses.processId, process.id), inArray(analyses.status, ["en-cola", "en-proceso"])))
-      .limit(1);
-    if (active) return { kind: "already-running", id: active.id, status: active.status as AnalysisState };
-
-    if (await this.#limitReached()) return { kind: "limit-reached" };
-
     // El pliego va primero: el analizador toma el primer documento como el principal.
     const ordered = [...files].sort((a, b) =>
       a.key === "pliego" ? -1 : b.key === "pliego" ? 1 : a.key.localeCompare(b.key),
     );
-    const [row] = await db
-      .insert(analyses)
-      .values({ processId: process.id, status: "en-cola", pdfSha256s: ordered.map((file) => file.sha256) })
-      .returning({ id: analyses.id });
-    if (!row) throw new Error("No se creó el análisis.");
+
+    // Revisar «ya hay uno en curso» y el límite diario e insertar, todo de forma atómica: un candado de
+    // transacción serializa los inicios, y el índice único parcial (migración 0005) es la última barrera.
+    const outcome = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('licita:analyses:start'))`);
+      const [active] = await tx
+        .select({ id: analyses.id, status: analyses.status })
+        .from(analyses)
+        .where(and(eq(analyses.processId, process.id), inArray(analyses.status, ["en-cola", "en-proceso"])))
+        .limit(1);
+      if (active)
+        return { kind: "already-running" as const, id: active.id, status: active.status as AnalysisState };
+      if (await this.#limitReached(tx)) return { kind: "limit-reached" as const };
+      const [inserted] = await tx
+        .insert(analyses)
+        .values({ processId: process.id, status: "en-cola", pdfSha256s: ordered.map((file) => file.sha256) })
+        .returning({ id: analyses.id });
+      if (!inserted) throw new Error("No se creó el análisis.");
+      return { kind: "created" as const, id: inserted.id };
+    });
+    if (outcome.kind !== "created") return outcome;
+    const row = { id: outcome.id };
 
     const run = this.#run(row.id, process.id, process.modality).finally(() => this.running.delete(row.id));
     this.running.set(row.id, run);
@@ -198,8 +206,8 @@ export class AnalysisService {
     return this.#options.now?.() ?? new Date();
   }
 
-  async #limitReached(): Promise<boolean> {
-    const { db, limits } = this.#options;
+  async #limitReached(db: Pick<Database, "select">): Promise<boolean> {
+    const { limits } = this.#options;
     const dayStart = new Date(this.#now().getTime() - 24 * 3_600_000);
     // Solo cuentan los que llamaron al proveedor: los de caché y los que fallaron antes de llamar no gastan.
     const [row] = await db

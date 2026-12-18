@@ -4,6 +4,7 @@
  * Nombres de tablas y columnas en inglés (CLAUDE.md §5).
  */
 
+import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
@@ -166,5 +167,11 @@ export const analyses = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
     ...timestamps,
   },
-  (t) => [index("analyses_process_idx").on(t.processId, t.createdAt)],
+  (t) => [
+    index("analyses_process_idx").on(t.processId, t.createdAt),
+    // Como mucho un análisis en curso por proceso (barrera final contra inicios simultáneos).
+    uniqueIndex("analyses_one_active_uq")
+      .on(t.processId)
+      .where(sql`${t.status} in ('en-cola', 'en-proceso')`),
+  ],
 );

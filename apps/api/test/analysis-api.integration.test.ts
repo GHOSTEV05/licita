@@ -14,7 +14,7 @@ import { openDatabase } from "../src/infra/db/client.ts";
 import type { DatabaseHandle } from "../src/infra/db/client.ts";
 import { runMigrations } from "../src/infra/db/migrate.ts";
 import { sampleProfile } from "../src/infra/db/sample-company.ts";
-import { pliegoFiles, processes } from "../src/infra/db/schema.ts";
+import { analyses, pliegoFiles, processes } from "../src/infra/db/schema.ts";
 
 const url = process.env["TEST_DATABASE_URL"];
 const isTestDatabase = url !== undefined && new URL(url).pathname.endsWith("_test");
@@ -178,12 +178,44 @@ describe.skipIf(!isTestDatabase)("API del análisis (integración)", () => {
     await app.close();
   });
 
-  it("no lanza dos análisis a la vez del mismo proceso y marca como interrumpidos los que quedaron en curso", async () => {
-    const { service, app } = build();
-    const first = (await start(app)).json<{ id: string }>();
-    const second = (await start(app)).json<{ id: string }>();
-    expect(second.id).toBe(first.id);
+  it("con inicios simultáneos crea un solo análisis y respeta el límite (sin carrera entre revisar e insertar)", async () => {
+    const { service, app } = build({ limit: 1 });
+    const same = await Promise.all(Array.from({ length: 5 }, () => start(app)));
+    expect(same.every((r) => r.statusCode === 202)).toBe(true);
+    expect(new Set(same.map((r) => r.json<{ id: string }>().id)).size).toBe(1);
     await Promise.all(service.running.values());
+
+    await handle.db.execute(sql`truncate table analyses`);
+    const [other] = await handle.db
+      .select({ id: processes.id })
+      .from(processes)
+      .where(sql`${processes.portfolioId} = 'CO1.BDOS.7003'`);
+    if (!other) throw new Error("sin proceso");
+    await handle.db.insert(pliegoFiles).values({
+      processId: other.id,
+      documentKey: "pliego",
+      sha256: "b".repeat(64),
+      sizeBytes: 1000,
+      pageCount: 1,
+      needsOcr: false,
+      pages: [{ number: 4, text: `Índice de liquidez: mayor o igual a 1,8\n${filler}` }],
+      sections: [],
+    });
+    const both = await Promise.all([start(app), start(app, "CO1.BDOS.7003")]);
+    expect(both.map((r) => r.statusCode).sort()).toEqual([202, 429]);
+    await Promise.all(service.running.values());
+    await app.close();
+  });
+
+  it("marca como interrumpidos los análisis que quedaron en curso al reiniciar la API", async () => {
+    const { service, app } = build();
+    const [process] = await handle.db
+      .select({ id: processes.id })
+      .from(processes)
+      .where(sql`${processes.portfolioId} = 'CO1.BDOS.7001'`);
+    if (!process) throw new Error("sin proceso");
+    await handle.db.insert(analyses).values({ processId: process.id, status: "en-proceso", pdfSha256s: [] });
+    expect(await service.recoverInterrupted()).toBe(1);
     expect(await service.recoverInterrupted()).toBe(0);
     await app.close();
   });
