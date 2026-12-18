@@ -91,12 +91,12 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 - [ ] **F2-T08** Gestión de riesgos de IA (referencia ISO/IEC 42001 + NIST AI RMF: gobernar, mapear, medir, gestionar) en `docs/ia/gestion-riesgos-ia.md`. dep: F2-T07
 - [ ] **F2-T09** Estrategia de pruebas ISO/IEC/IEEE 29119 en `docs/calidad/estrategia-pruebas.md`. dep: F2-T04
 - [ ] **F2-T10** Contrato API OpenAPI 3.1 en `docs/api/openapi.yaml` (puede generarse desde los esquemas de Fastify). dep: F2-T03
-- [ ] **F2-T11** arc42 secciones 6-12, C4 nivel 3 y diagrama de despliegue. dep: F2-T02
+- [ ] **F2-T11** arc42 secciones 6-12, C4 nivel 3 y diagrama de despliegue. dep: F2-T02 [BLOQUEADA por D-031]
 
 ## Infraestructura e ingesta
 
-- [ ] **F3-T06** Autenticación y multi-tenant (cuenta, empresas, usuarios, roles) según ASVS L2. dep: F3-T04, F2-T06
-- [ ] **F3-T07** Contenedores de la app y entorno de staging. dep: F3-T03
+- [ ] **F3-T06** Autenticación y multi-tenant (cuenta, empresas, usuarios, roles) según ASVS L2. dep: F3-T04, F2-T06 [BLOQUEADA por D-030]
+- [ ] **F3-T07** Contenedores de la app y entorno de staging. dep: F3-T03 [BLOQUEADA por D-031]
 - [ ] **F4-T06** Programación de la ingesta incremental y detección de adendas. dep: F4-T05 [BLOQUEADA por D-028]
 
 ## Motor de IA
@@ -108,7 +108,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 
 ## Frontend
 
-- [ ] **F6-T07** Registro, inicio de sesión y onboarding multiusuario (lo que F6-T02 deja fuera del MVP). dep: F6-T02, F3-T06
+- [ ] **F6-T07** Registro, inicio de sesión y onboarding multiusuario (lo que F6-T02 deja fuera del MVP). dep: F6-T02, F3-T06 [BLOQUEADA por D-030]
 - [ ] **F6-T05** Configuración de alertas y notificaciones. dep: F6-T07, F5-T10
 
 ## Suscripciones, facturación y legal

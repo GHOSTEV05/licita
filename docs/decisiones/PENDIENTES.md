@@ -35,6 +35,8 @@ Decisiones 🔴 **BLOQUEANTES** que solo Santiago puede tomar. Para responder: e
 | D-027 | Presupuesto y uso de la API de Claude | Recomendación: A+B+C+D — USD 30/mes con créditos prepagados, Haiku en desarrollo y Sonnet en la demo, caché y límites | F5-T08, F9-T03 | ⏳ |
 | D-028 | Obtención de los PDF de los pliegos después del MVP | Recomendación: A+B — carga manual asistida y derecho de petición a Colombia Compra Eficiente | F4-T06 | ⏳ |
 | D-029 | Datos reales en el video y las capturas de la demo | Recomendación: B — procesos reales con nombres de personas difuminados | F9-T02, F9-T03 | ⏳ |
+| D-030 | Aislamiento de pliegos y análisis entre empresas | Recomendación: C — análisis por empresa, caché de extracción compartida por huella | F3-T06, F6-T07 | ⏳ |
+| D-031 | Ejecución asíncrona del análisis al desplegar | Recomendación: B — cola en PostgreSQL con un trabajador separado | F3-T07, F2-T11 | ⏳ |
 
 ---
 
@@ -245,6 +247,56 @@ El video y las capturas son públicos y forman parte del portafolio. Si muestran
 | C | **Procesos y pliegos sintéticos** escritos para la demo | Sin riesgo de datos personales | Menos creíble para el portafolio («¿funciona con pliegos reales?»); hay que redactar un pliego verosímil | Un día de trabajo; reversible |
 
 **Recomendación de Claude:** **B.** Mantiene la credibilidad de mostrar SECOP real y reduce el riesgo a lo que se ve en pantalla. Para que sea práctico: (1) elegir para la demo procesos cuyos fragmentos citados no muestren nombres; (2) usar la empresa sintética del MVP, que ya no tiene datos personales; (3) revisar el video completo antes de publicarlo. Riesgo: que se escape un nombre en un fotograma. Se mitiga con una lista de verificación en F9-T03.
+
+**Decisión de Santiago:**
+<!-- Escribe aquí la opción elegida (p. ej. "B") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+
+---
+
+### D-030 — Aislamiento de pliegos y análisis entre empresas
+
+- **Estado:** ⏳ Pendiente
+- **Fecha:** 2026-12-18
+- **Categoría:** datos
+- **Bloquea:** F3-T06, F6-T07
+
+**Contexto**
+Hoy los PDF cargados (`pliego_files`) y los análisis (`analyses`) cuelgan del **proceso**, no de la empresa que los subió. En la demo sin cuentas da igual, pero con varias cuentas (D-026) un cliente que suba un PDF alterado o equivocado cambiaría «el pliego» del proceso, y con él el análisis y la compatibilidad que ven todos los demás (integridad, AM-01 y AM-17). Además, la búsqueda mostraría a cualquiera que un competidor está analizando un proceso, y `GET /analyses/:id` dejaría leer análisis ajenos por su id (auditoría 2026-12-18, SEC-111; arc42 §5.7, SA-02). Hay que decidirlo antes de F3-T06 (autenticación y multi-tenant), porque cambia el modelo de datos, la caché y el costo del LLM. Una observación importante: compartir la **extracción** entre empresas es seguro cuando los bytes son idénticos (misma huella SHA-256 → mismo texto y misma extracción); lo inseguro es que la carga de un cliente reemplace lo que ven otros.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Compartido por proceso** (como hoy): un pliego y un análisis por proceso, visibles para todas las empresas | El más barato en LLM: cada pliego se analiza una vez | Un PDF alterado contamina a todos; filtra qué procesos analiza cada empresa; exige moderación o confianza en los clientes | Bajo hoy; migrar después a B o C exige reasignar cargas y análisis |
+| B | **Todo por empresa:** cargas, análisis y caché con `company_id`; nada se comparte | Aislamiento total y simple de razonar (RLS en PostgreSQL) | Cada empresa paga su propio análisis del mismo pliego: más costo de LLM y más latencia | Medio; es fácil pasar de B a C añadiendo la caché compartida |
+| C | **Híbrido:** cargas y análisis visibles por empresa (`company_id` y filtro en el `WHERE`), pero la **caché de extracción se comparte por huella** (SHA-256 del PDF + versión del prompt + modelo). Si dos empresas suben el mismo archivo, la segunda reutiliza la extracción sin pagar; si suben archivos distintos, cada una ve el suyo. La compatibilidad siempre se calcula con el perfil propio | Aísla lo que importa (qué subió y qué analiza cada empresa) sin pagar dos veces por el mismo archivo | Un poco más de diseño: caché global con claves por contenido; conviene no revelar por tiempos de respuesta si otro ya subió el archivo (riesgo bajo) | Medio; es la evolución natural del código actual (la caché ya usa la huella) |
+
+**Recomendación de Claude:** **C**, porque conserva el ahorro de costo que ya da la caché por huella (D-027) y elimina el riesgo de contaminación y de fuga entre empresas. Mitigación del riesgo residual: la caché compartida solo guarda la extracción (sin perfil ni datos de la empresa), y la verificación de citas se hace contra el texto del PDF de cada empresa. Implementarla en F3-T06 con RLS o filtro obligatorio por `company_id`.
+
+**Decisión de Santiago:**
+<!-- Escribe aquí la opción elegida (p. ej. "C") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+
+---
+
+### D-031 — Ejecución asíncrona del análisis al desplegar
+
+- **Estado:** ⏳ Pendiente
+- **Fecha:** 2026-12-18
+- **Categoría:** infraestructura
+- **Bloquea:** F3-T07, F2-T11
+
+**Contexto**
+En el MVP el análisis corre en segundo plano **dentro del proceso de la API** (🟡 PROVISIONAL): si la API se reinicia, los análisis en curso se marcan «interrumpidos» y hay que relanzarlos. En la demo local basta, pero al desplegar en el PaaS de [ADR-0009](adr/0009-hosting-paas.md) (Railway o Render, en contenedores) habrá reinicios por despliegue, varias instancias y análisis de minutos con la API real. Elegir una cola implica tecnología o un servicio (posible costo), así que es 🔴 (arc42 §5.7, SA-07). Si no se decide, F3-T07 (contenedores y staging) y la vista de despliegue de arc42 (F2-T11) quedan sin base.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Seguir en el proceso de la API** con recuperación al arrancar (como hoy) | Cero infraestructura nueva | Pierde trabajo en cada despliegue; no reparte carga entre instancias; difícil de escalar | Nulo; reemplazable después |
+| B | **Cola en PostgreSQL** (p. ej. pg-boss o graphile-worker) con un **proceso trabajador** separado en el mismo PaaS | Sin servicio adicional (usa la base que ya existe); reintentos, plazos y concurrencia controlada; transaccional con los datos | Un proceso más que desplegar y vigilar; carga extra pequeña sobre PostgreSQL | Bajo (un servicio trabajador más en Railway/Render); se puede migrar a C después |
+| C | **Cola gestionada**: Redis del PaaS + BullMQ, o un servicio de colas en la nube (p. ej. AWS SQS) cuando se migre a AWS | Escala mejor y separa responsabilidades | Otro servicio con costo y otra pieza que asegurar; más complejidad para una persona | Medio y con costo mensual |
+
+**Recomendación de Claude:** **B**, porque aprovecha PostgreSQL (ADR-0004), no añade servicios de pago y da reintentos y tolerancia a reinicios, que es lo que hoy falta. La elección concreta de la librería (pg-boss o graphile-worker) se haría en F3-T07 con una prueba corta. Riesgo: más carga en la base; mitigación: concurrencia baja y limpieza de trabajos terminados.
 
 **Decisión de Santiago:**
 <!-- Escribe aquí la opción elegida (p. ej. "B") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
