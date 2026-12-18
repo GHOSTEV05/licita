@@ -3,7 +3,7 @@
  * El mapeo completo SECOP → dominio es F4-T02; el esquema del perfil y del análisis se afina en F5-T02.
  * Nombres de tablas y columnas en inglés (CLAUDE.md §5).
  */
-import { sql } from "drizzle-orm";
+
 import {
   bigint,
   boolean,
@@ -65,10 +65,7 @@ export const processes = pgTable(
     uniqueIndex("processes_portfolio_id_uq").on(t.portfolioId),
     index("processes_closing_at_idx").on(t.closingAt),
     index("processes_unspsc_main_idx").on(t.unspscMain),
-    index("processes_search_idx").using(
-      "gin",
-      sql`to_tsvector('spanish', coalesce(${t.title}, '') || ' ' || coalesce(${t.description}, ''))`,
-    ),
+    // Índice de texto sin tildes: se crea en la migración 0003 (función licita_unaccent), no aquí.
   ],
 );
 

@@ -22,6 +22,20 @@
       "when": 1797620128253,
       "tag": "0002_carga_pdf_y_analisis",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797620389447,
+      "tag": "0003_busqueda_sin_tildes",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797620392887,
+      "tag": "0004_verificar",
+      "breakpoints": true
     }
   ]
 }

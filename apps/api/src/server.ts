@@ -7,6 +7,8 @@ import { openDatabase } from "./infra/db/client.ts";
 import { DrizzleCompanyProfileRepository } from "./infra/db/drizzle-profile-repository.ts";
 import { sampleProfile } from "./infra/db/sample-company.ts";
 import { PdfjsReader } from "./infra/pdf/pdfjs-reader.ts";
+import { syncProcessDocuments } from "./infra/secop/process-ingestion.ts";
+import { SodaClient } from "./infra/secop/soda-client.ts";
 
 let config;
 try {
@@ -32,10 +34,15 @@ const pliegoService = new PliegoUploadService(
   new LocalPdfStore(config.pdf.storeDir),
   { maxBytes: config.pdf.maxBytes, maxPages: config.pdf.maxPages },
 );
+const soda = new SodaClient({ baseUrl: config.secop.sodaBaseUrl, appToken: config.secop.appToken });
 const app = buildApp({
   logger: { level: config.server.logLevel },
   profileService,
   pliegos: { service: pliegoService, maxBytes: config.pdf.maxBytes },
+  processes: {
+    db: database.db,
+    syncDocuments: (portfolioId) => syncProcessDocuments(database.db, soda, portfolioId),
+  },
 });
 app.addHook("onClose", () => database.close());
 app.log.info({ config: redactConfig(config) }, "configuración cargada");

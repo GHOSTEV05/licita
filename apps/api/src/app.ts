@@ -3,6 +3,8 @@ import type { FastifyError, FastifyInstance, FastifyServerOptions } from "fastif
 import type { CompanyProfileService } from "./companies/profile-service.ts";
 import type { PliegoUploadService } from "./documents/pliego-upload.ts";
 import { registerPliegoRoutes } from "./http/pliego-routes.ts";
+import { registerProcessRoutes } from "./http/process-routes.ts";
+import type { ProcessRoutesOptions } from "./http/process-routes.ts";
 import { registerProfileRoutes } from "./http/profile-routes.ts";
 import { LOOPBACK_HOSTNAMES, registerRequestGuards } from "./http/request-guards.ts";
 
@@ -12,6 +14,8 @@ export interface AppOptions {
   readonly profileService?: CompanyProfileService;
   /** Carga de pliegos (F4-T05) y su tamaño máximo en bytes. */
   readonly pliegos?: { readonly service: PliegoUploadService; readonly maxBytes: number };
+  /** Búsqueda y ficha de procesos (F4-T07). */
+  readonly processes?: ProcessRoutesOptions;
   /** Nombres de host aceptados en la cabecera `Host` (por defecto, solo loopback). */
   readonly allowedHostnames?: readonly string[];
 }
@@ -43,6 +47,7 @@ export function buildApp(options: AppOptions = {}): FastifyInstance {
   app.get("/health", () => ({ status: "ok" }));
 
   if (options.profileService) registerProfileRoutes(app, options.profileService);
+  if (options.processes) registerProcessRoutes(app, options.processes);
   if (options.pliegos) registerPliegoRoutes(app, options.pliegos.service, options.pliegos.maxBytes);
 
   return app;

@@ -55,7 +55,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 - [~] **F5-T01** **Mini conjunto dorado: 5 pliegos de TI** anotados (requisitos, fechas, presupuesto) en `evals/` (pliegos reales fuera del repo, ADR-0021). CA: guía de anotación corta. dep: F4-T01 *(2026-12-15: selección de 5 procesos y guía listas en `evals/`; falta que Santiago descargue los PDF y la anotación)*
 - [ ] **F5-T08** Runner de evals **mínimo** (exactitud de campos y de citas) sobre el mini conjunto. CA: puede correr con el cliente falso; las ejecuciones con la API real requieren D-027. dep: F5-T01, F5-T06 [BLOQUEADA por D-027]
 - [ ] **F5-T09** Medición del costo real por pliego (tokens con `count_tokens` y `usage`) y aplicación de límites por empresa y por día, en `docs/ia/costos.md`. CA: compara la estimación de D-027 con lo medido; incluye la evaluación de un canal tipo conector/MCP (DD-C4 de `docs/negocio/anexos/competencia-detallada.md`) como nota para post-MVP. dep: F5-T06
-- [ ] **F4-T07** Búsqueda y filtros (texto, UNSPSC, cuantía, ubicación, modalidad, fechas). dep: F4-T04
+- [x] **F4-T07** Búsqueda y filtros (texto, UNSPSC, cuantía, ubicación, modalidad, fechas). dep: F4-T04 *(2026-12-18: `GET /processes` con texto sin tildes y filtros combinables, `GET /processes/:id` con documentos bajo demanda)*
 - [x] **F6-T01** Sistema de diseño y layout accesible (WCAG 2.2 AA). ✅ 2026-12-14 — Next.js 16 en `apps/web`, página `/diseno`, contrastes verificados en pruebas y axe sin violaciones en escritorio y móvil.
 
 ## Semana 4 — 4 a 10 de enero: frontend y cierre
