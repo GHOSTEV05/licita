@@ -29,7 +29,7 @@ Búsqueda en el catálogo: `https://api.us.socrata.com/api/catalog/v1?domains=ww
 
 ## 3. Campos del conjunto de procesos que usa el MVP
 
-El mapeo completo a modelo de dominio es F4-T02. Aquí van los campos clave y sus particularidades:
+El mapeo campo por campo al modelo de Licita y a OCDS está en [ocds-mapeo.md](ocds-mapeo.md). Aquí van los campos clave y sus particularidades:
 
 | Campo | Uso | Particularidad observada |
 |---|---|---|
