@@ -162,7 +162,16 @@ describe.skipIf(!isTestDatabase)("búsqueda de procesos (integración, F4-T07)",
   });
 
   it("valida los filtros y no acepta parámetros desconocidos", async () => {
-    for (const query of ["unspsc=4", "minBudget=-1", "closingFrom=10/01/2027", "page=0", "orden=desc"]) {
+    for (const query of [
+      "unspsc=4",
+      "minBudget=-1",
+      "closingFrom=10/01/2027",
+      "closingFrom=2026-13-45",
+      "closingFrom=2027-02-01&closingTo=2027-01-01",
+      "minBudget=10&maxBudget=5",
+      "page=0",
+      "orden=desc",
+    ]) {
       expect((await app.inject({ method: "GET", url: `/processes?${query}` })).statusCode, query).toBe(400);
     }
   });

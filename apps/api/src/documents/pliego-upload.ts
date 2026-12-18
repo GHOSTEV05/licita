@@ -7,7 +7,7 @@
  * - El PDF se guarda con nombre generado y nunca se devuelve por la API (RNF-022, RNF-023).
  */
 import { createHash } from "node:crypto";
-import { and, eq, like } from "drizzle-orm";
+import { and, eq, like, sql } from "drizzle-orm";
 import type { Database } from "../infra/db/client.ts";
 import { pliegoFiles, processDocuments, processes } from "../infra/db/schema.ts";
 import type { PdfLimits, PdfReader, PdfRejection } from "./pdf-reader.ts";
@@ -96,26 +96,44 @@ export class PliegoUploadService {
 
     await this.#store.save(sha256, request.bytes);
 
-    const documentKey = await this.#nextKey(process.id, request.role);
-    const values = {
-      processId: process.id,
-      processDocumentId: request.processDocumentId ?? null,
-      documentKey,
-      sha256,
-      sizeBytes: request.bytes.length,
-      pageCount: read.pageCount,
-      needsOcr: read.needsOcr,
-      pages: read.pages,
-      sections: read.sections,
-    };
-    // Un pliego nuevo reemplaza al anterior del mismo proceso; las adendas se suman (adenda-1, adenda-2…).
-    if (request.role === "pliego") {
-      await this.#db
-        .delete(pliegoFiles)
-        .where(and(eq(pliegoFiles.processId, process.id), eq(pliegoFiles.documentKey, "pliego")));
+    // Reemplazo del pliego y numeración de adendas, atómicos: candado por proceso y transacción (SEC-103). Si la
+    // inserción falla, el pliego anterior sigue ahí.
+    const { row, replacedSha } = await this.#db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`licita:pliego:${process.id}`}))`);
+      const documentKey = await this.#nextKey(tx, process.id, request.role);
+      const values = {
+        processId: process.id,
+        processDocumentId: request.processDocumentId ?? null,
+        documentKey,
+        sha256,
+        sizeBytes: request.bytes.length,
+        pageCount: read.pageCount,
+        needsOcr: read.needsOcr,
+        pages: read.pages,
+        sections: read.sections,
+      };
+      // Un pliego nuevo reemplaza al anterior del mismo proceso; las adendas se suman (adenda-1, adenda-2…).
+      const replaced =
+        request.role === "pliego"
+          ? await tx
+              .delete(pliegoFiles)
+              .where(and(eq(pliegoFiles.processId, process.id), eq(pliegoFiles.documentKey, "pliego")))
+              .returning({ sha256: pliegoFiles.sha256 })
+          : [];
+      const [inserted] = await tx.insert(pliegoFiles).values(values).returning();
+      if (!inserted) throw new Error("No se guardó el pliego.");
+      return { row: inserted, replacedSha: replaced[0]?.sha256 };
+    });
+
+    // El PDF reemplazado se borra si ningún otro registro lo usa (minimización, Ley 1581; SEC-112).
+    if (replacedSha !== undefined && replacedSha !== sha256) {
+      const [stillUsed] = await this.#db
+        .select({ id: pliegoFiles.id })
+        .from(pliegoFiles)
+        .where(eq(pliegoFiles.sha256, replacedSha))
+        .limit(1);
+      if (!stillUsed) await this.#store.remove(replacedSha);
     }
-    const [row] = await this.#db.insert(pliegoFiles).values(values).returning();
-    if (!row) throw new Error("No se guardó el pliego.");
     return { kind: "created", file: view(row) };
   }
 
@@ -134,9 +152,9 @@ export class PliegoUploadService {
     return rows.map(view);
   }
 
-  async #nextKey(processId: string, role: PliegoRole): Promise<string> {
+  async #nextKey(db: Pick<Database, "select">, processId: string, role: PliegoRole): Promise<string> {
     if (role === "pliego") return "pliego";
-    const adendas = await this.#db
+    const adendas = await db
       .select({ key: pliegoFiles.documentKey })
       .from(pliegoFiles)
       .where(and(eq(pliegoFiles.processId, processId), like(pliegoFiles.documentKey, "adenda-%")));

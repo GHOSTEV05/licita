@@ -26,6 +26,7 @@ export function joinTextItems(items: readonly unknown[]): string {
     if (hasEOL) text += "\n";
   }
   return text
+    .toWellFormed()
     .normalize("NFC")
     .replace(/­/g, "") // guiones blandos
     .replace(/[^\S\n]+/g, " ")

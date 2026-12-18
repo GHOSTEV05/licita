@@ -152,6 +152,24 @@ describe.skipIf(!isTestDatabase)("carga del pliego (integración, F4-T05)", () =
     expect(unknown.statusCode).toBe(404);
   });
 
+  it("reemplazar el pliego borra el PDF huérfano y dos adendas simultáneas no chocan (SEC-103, SEC-112)", async () => {
+    const first = (await upload(await makePdf(["PLIEGO V1"]))).json<{ sha256: string }>();
+    const second = (await upload(await makePdf(["PLIEGO V2"]))).json<{ sha256: string }>();
+    expect(readdirSync(storeDir)).toContain(`${second.sha256}.pdf`);
+    expect(readdirSync(storeDir)).not.toContain(`${first.sha256}.pdf`);
+
+    const [a, b] = await Promise.all([
+      upload(await makePdf(["ADENDA A"]), "role=adenda"),
+      upload(await makePdf(["ADENDA B"]), "role=adenda"),
+    ]);
+    expect([a.statusCode, b.statusCode]).toEqual([201, 201]);
+    const keys = [
+      a.json<{ documentKey: string }>().documentKey,
+      b.json<{ documentKey: string }>().documentKey,
+    ].sort();
+    expect(keys).toEqual(["adenda-1", "adenda-2"]);
+  });
+
   it("rechaza archivos más grandes que el límite", async () => {
     const big = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(MAX_BYTES + 10, 0x20)]);
     expect((await upload(big)).statusCode).toBe(413);

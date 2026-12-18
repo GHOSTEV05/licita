@@ -22,10 +22,8 @@ const optionalText = (max: number) =>
     .max(max)
     .optional()
     .transform((value) => (value === "" ? undefined : value));
-const optionalDate = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/)
-  .optional();
+/** Fecha de calendario real (rechaza 2026-13-45; antes daba 500 al convertirla; SEC-107). */
+const optionalDate = z.iso.date({ error: "Use una fecha válida (AAAA-MM-DD)." }).optional();
 const optionalAmount = z.coerce.number().min(0).max(1e15).optional();
 
 export const searchQuerySchema = z
@@ -52,7 +50,19 @@ export const searchQuerySchema = z
     closingTo: optionalDate,
     page: z.coerce.number().int().min(1).max(500).default(1),
   })
-  .strict();
+  .strict()
+  .superRefine((query, ctx) => {
+    const ranges: [keyof typeof query, keyof typeof query, string][] = [
+      ["minBudget", "maxBudget", "El presupuesto mínimo no puede ser mayor que el máximo."],
+      ["publishedFrom", "publishedTo", "La fecha inicial de publicación no puede ser posterior a la final."],
+      ["closingFrom", "closingTo", "La fecha inicial de cierre no puede ser posterior a la final."],
+    ];
+    for (const [from, to, message] of ranges) {
+      const a = query[from];
+      const b = query[to];
+      if (a !== undefined && b !== undefined && a > b) ctx.addIssue({ code: "custom", path: [to], message });
+    }
+  });
 
 export type SearchQuery = z.infer<typeof searchQuerySchema>;
 

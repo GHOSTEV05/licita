@@ -52,7 +52,12 @@ export function registerPliegoRoutes(
         portfolioId,
         role,
         processDocumentId: documentId,
-        bytes: new Uint8Array(request.body),
+        // Vista sobre el mismo buffer, sin copiar 30 MB (el lector hace la única copia que necesita; SEC-108).
+        bytes: new Uint8Array(
+          request.body.buffer as ArrayBuffer,
+          request.body.byteOffset,
+          request.body.byteLength,
+        ),
       });
       switch (result.kind) {
         case "created":
