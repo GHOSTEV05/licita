@@ -84,7 +84,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 
 ## Arquitectura y seguridad
 
-- [ ] **F2-T01** arc42 secciones 1-5 (objetivos, restricciones, contexto, estrategia de solución, bloques) en `docs/arquitectura/arc42.md`. dep: F1-T08
+- [x] **F2-T01** arc42 secciones 1-5 (objetivos, restricciones, contexto, estrategia de solución, bloques) en `docs/arquitectura/arc42.md`. dep: F1-T08 *(2026-12-18: incluye C4 nivel 3 de la API y 6 diferencias diagrama-código anotadas en §5.6)*
 - [ ] **F2-T04** Escenarios de calidad ISO/IEC 25010 (arc42 §10): precisión de extracción, latencia de análisis, costo por pliego, disponibilidad, seguridad multi-tenant. dep: F2-T01
 - [ ] **F2-T06** Matriz OWASP ASVS L2 aplicable + OWASP Top 10 en `docs/seguridad/asvs-l2.md`. dep: F2-T05
 - [ ] **F2-T07** OWASP Top 10 for LLM completo: riesgos y controles (prompt injection indirecta en pliegos, aislamiento de tenants) en `docs/seguridad/owasp-llm-top10.md`. dep: F2-T05

@@ -1,6 +1,8 @@
 # Arquitectura de Licita
 
-> Estado: **MVP 10-ene**. La descripción completa en arc42 (ISO/IEC/IEEE 42010) es la tarea post-MVP F2-T01; mientras tanto, este índice reúne las vistas que ya existen.
+La descripción completa de la arquitectura (secciones 1 a 5 de arc42, ISO/IEC/IEEE 42010) está en [arc42.md](arc42.md).
+
+> Estado: **MVP 10-ene**. Las secciones 1 a 5 de arc42 están en [arc42.md](arc42.md) (F2-T01); las secciones 6 a 12 son la tarea F2-T11. Este índice reúne los diagramas.
 
 ## Vistas C4
 
@@ -8,6 +10,7 @@
 |---|---|---|
 | 1 — Contexto | ![Contexto](diagramas/c4-contexto.svg) | [c4-contexto.puml](diagramas/c4-contexto.puml) |
 | 2 — Contenedores | ![Contenedores](diagramas/c4-contenedores.svg) | [c4-contenedores.puml](diagramas/c4-contenedores.puml) |
+| 3 — Componentes de la API | ![Componentes de la API](diagramas/c4-componentes-api.svg) | [c4-componentes-api.puml](diagramas/c4-componentes-api.puml) |
 
 Los SVG se generan desde los `.puml` con la imagen oficial de PlantUML (sin enviar nada a servicios externos):
 
