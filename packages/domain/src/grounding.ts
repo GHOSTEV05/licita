@@ -44,9 +44,12 @@ type Comparator = ">=" | ">" | "<=" | "<";
  * a», «igual o superior a») terminen donde terminan las cortas («superior a») y ganen por longitud.
  */
 const TAIL = "(?: (?:a|al|que|de))?";
+/** «no», «no podrá ser», «no deberán ser»…: verbo modal y copulativo opcionales entre la negación y la comparación. */
+const NEGATION =
+  "no (?:(?:podrá|podrán|puede|pueden|debe|deben|deberá|deberán) )?(?:(?:ser|es|son|será|serán|sea|sean) )?";
 const COMPARATOR_PHRASES: readonly (readonly [RegExp, Comparator])[] = [
-  [new RegExp(`no (?:es |será |sea )?(?:inferior|menor)${TAIL}`, "g"), ">="],
-  [new RegExp(`no (?:es |será |sea )?(?:superior|mayor)${TAIL}`, "g"), "<="],
+  [new RegExp(`${NEGATION}(?:inferior|menor)${TAIL}`, "g"), ">="],
+  [new RegExp(`${NEGATION}(?:superior|mayor)${TAIL}`, "g"), "<="],
   [
     new RegExp(`mayor o igual${TAIL}|igual o (?:superior|mayor)${TAIL}|m[ií]nimo${TAIL}|al menos|≥|>=`, "g"),
     ">=",
@@ -73,7 +76,16 @@ export function lastComparator(window: string): Comparator | undefined {
       }
     }
   }
-  return best?.op;
+  if (!best) return undefined;
+  // Falla cerrado: si una comparación simple («mayor», «inferior») va precedida de un «no» que ninguna forma
+  // negada reconoció, la frase es ambigua y no se da por verificada.
+  if (
+    (best.op === ">" || best.op === "<") &&
+    /\bno\b/.test(window.slice(Math.max(0, best.end - best.length - 30), best.end - best.length))
+  ) {
+    return undefined;
+  }
+  return best.op;
 }
 
 /** Fin del último número antes de `position` (o 0): el comparador debe estar entre ese número y el umbral. */
@@ -157,15 +169,37 @@ function timesIn(text: string): Found[] {
  * La fecha está en la parte y la hora es la que sigue a esa fecha (antes de la siguiente fecha). Las 00:00 solo
  * valen si después de la fecha no hay ninguna hora, o si la hora escrita es 00:00.
  */
-function dateTimeIn(part: string, date: string, time: string): boolean {
+function dateTimeIn(part: string, date: string, time: string, kind: string): boolean {
   const dates = datesIn(part);
   return dates.some((found, i) => {
     if (found.value !== date) return false;
+    // El hito más cercano a esta fecha (entre la fecha anterior y la siguiente) debe ser el extraído.
+    const from = dates[i - 1]?.end ?? 0;
+    if (nearestKind(part, from, found.start, found.end, dates[i + 1]?.start ?? part.length) !== kind)
+      return false;
     const until = dates[i + 1]?.start ?? part.length;
     const times = timesIn(part).filter((t) => t.start >= found.end && t.start < until);
     if (time === "00:00") return times.length === 0 || times.some((t) => t.value === "00:00");
     return times.some((t) => t.value === time);
   });
+}
+
+/**
+ * Tipo de hito cuya etiqueta está más cerca de la fecha [start, end): se buscan etiquetas entre `from` y `until`
+ * (la fecha anterior y la siguiente). `otro` si no hay ninguna.
+ */
+function nearestKind(part: string, from: number, start: number, end: number, until: number): string {
+  let best: { distance: number; kind: string } | undefined;
+  for (const [kind, words] of Object.entries(SCHEDULE_KIND_WORDS)) {
+    if (!words) continue;
+    for (const match of part.matchAll(new RegExp(words.source, "g"))) {
+      const labelEnd = match.index + match[0].length;
+      if (match.index < from || labelEnd > until) continue;
+      const distance = labelEnd <= start ? start - labelEnd : match.index >= end ? match.index - end + 1 : 0;
+      if (!best || distance < best.distance) best = { distance, kind };
+    }
+  }
+  return best?.kind ?? "otro";
 }
 
 /** Palabras que deben aparecer en la cita según el tipo de hito o de factor. */
@@ -253,18 +287,12 @@ export function groundingIssues(extraction: PliegoExtraction, documents: Documen
     if (offset !== "-05:00")
       report(`${path}.value`, `La fecha ${entry.value} no está en la hora de Colombia (−05:00).`);
     const parts = verifiedParts(documents, entry.citations);
-    if (!parts.some((part) => dateTimeIn(part, date, time))) {
+    if (!parts.some((part) => dateTimeIn(part, date, time, entry.kind))) {
       report(
         `${path}.value`,
-        `La fecha ${date} ${time} no aparece completa en una cita verificada del pliego.`,
+        `La fecha ${date} ${time} del hito «${entry.kind}» no aparece completa, junto a ese hito, en una cita verificada.`,
       );
     }
-    checkWords(
-      SCHEDULE_KIND_WORDS[entry.kind],
-      entry.citations,
-      `${path}.kind`,
-      `La cita no corresponde al hito «${entry.kind}».`,
-    );
   });
 
   if (extraction.totalPoints) {
@@ -311,12 +339,24 @@ export function groundingIssues(extraction: PliegoExtraction, documents: Documen
         );
       }
       if (rule.undeterminedPasses !== undefined) {
-        checkWords(
-          /indeterminad|gastos de intereses (?:sean |iguales a |de )?(?:cero|0)|no tenga(?:n)? gastos de intereses/,
-          requirement.citations,
-          `${base}.rule.undeterminedPasses`,
-          "La regla de la cobertura indeterminada no aparece en una cita verificada.",
-        );
+        // Además de la mención, la polaridad: «cumple» para true, «no cumple»/«no habilitado» para false.
+        const mention =
+          /indeterminad|gastos de intereses (?:sean |iguales a |de )?(?:cero|0)|no tenga(?:n)? gastos de intereses/;
+        const negative =
+          /no cumple|no (?:será |quedará |estará )?habilitad|rechaz|no se acept|no ser[aá] v[aá]lid/;
+        const positive = /cumple|habilitad|se acept|v[aá]lid/;
+        const ok = verifiedParts(documents, requirement.citations).some((part) => {
+          if (!mention.test(part)) return false;
+          return rule.undeterminedPasses === true
+            ? positive.test(part.replace(new RegExp(negative.source, "g"), "")) && !negative.test(part)
+            : negative.test(part);
+        });
+        if (!ok) {
+          report(
+            `${base}.rule.undeterminedPasses`,
+            "La regla de la cobertura indeterminada (cumple o no cumple) no aparece en una cita verificada.",
+          );
+        }
       }
     }
     if (requirement.experience) {

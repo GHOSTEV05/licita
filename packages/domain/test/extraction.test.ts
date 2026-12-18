@@ -232,6 +232,22 @@ describe("groundingIssues: casos que un modelo manipulado intentaría (OWASP LLM
     expect(single({ comparator: other }, quote)).toEqual(["requirements.0.rule.threshold"]);
   });
 
+  it.each([
+    ["no podrá ser inferior a", ">="],
+    ["no deberá ser mayor a", "<="],
+    ["no pueden ser superiores a", "<="],
+    ["no se exige que sea superior a", undefined],
+  ] as const)("lee «%s» con verbo modal", (phrase, comparator) => {
+    const quote = `Índice de liquidez: ${phrase} 1,5 según el RUP`;
+    if (comparator === undefined) {
+      // Forma negada no reconocida: falla cerrado con cualquier comparador.
+      expect(single({ comparator: ">" }, quote)).toEqual(["requirements.0.rule.threshold"]);
+      expect(single({ comparator: "<=" }, quote)).toEqual(["requirements.0.rule.threshold"]);
+    } else {
+      expect(single({ comparator }, quote)).toEqual([]);
+    }
+  });
+
   it("toma el comparador más cercano al número, no uno anterior", () => {
     const quote = "Índice de liquidez: mínimo 1,2 para mipymes y máximo 1,5 para las demás";
     expect(single({ comparator: ">=", threshold: 1.5 }, quote)).toEqual(["requirements.0.rule.threshold"]);
@@ -262,7 +278,18 @@ describe("groundingIssues: casos que un modelo manipulado intentaría (OWASP LLM
         "Razón de cobertura de intereses: mayor o igual a 2; si los gastos de intereses son cero cumple",
       ),
     ).toEqual(["requirements.0.rule.undeterminedPasses"]);
-    expect(single(rule, "Razón de cobertura de intereses: mayor o igual a 2, o indeterminada")).toEqual([]);
+    expect(
+      single(rule, "Razón de cobertura de intereses: mayor o igual a 2, o indeterminada, caso en que cumple"),
+    ).toEqual([]);
+    expect(
+      single(rule, "Razón de cobertura de intereses: mayor o igual a 2; si es indeterminada no cumple"),
+    ).toEqual(["requirements.0.rule.undeterminedPasses"]);
+    expect(
+      single(
+        { ...rule, undeterminedPasses: false },
+        "Razón de cobertura de intereses: mayor o igual a 2; si es indeterminada no cumple",
+      ),
+    ).toEqual([]);
   });
 
   it("revisa el tipo de factor y el tipo de hito", () => {
@@ -270,7 +297,7 @@ describe("groundingIssues: casos que un modelo manipulado intentaría (OWASP LLM
     at(input.scoringFactors, 1).type = "mipyme";
     at(input.schedule, 0).kind = "adjudicacion";
     expect(groundingIssues(input, documentsFrom(sampleExtraction)).map((i) => i.path)).toEqual([
-      "schedule.0.kind",
+      "schedule.0.value",
       "scoringFactors.1.type",
     ]);
   });

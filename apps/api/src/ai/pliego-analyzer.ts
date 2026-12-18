@@ -106,7 +106,7 @@ export class PliegoAnalyzer {
     const [main] = documents;
     if (!main || needsOcr(main.pages)) return failed("needs-ocr");
     const readable = documents.filter((document) => !needsOcr(document.pages));
-    const skippedDocuments = documents
+    const skippedDocuments: string[] = documents
       .filter((document) => needsOcr(document.pages))
       .map((document) => document.key);
 
@@ -114,14 +114,21 @@ export class PliegoAnalyzer {
     // suma nunca supera el máximo.
     const sizes = readable.map((document) => document.pages.reduce((sum, page) => sum + page.text.length, 0));
     const totalChars = sizes.reduce((sum, size) => sum + size, 0) || 1;
-    let remaining = this.#maxInputChars;
+    // Primero se reserva a cada documento su mínimo (o su tamaño, si es menor), escalado si no caben todos; luego
+    // el resto se reparte en proporción al tamaño. La suma nunca supera el máximo.
+    const floors = sizes.map((size) => Math.min(size, MIN_CHARS_PER_DOCUMENT));
+    const floorTotal = floors.reduce((sum, floor) => sum + floor, 0);
+    const scale = floorTotal > this.#maxInputChars ? this.#maxInputChars / floorTotal : 1;
+    const reserved = floors.map((floor) => Math.floor(floor * scale));
+    const rest = this.#maxInputChars - reserved.reduce((sum, r) => sum + r, 0);
     const selections = readable.map((document, i) => {
-      const share = Math.floor((this.#maxInputChars * (sizes[i] ?? 0)) / totalChars);
-      const budget = Math.min(remaining, Math.max(share, Math.min(MIN_CHARS_PER_DOCUMENT, remaining)));
-      const selection = selectRelevantPages(document.pages, budget);
-      remaining -= selection.pages.reduce((sum, page) => sum + page.text.length, 0);
-      return { document, ...selection };
+      const extra = Math.floor((rest * Math.max(0, (sizes[i] ?? 0) - (floors[i] ?? 0))) / totalChars);
+      return { document, ...selectRelevantPages(document.pages, (reserved[i] ?? 0) + extra) };
     });
+    // Un documento que se quedó sin páginas se trata como omitido (y se avisa), nunca en silencio.
+    for (const selection of selections) {
+      if (selection.pages.length === 0) skippedDocuments.push(selection.document.key);
+    }
     const input = buildPliegoInput(selections.map(({ document, pages }) => ({ key: document.key, pages })));
 
     // Clave de caché: huellas de los PDF, claves y páginas enviadas (mismo pliego → mismo análisis).

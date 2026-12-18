@@ -59,7 +59,8 @@ export function normalizeForCitation(text: string): string {
         (_m, sign: string, head: string, groups: string) => `${sign}${head}${groups.replaceAll(" ", ".")}`,
       )
       .replace(
-        /(?<![\d.,])(\d{1,3})((?: \d{3})+)(?= ?(?:pesos|cop\b|m\/cte))/g,
+        // No se unen si van tras «lote», «ítem», «grupo», «no.» o «numeral» («lote 1 200 pesos» es ambiguo).
+        /(?<![\d.,])(?<!(?:lote|ítem|item|grupo|no\.|numeral) )(\d{1,3})((?: \d{3})+)(?= ?(?:pesos|cop\b|m\/cte))/g,
         (_m, head: string, groups: string) => `${head}${groups.replaceAll(" ", ".")}`,
       )
   );
