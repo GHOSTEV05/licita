@@ -19,8 +19,9 @@ Esta guía dice cómo anotar un pliego para que sirva de respuesta correcta al e
 4. **Página = página del PDF**, contada desde 1 como la muestra el visor, **no** el número impreso en el pie. Si la condición ocupa dos páginas, se cita la página donde empieza.
 5. **Cita literal y corta.** El fragmento se copia tal cual (hasta 300 caracteres) y debe bastar para justificar el valor anotado. Los nombres, firmas y números de documento de personas se reemplazan por `[REDACTADO]`.
 6. **Lo que el pliego no dice no se inventa.** Si un pliego no exige cobertura de intereses, simplemente no aparece. Si una condición es ambigua, se anota con `"ambiguous": true` y una nota que explique las dos lecturas posibles.
-7. **Lotes.** Si los requisitos cambian por lote, cada requisito lleva `lots: ["1"]`. Si aplican a todos, se omite.
-8. **Indeterminado.** Si el pliego dice cómo trata la cobertura de intereses indeterminada (sin gastos de intereses), se anota en la regla con `undeterminedPasses: true|false`.
+7. **Umbrales diferenciales para mipymes.** Si el pliego fija un umbral distinto para mipymes, se anotan los dos requisitos y el de mipymes lleva `appliesTo: "mipyme"`.
+8. **Lotes.** Si los requisitos cambian por lote, cada requisito lleva `lots: ["1"]`. Si aplican a todos, se omite.
+9. **Indeterminado.** Si el pliego dice cómo trata la cobertura de intereses indeterminada (sin gastos de intereses), se anota en la regla con `undeterminedPasses: true|false`.
 
 ## 3. Formato
 

@@ -43,3 +43,13 @@ export {
 export type { CitationCheck, NumberMatch, NumberMatchOptions } from "./citations.ts";
 export { groundingIssues } from "./grounding.ts";
 export type { GroundingIssue } from "./grounding.ts";
+export { SMMLV_BY_YEAR, computeCompatibility } from "./compatibility.ts";
+export type {
+  CompatibilityInput,
+  CompatibilityResult,
+  ElementStatus,
+  LegalFactorScore,
+  ProcessContext,
+  RequirementVerdict,
+  Verdict,
+} from "./compatibility.ts";

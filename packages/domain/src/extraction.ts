@@ -85,6 +85,11 @@ export const requirementSchema = z
     description: z.string().min(3).max(400),
     rule: indicatorRuleSchema.optional(),
     experience: experienceRuleSchema.optional(),
+    /**
+     * A quién aplica: `mipyme` si es un umbral diferencial para mipymes (Decreto 1082, art. 2.2.1.2.4.2.18); si se
+     * omite, aplica a todos los proponentes (RF-048).
+     */
+    appliesTo: z.enum(["todos", "mipyme"]).optional(),
     /** Lotes a los que aplica; si se omite, aplica a todos. */
     lots: z.array(z.string().max(20)).max(50).optional(),
     /** El texto admite más de una lectura; la explicación va en `notes`. */
