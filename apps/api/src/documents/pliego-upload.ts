@@ -94,12 +94,13 @@ export class PliegoUploadService {
     if (!read.ok)
       return { kind: "rejected", reason: read.reason, message: PDF_REJECTION_MESSAGES[read.reason] };
 
-    await this.#store.save(sha256, request.bytes);
-
     // Reemplazo del pliego y numeración de adendas, atómicos: candado por proceso y transacción (SEC-103). Si la
     // inserción falla, el pliego anterior sigue ahí.
     const { row, replacedSha } = await this.#db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`licita:pliego:${process.id}`}))`);
+      // Candado por huella: guardar el archivo y registrar la fila no se cruzan con la limpieza de ese mismo PDF.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`licita:pdf:${sha256}`}))`);
+      await this.#store.save(sha256, request.bytes);
       const documentKey = await this.#nextKey(tx, process.id, request.role);
       const values = {
         processId: process.id,
@@ -126,13 +127,17 @@ export class PliegoUploadService {
     });
 
     // El PDF reemplazado se borra si ningún otro registro lo usa (minimización, Ley 1581; SEC-112).
+    // Se hace bajo el candado de esa huella, el mismo que toma una carga del mismo PDF desde otro proceso.
     if (replacedSha !== undefined && replacedSha !== sha256) {
-      const [stillUsed] = await this.#db
-        .select({ id: pliegoFiles.id })
-        .from(pliegoFiles)
-        .where(eq(pliegoFiles.sha256, replacedSha))
-        .limit(1);
-      if (!stillUsed) await this.#store.remove(replacedSha);
+      await this.#db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`licita:pdf:${replacedSha}`}))`);
+        const [stillUsed] = await tx
+          .select({ id: pliegoFiles.id })
+          .from(pliegoFiles)
+          .where(eq(pliegoFiles.sha256, replacedSha))
+          .limit(1);
+        if (!stillUsed) await this.#store.remove(replacedSha);
+      });
     }
     return { kind: "created", file: view(row) };
   }

@@ -58,6 +58,8 @@ export const processes = pgTable(
     /** `fecha_de_recepcion_de`: cierre de la recepción de ofertas. */
     closingAt: timestamp("closing_at", { withTimezone: true }),
     secopUrl: text("secop_url"),
+    /** Último intento de sincronizar los documentos desde SODA (caché, también de fallos; SEC-106). */
+    documentsSyncedAt: timestamp("documents_synced_at", { withTimezone: true }),
     /** Registro original de SODA, sin campos personales (LEG-19). */
     raw: jsonb("raw").notNull(),
     ...timestamps,

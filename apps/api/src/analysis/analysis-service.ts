@@ -17,6 +17,7 @@ import type {
 } from "@licita/domain";
 import { and, count, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import type { PliegoAnalyzer } from "../ai/pliego-analyzer.ts";
+import { safeErrorFields } from "../app.ts";
 import type { Database } from "../infra/db/client.ts";
 import { analyses, pliegoFiles, processes } from "../infra/db/schema.ts";
 
@@ -28,7 +29,11 @@ export interface AnalysisLimits {
 }
 
 export type StartResult =
-  | { readonly kind: "started" | "already-running"; readonly id: string; readonly status: AnalysisState }
+  | {
+      readonly kind: "started" | "already-running" | "existing";
+      readonly id: string;
+      readonly status: AnalysisState;
+    }
   | { readonly kind: "not-found" }
   | { readonly kind: "not-analyzable" }
   | { readonly kind: "no-pliego" }
@@ -48,6 +53,8 @@ export interface AnalysisView {
   readonly extraction: PliegoExtraction | null;
   readonly elements: readonly unknown[];
   readonly warnings: readonly string[];
+  /** Los PDF del proceso cambiaron después de este análisis (pliego reemplazado o adenda nueva). */
+  readonly stale: boolean;
   readonly compatibility: CompatibilityResult | null;
 }
 
@@ -72,6 +79,8 @@ export interface AnalysisServiceOptions {
   /** Perfil de la empresa con el que se calcula la compatibilidad (la empresa de ejemplo en el MVP). */
   readonly profile: () => Promise<CompanyProfile | null>;
   readonly now?: () => Date;
+  /** Registro de errores con campos seguros (nunca contenido del pliego ni del perfil; SEC-110). */
+  readonly logError?: (fields: Record<string, string>) => void;
 }
 
 export class AnalysisService {
@@ -107,6 +116,23 @@ export class AnalysisService {
 
     // Revisar «ya hay uno en curso» y el límite diario e insertar, todo de forma atómica: un candado de
     // transacción serializa los inicios, y el índice único parcial (migración 0005) es la última barrera.
+    // Mismos PDF y mismo prompt ya analizados: se devuelve ese análisis en vez de repetir el trabajo (SEC-109).
+    const shas = ordered.map((file) => file.sha256);
+    const [existing] = await db
+      .select({ id: analyses.id })
+      .from(analyses)
+      .where(
+        and(
+          eq(analyses.processId, process.id),
+          eq(analyses.status, "completado"),
+          eq(analyses.promptVersion, this.#options.analyzer.promptVersion),
+          sql`${analyses.pdfSha256s} = ${sql.param(shas)}::text[]`,
+        ),
+      )
+      .orderBy(desc(analyses.createdAt))
+      .limit(1);
+    if (existing) return { kind: "existing", id: existing.id, status: "completado" };
+
     const outcome = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext('licita:analyses:start'))`);
       const [active] = await tx
@@ -127,7 +153,9 @@ export class AnalysisService {
     if (outcome.kind !== "created") return outcome;
     const row = { id: outcome.id };
 
-    const run = this.#run(row.id, process.id, process.modality).finally(() => this.running.delete(row.id));
+    const run = this.#run(row.id, process.id, process.modality, shas).finally(() =>
+      this.running.delete(row.id),
+    );
     this.running.set(row.id, run);
     return { kind: "started", id: row.id, status: "en-cola" };
   }
@@ -150,6 +178,14 @@ export class AnalysisService {
       .limit(1);
     if (!row) return null;
     const { analysis } = row;
+    const current = await db
+      .select({ key: pliegoFiles.documentKey, sha256: pliegoFiles.sha256 })
+      .from(pliegoFiles)
+      .where(eq(pliegoFiles.processId, analysis.processId));
+    const currentShas = current
+      .sort((a, b) => (a.key === "pliego" ? -1 : b.key === "pliego" ? 1 : a.key.localeCompare(b.key)))
+      .map((file) => file.sha256);
+    const stale = currentShas.join(",") !== analysis.pdfSha256s.join(",");
     const extraction = (analysis.extraction ?? null) as PliegoExtraction | null;
     const elements = (analysis.elements ?? []) as { path: string; status: ElementStatus }[];
 
@@ -182,7 +218,15 @@ export class AnalysisService {
       completedAt: analysis.completedAt?.toISOString() ?? null,
       extraction,
       elements,
-      warnings: (analysis.warnings ?? []) as string[],
+      warnings: [
+        ...(stale
+          ? [
+              "Análisis desactualizado: los documentos del proceso cambiaron después de este análisis. Vuelva a analizar.",
+            ]
+          : []),
+        ...((analysis.warnings ?? []) as string[]),
+      ],
+      stale,
       compatibility,
     };
   }
@@ -221,7 +265,7 @@ export class AnalysisService {
     return used >= Math.min(limits.perCompanyPerDay, limits.globalPerDay);
   }
 
-  async #run(id: string, processId: string, modality: string): Promise<void> {
+  async #run(id: string, processId: string, modality: string, shas: readonly string[]): Promise<void> {
     const { db, analyzer } = this.#options;
     const finish = (values: Partial<typeof analyses.$inferInsert>) =>
       db
@@ -240,8 +284,14 @@ export class AnalysisService {
       const files = await db
         .select({ key: pliegoFiles.documentKey, sha256: pliegoFiles.sha256, pages: pliegoFiles.pages })
         .from(pliegoFiles)
-        .where(eq(pliegoFiles.processId, processId))
+        .where(and(eq(pliegoFiles.processId, processId), inArray(pliegoFiles.sha256, [...shas])))
         .orderBy(desc(pliegoFiles.documentKey));
+      // Si algún PDF registrado ya no está (se reemplazó en el intermedio), el análisis no corresponde: se
+      // marca interrumpido en vez de analizar otra cosa (SEC-104).
+      if (files.length !== shas.length) {
+        await finish({ status: "fallido", failureReason: "interrupted" });
+        return;
+      }
       const documents = files
         .sort((a, b) => (a.key === "pliego" ? -1 : b.key === "pliego" ? 1 : a.key.localeCompare(b.key)))
         .map((file) => ({ key: file.key, sha256: file.sha256, pages: file.pages as PliegoPage[] }));
@@ -266,7 +316,8 @@ export class AnalysisService {
         usage: outcome.usage,
         fromCache: outcome.fromCache,
       });
-    } catch {
+    } catch (error) {
+      this.#options.logError?.({ analysisId: id, ...safeErrorFields(error) });
       await finish({ status: "fallido", failureReason: "provider-error" }).catch(() => undefined);
     }
   }

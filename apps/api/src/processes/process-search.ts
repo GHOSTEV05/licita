@@ -226,6 +226,7 @@ export async function getProcessDetail(db: Database, portfolioId: string) {
     publishedAt: process.publishedAt?.toISOString() ?? null,
     closingAt: process.closingAt?.toISOString() ?? null,
     secopUrl: process.secopUrl,
+    documentsSyncedAt: process.documentsSyncedAt?.toISOString() ?? null,
     documents: uniqueDocuments.map((document) => ({
       id: document.id,
       fileName: document.fileName,

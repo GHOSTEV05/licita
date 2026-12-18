@@ -48,6 +48,10 @@ const analysisService = new AnalysisService({
     perCompanyPerDay: config.limits.analysesPerCompanyPerDay,
     globalPerDay: config.limits.analysesGlobalPerDay,
   },
+  // Solo campos seguros (tipo y códigos del error, id del análisis): nunca contenido del pliego (SEC-110).
+  logError: (fields) => {
+    console.error(JSON.stringify({ msg: "análisis fallido", ...fields }));
+  },
   profile: async () => {
     const result = await profileService.get(SAMPLE_COMPANY_ID);
     return result.kind === "ok" ? result.view.profile : null;

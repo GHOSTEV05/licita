@@ -121,6 +121,8 @@ export async function syncProcessDocuments(
     .limit(1);
   if (!process) return 0;
 
+  // Se marca el intento antes de consultar: si SODA falla, no se reintenta en cada visita (caché negativa).
+  await db.update(processes).set({ documentsSyncedAt: new Date() }).where(eq(processes.id, process.id));
   const year = (process.publishedAt ?? new Date()).getFullYear();
   let count = 0;
   for (const row of await documentsOfProcess(client, portfolioId, year)) {

@@ -191,7 +191,14 @@ describe.skipIf(!isTestDatabase)("búsqueda de procesos (integración, F4-T07)",
     expect(detail.json<{ documents: unknown[] }>().documents).toHaveLength(1);
 
     await app.inject({ method: "GET", url: "/processes/CO1.BDOS.2" });
-    expect(synced).toEqual(["CO1.BDOS.2"]);
+    // Ambos se sincronizan: nunca se había intentado (el 1 para ver adendas nuevas, el 2 porque no tiene).
+    expect(synced).toEqual(["CO1.BDOS.1", "CO1.BDOS.2"]);
+
+    // Con un intento reciente no se vuelve a consultar SODA en cada visita (SEC-106).
+    await handle.db.execute(sql`update processes set documents_synced_at = now()`);
+    await app.inject({ method: "GET", url: "/processes/CO1.BDOS.1" });
+    await app.inject({ method: "GET", url: "/processes/CO1.BDOS.2" });
+    expect(synced).toHaveLength(2);
     expect((await app.inject({ method: "GET", url: "/processes/CO1.BDOS.404" })).statusCode).toBe(404);
   });
 });

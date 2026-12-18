@@ -98,6 +98,8 @@ export async function documentsOfProcess(
       select: DOCUMENT_COLUMNS.join(","),
       where: `proceso = ${soqlString(portfolioId)}`,
       order: "id_documento",
+      // Tope de filas por conjunto: un proceso real tiene decenas de documentos (SEC-106).
+      maxRows: 500,
     });
     result.push(...rows);
   }

@@ -22,6 +22,8 @@ export function registerAnalysisRoutes(app: FastifyInstance, service: AnalysisSe
         case "started":
         case "already-running":
           return reply.code(202).send({ id: result.id, status: result.status });
+        case "existing":
+          return reply.code(200).send({ id: result.id, status: result.status, reused: true });
         case "not-found":
           return reply.code(404).send({ error: "NOT_FOUND", message: "No existe ese proceso." });
         case "not-analyzable":

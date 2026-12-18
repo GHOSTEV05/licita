@@ -174,7 +174,10 @@ describe.skipIf(!isTestDatabase)("API del análisis (integración)", () => {
 
     expect((await start(app)).statusCode).toBe(202);
     await Promise.all(service.running.values());
-    expect((await start(app)).statusCode).toBe(429);
+    // Mismos PDF y mismo prompt: devuelve el análisis existente sin contar contra el límite (SEC-109).
+    const again = await start(app);
+    expect(again.statusCode).toBe(200);
+    expect(again.json()).toMatchObject({ reused: true, status: "completado" });
     await app.close();
   });
 

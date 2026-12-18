@@ -1,0 +1,1 @@
+ALTER TABLE "processes" ADD COLUMN "documents_synced_at" timestamp with time zone;
