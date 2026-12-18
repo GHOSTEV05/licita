@@ -86,8 +86,8 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 
 - [x] **F2-T01** arc42 secciones 1-5 (objetivos, restricciones, contexto, estrategia de solución, bloques) en `docs/arquitectura/arc42.md`. dep: F1-T08 *(2026-12-18: incluye C4 nivel 3 de la API y 6 diferencias diagrama-código anotadas en §5.6)*
 - [ ] **F2-T04** Escenarios de calidad ISO/IEC 25010 (arc42 §10): precisión de extracción, latencia de análisis, costo por pliego, disponibilidad, seguridad multi-tenant. dep: F2-T01
-- [ ] **F2-T06** Matriz OWASP ASVS L2 aplicable + OWASP Top 10 en `docs/seguridad/asvs-l2.md`. dep: F2-T05
-- [ ] **F2-T07** OWASP Top 10 for LLM completo: riesgos y controles (prompt injection indirecta en pliegos, aislamiento de tenants) en `docs/seguridad/owasp-llm-top10.md`. dep: F2-T05
+- [x] **F2-T06** Matriz OWASP ASVS L2 aplicable + OWASP Top 10 en `docs/seguridad/asvs-l2.md`. dep: F2-T05 *(2026-12-18)*
+- [x] **F2-T07** OWASP Top 10 for LLM completo: riesgos y controles (prompt injection indirecta en pliegos, aislamiento de tenants) en `docs/seguridad/owasp-llm-top10.md`. dep: F2-T05 *(2026-12-18)*
 - [ ] **F2-T08** Gestión de riesgos de IA (referencia ISO/IEC 42001 + NIST AI RMF: gobernar, mapear, medir, gestionar) en `docs/ia/gestion-riesgos-ia.md`. dep: F2-T07
 - [ ] **F2-T09** Estrategia de pruebas ISO/IEC/IEEE 29119 en `docs/calidad/estrategia-pruebas.md`. dep: F2-T04
 - [ ] **F2-T10** Contrato API OpenAPI 3.1 en `docs/api/openapi.yaml` (puede generarse desde los esquemas de Fastify). dep: F2-T03
