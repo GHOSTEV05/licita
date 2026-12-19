@@ -24,26 +24,37 @@ export {
   LEGAL_FACTOR_LIMITS,
   MAX_QUOTE_LENGTH,
   MIN_QUOTE_LENGTH,
+  REDACTED,
   REQUIREMENT_TYPES,
   SCORING_FACTOR_TYPES,
   citationSchema,
   legalFactorWarnings,
   pliegoExtractionSchema,
+  redactContactData,
+  redactExtractionFreeText,
   requirementSchema,
 } from "./extraction.ts";
 export type { Citation, PliegoExtraction, Requirement, ScheduleEntry, ScoringFactor } from "./extraction.ts";
 export {
+  PreparedDocuments,
   QUOTE_PART_LIMITS,
   findNumber,
   normalizeForCitation,
+  prepareDocuments,
   quoteMentionsNumber,
   quoteParts,
   verifyCitation,
 } from "./citations.ts";
-export type { CitationCheck, NumberMatch, NumberMatchOptions } from "./citations.ts";
-export { groundingIssues } from "./grounding.ts";
+export type {
+  CitationCheck,
+  DocumentPages,
+  NumberMatch,
+  NumberMatchOptions,
+  VerifyOptions,
+} from "./citations.ts";
+export { MIPYME_WORDS, groundingIssues } from "./grounding.ts";
 export type { GroundingIssue } from "./grounding.ts";
-export { SMMLV_BY_YEAR, computeCompatibility } from "./compatibility.ts";
+export { MAX_CONTRACT_COMBINATIONS, SMMLV_BY_YEAR, computeCompatibility } from "./compatibility.ts";
 export type {
   CompatibilityInput,
   CompatibilityResult,

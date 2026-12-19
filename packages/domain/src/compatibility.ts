@@ -7,12 +7,22 @@
  * - La **habilitación** (cumple / no cumple) va separada del **puntaje legal estimado** (RF-042), que es parcial:
  *   no incluye precio ni calidad (RF-043).
  * - «Qué te falta» ordena: no cumple, requiere documento, no determinable y factores legales no obtenidos (RF-044).
+ * - Falla cerrado (SEC-101, OWASP LLM01/LLM09): sin requisitos aplicables, o sin alguna de las categorías básicas
+ *   (jurídico, financiero, experiencia), la habilitación queda «por confirmar» con un aviso; ningún requisito se
+ *   descarta en silencio: los que no aplican a la empresa se devuelven con el veredicto `no-aplica` y su cita.
  */
+import { normalizeForCitation } from "./citations.ts";
 import { isMipyme } from "./company-profile.ts";
 import type { CompanyProfile } from "./company-profile.ts";
 import type { Citation, PliegoExtraction, Requirement, ScoringFactor } from "./extraction.ts";
+import { MIPYME_WORDS } from "./grounding.ts";
 
-export type Verdict = "cumple" | "no-cumple" | "requiere-documento" | "no-determinable";
+/**
+ * Veredicto de un requisito. `no-aplica`: el pliego no se lo exige a esta empresa (p. ej. un umbral diferencial
+ * para mipymes y la empresa es grande, o el umbral general que el diferencial reemplaza). Se muestra con su
+ * explicación y su cita, pero no cuenta para la habilitación ni para «qué te falta».
+ */
+export type Verdict = "cumple" | "no-cumple" | "requiere-documento" | "no-determinable" | "no-aplica";
 export type ElementStatus = "verified" | "citation-only" | "unverified";
 
 export interface RequirementVerdict {
@@ -41,7 +51,11 @@ export interface LegalFactorScore {
 
 export interface CompatibilityResult {
   readonly eligibility: {
-    /** `no-habilitado` si algún requisito no se cumple; `por-confirmar` si quedan pendientes; si no, `habilitado`. */
+    /**
+     * `no-habilitado` si algún requisito no se cumple; `por-confirmar` si quedan pendientes, no hay requisitos
+     * aplicables o falta alguna categoría básica (jurídico, financiero, experiencia); si no, `habilitado`. Los
+     * requisitos `no-aplica` no cuentan.
+     */
     readonly status: "habilitado" | "no-habilitado" | "por-confirmar";
     readonly requirements: readonly RequirementVerdict[];
   };
@@ -168,16 +182,72 @@ function indicatorVerdict(requirement: Requirement, profile: CompanyProfile): Ve
   };
 }
 
-/** Subconjuntos de hasta `max` elementos (para elegir contratos); acotado para no explotar. */
+/**
+ * Tope de combinaciones de contratos que se evalúan exhaustivamente (SEC-102). 🟡 PROVISIONAL: 2.000; por encima,
+ * se usa un algoritmo voraz (`greedyCover`), que puede no encontrar la mejor combinación: en ese caso un resultado
+ * insuficiente queda «No determinable» (nunca «No cumple» sin haberlo comprobado).
+ */
+export const MAX_CONTRACT_COMBINATIONS = 2_000;
+
+/** Número de subconjuntos de 1 a `max` elementos de `n`, o `limit + 1` si lo supera (sin desbordarse). */
+function subsetCount(n: number, max: number, limit: number): number {
+  let total = 0;
+  let combinations = 1;
+  for (let k = 1; k <= Math.min(n, max); k++) {
+    combinations = (combinations * (n - k + 1)) / k;
+    total += combinations;
+    if (total > limit) return limit + 1;
+  }
+  return total;
+}
+
+/** Subconjuntos de hasta `max` elementos (para elegir contratos); solo se usa bajo `MAX_CONTRACT_COMBINATIONS`. */
 function subsets<T>(items: readonly T[], max: number): T[][] {
   const result: T[][] = [];
   const walk = (start: number, current: T[]) => {
     if (current.length > 0) result.push([...current]);
-    if (current.length === max || result.length > 20_000) return;
+    if (current.length === max || result.length > MAX_CONTRACT_COMBINATIONS) return;
     for (let i = start; i < items.length; i++) walk(i + 1, [...current, items[i] as T]);
   };
   walk(0, []);
   return result;
+}
+
+interface EligibleContract {
+  readonly label: string;
+  readonly value: number;
+  readonly classes: readonly string[];
+}
+
+const byValue = (a: EligibleContract, b: EligibleContract) => b.value - a.value;
+
+/**
+ * Voraz para «todas las clases» con demasiadas combinaciones: primero cubre las clases (en cada paso, el contrato
+ * que cubre más clases pendientes y, a igualdad, el de mayor valor) y luego llena los cupos con los contratos de
+ * mayor valor. Si no logra cubrir las clases con `max` contratos, devuelve `undefined`.
+ */
+function greedyCover(
+  eligible: readonly EligibleContract[],
+  max: number,
+  required: readonly string[],
+): EligibleContract[] | undefined {
+  const chosen: EligibleContract[] = [];
+  const pending = new Set(required);
+  const rest = [...eligible].sort(byValue);
+  while (pending.size > 0 && chosen.length < max) {
+    let best: { index: number; gain: number } | undefined;
+    rest.forEach((contract, index) => {
+      const gain = new Set(contract.classes.filter((c) => pending.has(c))).size;
+      if (gain > 0 && (!best || gain > best.gain)) best = { index, gain };
+    });
+    if (!best) break;
+    const [picked] = rest.splice(best.index, 1);
+    if (!picked) break;
+    chosen.push(picked);
+    for (const c of picked.classes) pending.delete(c);
+  }
+  if (pending.size > 0) return undefined;
+  return [...chosen, ...rest.slice(0, max - chosen.length)];
 }
 
 function experienceVerdict(
@@ -224,15 +294,35 @@ function experienceVerdict(
   }
 
   const max = rule.maxContracts ?? eligible.length;
-  const covers = (set: typeof eligible) =>
-    rule.classMatch === "any" || required.every((code) => set.some((c) => c.classes.includes(code)));
-  const total = (set: typeof eligible) => set.reduce((sum, c) => sum + c.value, 0);
-  const candidates = subsets(eligible, max).filter(covers);
-  const best = candidates.sort((a, b) => total(b) - total(a))[0];
-  const describe = (set: typeof eligible) =>
+  const total = (set: readonly EligibleContract[]) => set.reduce((sum, c) => sum + c.value, 0);
+  const distinct = [...new Set(required)];
+  // «any»: cualquier conjunto sirve, así que lo óptimo son los `max` contratos de mayor valor (exacto). «all»:
+  // búsqueda exhaustiva hasta MAX_CONTRACT_COMBINATIONS y, por encima, voraz (SEC-102).
+  let best: EligibleContract[] | undefined;
+  let exhaustive = true;
+  if (rule.classMatch === "any") {
+    best = [...eligible].sort(byValue).slice(0, max);
+  } else if (subsetCount(eligible.length, max, MAX_CONTRACT_COMBINATIONS) <= MAX_CONTRACT_COMBINATIONS) {
+    const covers = (set: readonly EligibleContract[]) =>
+      distinct.every((code) => set.some((c) => c.classes.includes(code)));
+    best = subsets(eligible, max)
+      .filter(covers)
+      .sort((a, b) => total(b) - total(a))[0];
+  } else {
+    exhaustive = false;
+    best = greedyCover(eligible, max, distinct);
+  }
+  const describe = (set: readonly EligibleContract[]) =>
     set.map((c) => `${c.label} (${c.classes.join(", ")}, ${num(c.value)} SMMLV)`).join("; ");
+  const tooMany = `Hay demasiadas combinaciones de contratos (más de ${num(MAX_CONTRACT_COMBINATIONS)}) para evaluarlas todas`;
 
   if (!best) {
+    if (!exhaustive) {
+      return {
+        verdict: "no-determinable",
+        explanation: `${tooMany} y la búsqueda aproximada no cubrió las clases exigidas (${required.join(", ")}) con máximo ${String(max)} contratos; revíselo manualmente.`,
+      };
+    }
     return {
       verdict: "no-cumple",
       explanation: `Con máximo ${String(max)} contratos no se cubren todas las clases exigidas (${required.join(", ")}).`,
@@ -241,6 +331,13 @@ function experienceVerdict(
   }
   const sum = total(best);
   const basis = rule.valueBasis === "smmlv" ? "" : ` (${num(rule.minValue * 100)} % del presupuesto)`;
+  if (sum < requiredSmmlv && !exhaustive) {
+    return {
+      verdict: "no-determinable",
+      explanation: `${tooMany}; la mejor encontrada suma ${num(sum)} SMMLV y se exigen ${num(requiredSmmlv)} SMMLV${basis}. Revíselo manualmente.`,
+      profileData: describe(best),
+    };
+  }
   if (sum >= requiredSmmlv) {
     return {
       verdict: "cumple",
@@ -291,16 +388,60 @@ function requirementVerdict(
   }
 }
 
-/** Mismo indicador con umbral general y umbral para mipymes: a una mipyme se le aplica el diferencial (RF-048). */
-function applicableRequirements(requirements: readonly Requirement[], mipyme: boolean): Requirement[] {
-  const differential = new Set(
-    requirements.filter((r) => r.appliesTo === "mipyme" && r.rule).map((r) => r.rule?.indicator),
-  );
-  return requirements.filter((r) => {
-    if (r.appliesTo === "mipyme") return mipyme;
-    if (mipyme && r.rule && differential.has(r.rule.indicator)) return false;
-    return true;
+/**
+ * Requisitos que el pliego **no** le exige a esta empresa, por índice, con la explicación (RF-048; SEC-101).
+ *
+ * Un requisito `appliesTo: "mipyme"` es un umbral diferencial solo si está `verified` (el anclaje exige que una
+ * cita verificada mencione a las mipymes) y su cita lo dice (mipyme, micro, pequeña, mediana). Entonces:
+ * - a una empresa que no es mipyme no le aplica;
+ * - a una mipyme se le aplica y reemplaza al umbral general del mismo indicador.
+ * Si no está anclado, se evalúa como cualquier otro requisito (falla cerrado: que el modelo lo marque «solo para
+ * mipymes» no basta para quitarlo de en medio).
+ */
+function notApplicable(
+  requirements: readonly Requirement[],
+  mipyme: boolean,
+  statusOf: (index: number) => ElementStatus,
+): Map<number, string> {
+  const isDifferential = (r: Requirement, index: number) =>
+    r.appliesTo === "mipyme" &&
+    statusOf(index) === "verified" &&
+    r.citations.some((c) => MIPYME_WORDS.test(normalizeForCitation(c.quote)));
+  const result = new Map<number, string>();
+  const replacing = new Map<string, string>();
+  requirements.forEach((r, index) => {
+    if (!isDifferential(r, index)) return;
+    if (!mipyme) {
+      result.set(
+        index,
+        "Umbral diferencial para mipymes: según el pliego, no aplica a su empresa (no es mipyme).",
+      );
+    } else if (r.rule && !replacing.has(r.rule.indicator)) {
+      replacing.set(r.rule.indicator, r.id);
+    }
   });
+  requirements.forEach((r, index) => {
+    const replacedBy = r.rule && r.appliesTo !== "mipyme" ? replacing.get(r.rule.indicator) : undefined;
+    if (replacedBy !== undefined) {
+      result.set(
+        index,
+        `Umbral general: a su empresa, como mipyme, se le aplica el umbral diferencial ${replacedBy} del pliego.`,
+      );
+    }
+  });
+  return result;
+}
+
+/** Categorías que todo pliego trae; si el análisis no encontró alguna, la habilitación no puede ser «habilitado». */
+const BASIC_CATEGORIES = [
+  ["juridico", "jurídicos"],
+  ["financiero", "financieros"],
+  ["experiencia", "de experiencia"],
+] as const;
+
+/** «a», «a ni b», «a, b ni c». */
+function joinWithNi(items: readonly string[]): string {
+  return items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} ni ${items.at(-1) ?? ""}`;
 }
 
 function legalFactors(
@@ -374,6 +515,7 @@ const ORDER: Record<Verdict, number> = {
   "requiere-documento": 1,
   "no-determinable": 2,
   cumple: 3,
+  "no-aplica": 4,
 };
 
 export function computeCompatibility(input: CompatibilityInput): CompatibilityResult {
@@ -386,30 +528,30 @@ export function computeCompatibility(input: CompatibilityInput): CompatibilityRe
   const budgetCop = budgetVerified ?? process.budgetCop;
   const smmlvCop = process.smmlvCop ?? SMMLV_BY_YEAR[process.publicationYear];
 
-  const indexed = extraction.requirements.map((requirement, index) => ({ requirement, index }));
-  const applicable = new Set(applicableRequirements(extraction.requirements, mipyme));
-  const requirements: RequirementVerdict[] = indexed
-    .filter(({ requirement }) => applicable.has(requirement))
-    .map(({ requirement, index }) => {
-      const citation = requirement.citations[0];
-      return {
-        id: requirement.id,
-        type: requirement.type,
-        description: requirement.description,
-        ...requirementVerdict(
-          requirement,
-          statusOf(`requirements.${String(index)}`),
-          profile,
-          budgetCop,
-          smmlvCop,
-        ),
-        ...(citation ? { citation } : {}),
-      };
-    });
+  const requirementStatus = (index: number) => statusOf(`requirements.${String(index)}`);
+  const excluded = notApplicable(extraction.requirements, mipyme, requirementStatus);
+  const requirements: RequirementVerdict[] = extraction.requirements.map((requirement, index) => {
+    const citation = requirement.citations[0];
+    const reason = excluded.get(index);
+    return {
+      id: requirement.id,
+      type: requirement.type,
+      description: requirement.description,
+      ...(reason !== undefined
+        ? { verdict: "no-aplica" as const, explanation: reason }
+        : requirementVerdict(requirement, requirementStatus(index), profile, budgetCop, smmlvCop)),
+      ...(citation ? { citation } : {}),
+    };
+  });
 
-  const eligibilityStatus = requirements.some((r) => r.verdict === "no-cumple")
+  // Falla cerrado (SEC-101): solo cuentan los requisitos que aplican, y deben estar las categorías básicas.
+  const evaluated = requirements.filter((r) => r.verdict !== "no-aplica");
+  const absent = BASIC_CATEGORIES.filter(([type]) => !evaluated.some((r) => r.type === type)).map(
+    ([, label]) => label,
+  );
+  const eligibilityStatus = evaluated.some((r) => r.verdict === "no-cumple")
     ? "no-habilitado"
-    : requirements.some((r) => r.verdict !== "cumple")
+    : evaluated.length === 0 || absent.length > 0 || evaluated.some((r) => r.verdict !== "cumple")
       ? "por-confirmar"
       : "habilitado";
 
@@ -429,7 +571,7 @@ export function computeCompatibility(input: CompatibilityInput): CompatibilityRe
   const deduction = profile.scoringAttributes.finesLastYear ? Math.round(totalPoints * 0.02 * 100) / 100 : 0;
 
   const missing = [
-    ...[...requirements]
+    ...evaluated
       .filter((r) => r.verdict !== "cumple")
       .sort((a, b) => ORDER[a.verdict] - ORDER[b.verdict])
       .map((r) => {
@@ -437,7 +579,7 @@ export function computeCompatibility(input: CompatibilityInput): CompatibilityRe
           "no-cumple": "No cumple",
           "requiere-documento": "Requiere documento",
           "no-determinable": "No determinable",
-        }[r.verdict as Exclude<Verdict, "cumple">];
+        }[r.verdict as Exclude<Verdict, "cumple" | "no-aplica">];
         return {
           text: `${label}: ${r.description}${r.gap ? ` (${r.gap})` : ""}.`,
           ...(r.citation ? { citation: r.citation } : {}),
@@ -459,6 +601,13 @@ export function computeCompatibility(input: CompatibilityInput): CompatibilityRe
   ];
 
   const warnings: string[] = [];
+  if (evaluated.length === 0) {
+    warnings.push(
+      "El análisis no encontró requisitos habilitantes que apliquen a su empresa; revíselos en el pliego.",
+    );
+  } else if (absent.length > 0) {
+    warnings.push(`El análisis no encontró requisitos ${joinWithNi(absent)}; revíselos en el pliego.`);
+  }
   if (process.isSpecialRegime) {
     warnings.push(
       "Proceso de régimen especial: la entidad no se rige por el Decreto 1082. Licita solo aplica las reglas que el pliego cita; confirme los factores legales en el documento.",

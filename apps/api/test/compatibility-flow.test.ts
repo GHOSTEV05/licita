@@ -46,7 +46,13 @@ describe("recalcular la compatibilidad al editar el perfil (RF-045)", () => {
         process: { publicationYear: 2025 },
       });
 
-    expect(compatibility(2.1).eligibility.status).toBe("habilitado");
+    // Cumple la liquidez, pero el análisis no trae requisitos jurídicos ni de experiencia: falla cerrado (SEC-101).
+    const passing = compatibility(2.1);
+    expect(passing.eligibility.requirements.map((r) => r.verdict)).toEqual(["cumple"]);
+    expect(passing.eligibility.status).toBe("por-confirmar");
+    expect(passing.warnings).toContain(
+      "El análisis no encontró requisitos jurídicos ni de experiencia; revíselos en el pliego.",
+    );
     expect(compatibility(1.2).eligibility.status).toBe("no-habilitado");
     expect(llm.calls).toHaveLength(1);
   });
