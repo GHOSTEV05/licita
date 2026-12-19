@@ -242,7 +242,7 @@ PDF del pliego (no confiable) ──► pdf.js en worker ──► texto por pá
 2. **Cita real fuera de contexto**: un umbral verdadero del pliego, pero de otra sección (p. ej. el de mipymes o el de un lote distinto). El anclaje por tramo de indicador lo reduce, pero no lo elimina.
 3. Las **descripciones** y notas del modelo no se verifican.
 4. La regla «al menos una cita verificada» es 🟡 y no se ha calibrado con pliegos reales.
-5. Falta el SMMLV de 2026 en `SMMLV_BY_YEAR`: la experiencia en porcentaje del presupuesto de procesos de 2026 queda «No determinable» (falla cerrado, pero resta utilidad).
+5. El SMMLV de 2026 ($1.750.905, Decreto 1469 de 2025) ya está en `SMMLV_BY_YEAR` (rama `fix/smmlv-2026`). Cada año nuevo debe agregarse desde su decreto: sin él, la experiencia en porcentaje del presupuesto queda «No determinable» (falla cerrado).
 6. Sin evals con la API real: no hay medida de exactitud ni de exhaustividad (F5-T08 pendiente; las corridas reales esperan los créditos de ADR-0028).
 
 **Pendientes**
@@ -252,7 +252,7 @@ PDF del pliego (no confiable) ──► pdf.js en worker ──► texto por pá
 | Evals de exactitud **y exhaustividad** de campos y citas sobre el mini conjunto dorado | F5-T08 |
 | Aviso visible de que el resultado es una **estimación** y prevalece el pliego (LEG-25), con «por confirmar» explicado | F6-T04; texto legal en F7-T05 |
 | Detector de cobertura (ver LLM01) | Propuesta (sin tarea) |
-| Agregar el SMMLV de 2026 desde el decreto oficial | F5-T07 (seguimiento anotado en el PLAN) |
+| Agregar el SMMLV de cada año nuevo desde su decreto (2027 a finales de diciembre de 2026) | Seguimiento anual; 2026 hecho en `fix/smmlv-2026` |
 
 ### LLM10: Consumo sin límite
 
