@@ -88,12 +88,17 @@ export interface ProcessContext {
 
 /**
  * Salario mínimo mensual legal vigente por año (decretos anuales del Gobierno). ⚠ Solo los años confirmados:
- * el de 2026 debe agregarse (o pasarse en `smmlvCop`) desde el decreto oficial; sin él, la experiencia exigida
- * como porcentaje del presupuesto queda «No determinable».
+ * cada año nuevo debe agregarse (o pasarse en `smmlvCop`) desde el decreto oficial; sin él, la experiencia
+ * exigida como porcentaje del presupuesto queda «No determinable».
+ * - 2024: Decreto 2292 de 2023.
+ * - 2025: Decreto 1572 de 2024.
+ * - 2026: Decreto 1469 de 2025 (incremento del 23 %); mientras estuvo suspendido, lo fijó transitoriamente el
+ *   Decreto 0159 de 2026 por el mismo valor.
  */
 export const SMMLV_BY_YEAR: Readonly<Record<number, number>> = {
   2024: 1_300_000,
   2025: 1_423_500,
+  2026: 1_750_905,
 };
 
 const NORMS: Record<string, string> = {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeCompatibility } from "../src/index.ts";
+import { SMMLV_BY_YEAR, computeCompatibility } from "../src/index.ts";
 import type { CompanyProfile, ElementStatus, PliegoExtraction, Requirement } from "../src/index.ts";
 
 const cite = (page: number) => [
@@ -205,10 +205,23 @@ describe("computeCompatibility (F5-T07)", () => {
       extraction,
       elementStatus: allVerified(extraction),
       profile,
-      process: { publicationYear: 2026 },
+      process: { publicationYear: 2027 },
     });
     expect(verdictOf(result, "R-03")).toMatchObject({ verdict: "no-determinable" });
     expect(verdictOf(result, "R-03")?.explanation).toContain("SMMLV");
+  });
+
+  it("convierte el presupuesto con el SMMLV de 2026 (Decreto 1469 de 2025: $1.750.905)", () => {
+    expect(SMMLV_BY_YEAR[2026]).toBe(1_750_905);
+    // 50 % de 711.750.000 / 1.750.905 = 203,25 SMMLV; el contrato 1 (300 SMMLV) basta.
+    const result = computeCompatibility({
+      extraction,
+      elementStatus: allVerified(extraction),
+      profile,
+      process: { publicationYear: 2026 },
+    });
+    expect(verdictOf(result, "R-03")).toMatchObject({ verdict: "cumple" });
+    expect(verdictOf(result, "R-03")?.explanation).toContain("se exigen 203,25 SMMLV (50 % del presupuesto)");
   });
 
   it("aplica a una mipyme el umbral diferencial del pliego y no descarta nada en silencio (RF-048)", () => {
