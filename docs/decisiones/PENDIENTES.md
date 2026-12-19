@@ -37,12 +37,43 @@ Decisiones 🔴 **BLOQUEANTES** que solo Santiago puede tomar. Para responder: e
 | D-029 | Datos reales en el video y las capturas de la demo | B — Procesos reales con nombres difuminados | F9-T02, F9-T03 | ✅ [ADR-0030](adr/0030-demo-procesos-reales-nombres-difuminados.md) |
 | D-030 | Aislamiento de pliegos y análisis entre empresas | C — Híbrido: por empresa, caché de extracción por huella | F3-T06, F6-T07 | ✅ [ADR-0031](adr/0031-aislamiento-por-empresa-cache-por-huella.md) |
 | D-031 | Ejecución asíncrona del análisis al desplegar | B — Cola en PostgreSQL con trabajador separado | F3-T07, F2-T11 | ✅ [ADR-0032](adr/0032-cola-postgresql-con-trabajador.md) |
+| D-032 | Entrevistas de validación de las personas | Recomendación: A — notas anonimizadas sin grabación, con consentimiento verbal | Validación de S-P-01 a S-P-19 (insumo de F1-T07 y F1-T09) | ⏳ |
 
 ---
 
 ## Pendientes
 
-No hay decisiones pendientes.
+### D-032 — Cómo se hacen las entrevistas de validación de las personas
+
+- **Estado:** ⏳ Pendiente
+- **Fecha:** 2026-12-19
+- **Categoría:** legal
+- **Bloquea:** la validación de los supuestos S-P-01 a S-P-19 de [personas.md](../requisitos/personas.md#8-supuestos-por-validar-con-entrevistas) (sin tarea propia en el plan); insumo para F1-T07 y F1-T09
+
+**Contexto**
+[personas.md](../requisitos/personas.md) (F1-T05) describe tres arquetipos ficticios: gerente de pyme, analista de licitaciones y consultora. Tiene 19 supuestos que solo se validan hablando con usuarios reales: tiempos de lectura de un pliego, cómo deciden presentarse, cuánto confían en la IA y cuánto pagarían.
+
+Entrevistar es un **tratamiento nuevo de datos personales**: nombre, cargo, empresa y opiniones de los entrevistados (Ley 1581 de 2012). Hay que decidir cómo se recogen y se guardan antes de la primera entrevista. Si no se decide, las personas y las metas de éxito siguen siendo supuestos, y el SRS completo (F1-T09) se prioriza sin evidencia de usuarios.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Notas sin grabación**, anonimizadas al escribirlas, con consentimiento verbal y sin guardar contactos en el repositorio | Mínimo tratamiento: no queda ningún dato personal en el repositorio ni en servicios externos | Menos detalle y sin cita textual; depende de la toma de notas | Sin costo; reversible |
+| B | **Encuesta anónima en línea** | Más respuestas y datos comparables | Requiere una herramienta externa (posible nuevo encargado y su política de datos); respuestas superficiales | Gratis o de bajo costo según la herramienta; reversible |
+| C | **Grabación con autorización escrita** | Máximo detalle; citas textuales para el portafolio | Exige aviso de privacidad, autorización, almacenamiento seguro y política de retención; intimida a algunos entrevistados | Trabajo legal y de almacenamiento; difícil de revertir una vez grabado |
+
+**Recomendación de Claude:** **A**, porque basta para validar los supuestos con 5 a 8 entrevistas y casi no trata datos personales. Para hacerlo práctico, propongo:
+* un guion corto con las preguntas de la §8 de personas.md;
+* una frase de consentimiento verbal al inicio;
+* notas con códigos (E-01, E-02…) en lugar de nombres.
+
+Si más adelante se quiere una muestra más grande, se agrega B con una herramienta cuya política de datos se haya revisado.
+
+**Decisión de Santiago:**
+<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+
+---
 
 ## Provisionales 🟡
 
@@ -57,6 +88,8 @@ Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuan
 | 2026-12-18 | Tope de combinaciones de contratos | 2.000 combinaciones; con «any» se toman los N de mayor valor; con «all» y más combinaciones, voraz, y si el voraz no alcanza el veredicto es «no determinable» (nunca «no cumple») | `packages/domain/src/compatibility.ts` (`MAX_CONTRACT_COMBINATIONS`, SEC-102) | Si aparecen perfiles con muchos contratos |
 | 2026-12-18 | Tamaño máximo del PDF en la web | `PLIEGO_MAX_BYTES` = 30 MB, igual que PDF_MAX_BYTES de la API (que lo vuelve a validar) | `apps/web/src/features/process/upload-guard.ts` (F6-T04) | Si cambia el límite de la API |
 | 2026-12-18 | Consulta del estado del análisis | Cada 3 s, máximo 200 consultas (unos 10 min) | `apps/web/src/features/process/analysis-panel.tsx` (F6-T04) | Al medir la duración real con la API ([ADR-0028](adr/0028-presupuesto-api-claude-tope-prepago.md)) |
+| 2026-12-19 | Persona principal para el diseño de la interfaz | La analista de licitaciones (persona A), porque ejecuta CU-02 a CU-07; la gerente consume el resultado | [personas.md §1](../requisitos/personas.md#1-resumen-de-las-personas) | Tras las entrevistas (D-032) |
+| 2026-12-19 | Metas de los criterios de éxito de las personas | Las de personas.md §2.8, §3.8 y §4.8, sin línea base | [personas.md](../requisitos/personas.md) | Tras las entrevistas (D-032) y el piloto |
 | 2026-12-15 | Filtro del sector TI | Segmento UNSPSC 43 completo y familias 8111 y 8116 del 81 (no el 81 completo), más revisión del objeto por palabras clave | `packages/domain/src/unspsc.ts` (`IT_FAMILIES_81`), aplicado en F4-T04; evidencia en `evals/mini/seleccion.md` (en la primera ingesta real, 65 de 300 procesos del segmento 81 quedaron fuera) | Con el mini conjunto dorado o si aparecen procesos de TI descartados |
 | 2026-12-15 | Conjunto dorado: ubicación y formato | Carpeta privada `../licita-evals/` (o `LICITA_EVALS_DIR`); anotaciones JSON `formatVersion: 1`; pre-anotación de Claude permitida con verificación humana y marcada como `preanotada-verificada` | `evals/README.md`, `evals/guia-anotacion.md` | Al hacer F5-T02 (esquema de extracción) |
 | 2026-12-14 | Base de datos local de la demo | Contenedor `pgvector/pgvector:pg18` en `127.0.0.1:55432` (el 5432 lo usa otro PostgreSQL de la máquina), usuario y contraseña `licita` solo para desarrollo; cliente `postgres` (postgres.js) con Drizzle | `docker-compose.yml`, `apps/api/src/config.ts` | Al desplegar (credenciales del PaaS, ADR-0009) |
