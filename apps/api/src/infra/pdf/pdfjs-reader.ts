@@ -12,6 +12,12 @@ const DEFAULT_MAX_MEMORY_GROWTH_MB = 1024;
 /** 🟡 PROVISIONAL: ~6 000 caracteres por página × 300 páginas, con margen. */
 const DEFAULT_MAX_CHARS = 3_000_000;
 const MEMORY_POLL_MS = 50;
+/**
+ * 🟡 PROVISIONAL: lecturas admitidas a la vez (una leyendo y el resto en espera). Cada una retiene su PDF (hasta
+ * PDF_MAX_BYTES) mientras espera, así que el tope acota la memoria y la espera (SEC-108); al superarlo se
+ * rechaza con «busy» y la API responde 503.
+ */
+const DEFAULT_MAX_PENDING_READS = 4;
 
 /** Verifica la firma `%PDF-` en los primeros 1024 bytes (la especificación permite basura antes). */
 export function hasPdfSignature(bytes: Uint8Array): boolean {
@@ -33,6 +39,8 @@ export interface PdfjsReaderOptions {
   readonly maxMemoryGrowthMb?: number;
   /** Mide la memoria residente del proceso en bytes (inyectable para pruebas). */
   readonly memoryProbe?: () => number;
+  /** Lecturas admitidas a la vez, contando la que está en curso (por defecto 4). */
+  readonly maxPendingReads?: number;
 }
 
 /**
@@ -45,18 +53,24 @@ export interface PdfjsReaderOptions {
  *   fuera de ese heap, así que un **vigía** mide la memoria residente del proceso y termina el worker si crece
  *   más de lo permitido (bomba de descompresión). Una sola asignación enorme puede adelantarse al vigía: en
  *   despliegue, el límite duro lo pone el contenedor (memoria máxima, F3-T07);
- * - una sola lectura a la vez por proceso, para que el vigía mida una lectura y no varias.
+ * - una sola lectura a la vez por proceso, para que el vigía mida una lectura y no varias;
+ * - la cola tiene tope: con ella llena, la lectura se rechaza con «busy» en vez de acumular PDF en memoria
+ *   (SEC-108).
  */
 export class PdfjsReader implements PdfReader {
   /** Cola compartida: lecturas de PDF de una en una. */
   static #queue: Promise<unknown> = Promise.resolve();
+  /** Lecturas admitidas y aún sin terminar (en curso + en espera), compartidas como la cola. */
+  static #pending = 0;
 
   readonly #maxGrowthBytes: number;
   readonly #memoryProbe: () => number;
+  readonly #maxPending: number;
 
   constructor(options: PdfjsReaderOptions = {}) {
     this.#maxGrowthBytes = (options.maxMemoryGrowthMb ?? DEFAULT_MAX_MEMORY_GROWTH_MB) * MB;
     this.#memoryProbe = options.memoryProbe ?? (() => process.memoryUsage.rss());
+    this.#maxPending = Math.max(1, options.maxPendingReads ?? DEFAULT_MAX_PENDING_READS);
   }
 
   read(bytes: Uint8Array, limits: PdfLimits): Promise<PdfReadResult> {
@@ -64,7 +78,14 @@ export class PdfjsReader implements PdfReader {
     if (bytes.length > limits.maxBytes) return Promise.resolve({ ok: false, reason: "too-large" });
     if (hasEncryptDictionary(bytes)) return Promise.resolve({ ok: false, reason: "encrypted" });
 
-    const run = PdfjsReader.#queue.then(() => this.#readIsolated(bytes, limits));
+    if (PdfjsReader.#pending >= this.#maxPending) return Promise.resolve({ ok: false, reason: "busy" });
+
+    PdfjsReader.#pending++;
+    const run = PdfjsReader.#queue
+      .then(() => this.#readIsolated(bytes, limits))
+      .finally(() => {
+        PdfjsReader.#pending--;
+      });
     PdfjsReader.#queue = run.catch(() => undefined);
     return run;
   }

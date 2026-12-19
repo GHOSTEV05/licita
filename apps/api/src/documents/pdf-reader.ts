@@ -10,7 +10,15 @@ export interface PdfLimits {
 
 /** Motivos de rechazo, con mensaje para la persona que cargó el archivo. */
 export type PdfRejection =
-  "not-pdf" | "too-large" | "too-many-pages" | "encrypted" | "too-slow" | "too-heavy" | "unreadable";
+  | "not-pdf"
+  | "too-large"
+  | "too-many-pages"
+  | "encrypted"
+  | "too-slow"
+  | "too-heavy"
+  | "unreadable"
+  /** Hay demasiadas lecturas en curso o en espera (SEC-108): no es un problema del archivo; se reintenta. */
+  | "busy";
 
 export const PDF_REJECTION_MESSAGES: Record<PdfRejection, string> = {
   "not-pdf": "El archivo no es un PDF. Descargue el pliego desde SECOP II y cárguelo tal cual.",
@@ -20,6 +28,7 @@ export const PDF_REJECTION_MESSAGES: Record<PdfRejection, string> = {
   "too-slow": "El PDF tardó demasiado en leerse. Puede estar dañado o ser muy complejo.",
   "too-heavy": "El PDF necesita demasiada memoria para leerse. Puede estar dañado o manipulado.",
   unreadable: "No se pudo leer el PDF. Puede estar dañado; descárguelo de nuevo desde SECOP II.",
+  busy: "Licita está leyendo otros PDF en este momento. Vuelva a cargar el archivo en un minuto.",
 };
 
 export type PdfReadResult =

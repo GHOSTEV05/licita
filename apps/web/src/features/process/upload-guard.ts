@@ -153,6 +153,10 @@ export function uploadReply(result: CallResult<UploadedPliego>, role: "pliego" |
         body: { ok: false, message: result.message ?? "La API rechazó el archivo." },
       };
     case "unexpected":
+      // 503: la API está ocupada leyendo otros PDF (SEC-108); su mensaje dice cuándo reintentar.
+      if (result.status === 503 && result.message !== null) {
+        return { status: 503, body: { ok: false, message: result.message } };
+      }
       return {
         status: 502,
         body: { ok: false, message: "La API no pudo procesar el archivo. Intente de nuevo en un momento." },

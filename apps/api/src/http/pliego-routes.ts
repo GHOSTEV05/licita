@@ -71,6 +71,13 @@ export function registerPliegoRoutes(
             .code(400)
             .send({ error: "INVALID_DOCUMENT", message: "El documento no pertenece a este proceso." });
         case "rejected":
+          // Con la cola de lecturas llena el archivo no tiene nada malo: 503 y se reintenta (SEC-108).
+          if (result.reason === "busy") {
+            return reply
+              .code(503)
+              .header("retry-after", "60")
+              .send({ error: "PDF_READER_BUSY", reason: result.reason, message: result.message });
+          }
           return reply
             .code(422)
             .send({ error: "PDF_REJECTED", reason: result.reason, message: result.message });

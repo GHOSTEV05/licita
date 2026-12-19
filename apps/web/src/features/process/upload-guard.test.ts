@@ -115,5 +115,15 @@ describe("mensajes de la carga", () => {
     expect(
       uploadReply({ ok: false, kind: "unavailable", status: null, message: null }, "pliego").status,
     ).toBe(502);
+    // Lector ocupado (SEC-108): se muestra el mensaje de la API, que dice cuándo reintentar.
+    expect(
+      uploadReply(
+        { ok: false, kind: "unexpected", status: 503, message: "Vuelva a cargar el archivo en un minuto." },
+        "pliego",
+      ),
+    ).toEqual({ status: 503, body: { ok: false, message: "Vuelva a cargar el archivo en un minuto." } });
+    expect(
+      uploadReply({ ok: false, kind: "unexpected", status: 500, message: "Internal" }, "pliego").status,
+    ).toBe(502);
   });
 });

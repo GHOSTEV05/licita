@@ -13,7 +13,7 @@ import { PliegoUploadService } from "../src/documents/pliego-upload.ts";
 import { openDatabase } from "../src/infra/db/client.ts";
 import type { DatabaseHandle } from "../src/infra/db/client.ts";
 import { runMigrations } from "../src/infra/db/migrate.ts";
-import { processDocuments, processes } from "../src/infra/db/schema.ts";
+import { pliegoFiles, processDocuments, processes } from "../src/infra/db/schema.ts";
 import { PdfjsReader } from "../src/infra/pdf/pdfjs-reader.ts";
 
 const url = process.env["TEST_DATABASE_URL"];
@@ -168,6 +168,32 @@ describe.skipIf(!isTestDatabase)("carga del pliego (integración, F4-T05)", () =
       b.json<{ documentKey: string }>().documentKey,
     ].sort();
     expect(keys).toEqual(["adenda-1", "adenda-2"]);
+  });
+
+  it("con el lector ocupado responde 503 con Retry-After y no guarda nada (SEC-108)", async () => {
+    const busyReader = { read: () => Promise.resolve({ ok: false as const, reason: "busy" as const }) };
+    const busyDir = mkdtempSync(join(tmpdir(), "licita-pliegos-ocupado-"));
+    const service = new PliegoUploadService(handle.db, busyReader, new LocalPdfStore(busyDir), {
+      maxBytes: MAX_BYTES,
+      maxPages: 50,
+    });
+    const busyApp = buildApp({ pliegos: { service, maxBytes: MAX_BYTES } });
+    try {
+      const response = await busyApp.inject({
+        method: "POST",
+        url: `/processes/${PORTFOLIO}/pliegos?role=pliego`,
+        headers: { "content-type": "application/pdf" },
+        payload: await makePdf(["PLIEGO"]),
+      });
+      expect(response.statusCode).toBe(503);
+      expect(response.headers["retry-after"]).toBe("60");
+      expect(response.json()).toMatchObject({ error: "PDF_READER_BUSY", reason: "busy" });
+      expect(response.json<{ message: string }>().message).toMatch(/en un minuto/);
+      expect((await handle.db.select().from(pliegoFiles)).length).toBe(0);
+    } finally {
+      await busyApp.close();
+      rmSync(busyDir, { recursive: true, force: true });
+    }
   });
 
   it("rechaza archivos más grandes que el límite", async () => {

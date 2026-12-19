@@ -167,4 +167,28 @@ describe("comprobaciones de bytes", () => {
     );
     expect(await reader.read(encrypted, LIMITS)).toEqual({ ok: false, reason: "encrypted" });
   });
+
+  it("con la cola de lecturas llena rechaza con «busy» y vuelve a admitir al terminar (SEC-108)", async () => {
+    const small = new PdfjsReader({ maxPendingReads: 2 });
+    const pdf = await makePdf([["PLIEGO DE CONDICIONES"]]);
+    const first = small.read(pdf, LIMITS);
+    const second = small.read(pdf, LIMITS);
+    // La tercera llega con una leyendo y otra en espera: se rechaza sin encolarse ni retener el PDF.
+    expect(await small.read(pdf, LIMITS)).toEqual({ ok: false, reason: "busy" });
+    expect(await first).toMatchObject({ ok: true, pageCount: 1 });
+    expect(await second).toMatchObject({ ok: true, pageCount: 1 });
+    expect(await small.read(pdf, LIMITS)).toMatchObject({ ok: true, pageCount: 1 });
+  });
+
+  it("los rechazos previos (firma, tamaño, cifrado) no ocupan la cola", async () => {
+    const one = new PdfjsReader({ maxPendingReads: 1 });
+    const pdf = await makePdf([["PLIEGO"]]);
+    const running = one.read(pdf, LIMITS);
+    expect(await one.read(new TextEncoder().encode("no es un PDF"), LIMITS)).toEqual({
+      ok: false,
+      reason: "not-pdf",
+    });
+    expect(await one.read(pdf, LIMITS)).toEqual({ ok: false, reason: "busy" });
+    expect(await running).toMatchObject({ ok: true });
+  });
 });
