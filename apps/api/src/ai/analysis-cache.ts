@@ -1,26 +1,32 @@
 /**
- * Caché de análisis (D-027 opción C; SRS RNF-010): un pliego ya analizado con la misma versión del prompt
- * y el mismo modelo no se vuelve a enviar al LLM. Clave = SHA-256 de (huella del PDF, versión, modelo).
+ * Caché de análisis (ADR-0028 opción C; SRS RNF-010, RNF-031): un pliego ya analizado con la misma versión del
+ * prompt, el mismo modelo y la misma versión del esquema no se vuelve a enviar al LLM. Clave = SHA-256 de (huella
+ * de la entrada, versión del prompt, modelo, versión del esquema). La huella de la entrada la calcula quien llama:
+ * en el análisis del pliego son las claves, huellas y páginas enviadas de todos los documentos (UML-03).
  * El almacén persistente (tabla de análisis) llega con F5-T06; aquí están el puerto y la versión en memoria.
  */
 import { createHash } from "node:crypto";
 import type { LlmClient, StructuredRequest, StructuredResult } from "./llm-client.ts";
 
 export interface AnalysisCacheKeyParts {
-  /** SHA-256 en hexadecimal del PDF del pliego. */
-  readonly pdfSha256: string;
+  /** SHA-256 en hexadecimal de la entrada (documentos y páginas enviadas). */
+  readonly inputSha256: string;
   readonly promptVersion: string;
   readonly model: string;
+  /** Versión del esquema de salida: un esquema nuevo no reutiliza salidas del anterior (RNF-031). */
+  readonly schemaVersion: number;
 }
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 export function analysisCacheKey(parts: AnalysisCacheKeyParts): string {
-  if (!SHA256_HEX.test(parts.pdfSha256)) throw new Error("pdfSha256 debe ser un SHA-256 en hexadecimal.");
+  if (!SHA256_HEX.test(parts.inputSha256)) throw new Error("inputSha256 debe ser un SHA-256 en hexadecimal.");
   if (!parts.promptVersion || !parts.model)
     throw new Error("La versión del prompt y el modelo son obligatorios.");
+  if (!Number.isInteger(parts.schemaVersion) || parts.schemaVersion < 1)
+    throw new Error("La versión del esquema debe ser un entero positivo.");
   return createHash("sha256")
-    .update(JSON.stringify([parts.pdfSha256, parts.promptVersion, parts.model]))
+    .update(JSON.stringify([parts.inputSha256, parts.promptVersion, parts.model, parts.schemaVersion]))
     .digest("hex");
 }
 
@@ -53,10 +59,15 @@ export interface CachedResult<T> extends StructuredResult<T> {
 export async function generateWithCache<T>(
   llm: LlmClient,
   cache: AnalysisCache,
-  pdfSha256: string,
+  input: { readonly sha256: string; readonly schemaVersion: number },
   request: StructuredRequest<T>,
 ): Promise<CachedResult<T>> {
-  const key = analysisCacheKey({ pdfSha256, promptVersion: request.promptVersion, model: llm.model });
+  const key = analysisCacheKey({
+    inputSha256: input.sha256,
+    promptVersion: request.promptVersion,
+    model: llm.model,
+    schemaVersion: input.schemaVersion,
+  });
   const cached = await cache.get(key);
   if (cached) {
     const parsed = request.schema.safeParse(cached.output);

@@ -38,21 +38,24 @@ describe("FakeLlmClient", () => {
 });
 
 describe("caché de análisis (RNF-010)", () => {
-  it("la clave cambia con el PDF, la versión del prompt o el modelo", () => {
-    const base = { pdfSha256, promptVersion: "v1", model: "m1" };
+  const input = { sha256: pdfSha256, schemaVersion: 1 };
+  it("la clave cambia con la entrada, la versión del prompt, el modelo o la versión del esquema", () => {
+    const base = { inputSha256: pdfSha256, promptVersion: "v1", model: "m1", schemaVersion: 1 };
     const key = analysisCacheKey(base);
     expect(analysisCacheKey({ ...base })).toBe(key);
     expect(analysisCacheKey({ ...base, promptVersion: "v2" })).not.toBe(key);
     expect(analysisCacheKey({ ...base, model: "m2" })).not.toBe(key);
-    expect(analysisCacheKey({ ...base, pdfSha256: "0".repeat(64) })).not.toBe(key);
-    expect(() => analysisCacheKey({ ...base, pdfSha256: "no-es-un-hash" })).toThrow();
+    expect(analysisCacheKey({ ...base, schemaVersion: 2 })).not.toBe(key);
+    expect(analysisCacheKey({ ...base, inputSha256: "0".repeat(64) })).not.toBe(key);
+    expect(() => analysisCacheKey({ ...base, inputSha256: "no-es-un-hash" })).toThrow();
+    expect(() => analysisCacheKey({ ...base, schemaVersion: 0 })).toThrow();
   });
 
   it("la segunda solicitud del mismo pliego no llama al LLM", async () => {
     const llm = new FakeLlmClient([{ budgetCop: 120_000_000, page: 3 }]);
     const cache = new InMemoryAnalysisCache();
-    const first = await generateWithCache(llm, cache, pdfSha256, request);
-    const second = await generateWithCache(llm, cache, pdfSha256, request);
+    const first = await generateWithCache(llm, cache, input, request);
+    const second = await generateWithCache(llm, cache, input, request);
     expect(first.fromCache).toBe(false);
     expect(second.fromCache).toBe(true);
     expect(second.output).toEqual(first.output);
@@ -65,8 +68,8 @@ describe("caché de análisis (RNF-010)", () => {
       { budgetCop: 2, page: 1 },
     ]);
     const cache = new InMemoryAnalysisCache();
-    await generateWithCache(llm, cache, pdfSha256, request);
-    const result = await generateWithCache(llm, cache, pdfSha256, {
+    await generateWithCache(llm, cache, input, request);
+    const result = await generateWithCache(llm, cache, input, {
       ...request,
       promptVersion: "presupuesto-v2",
     });

@@ -5,6 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import {
+  EXTRACTION_SCHEMA_VERSION,
   groundingIssues,
   legalFactorWarnings,
   needsOcr,
@@ -153,7 +154,12 @@ export class PliegoAnalyzer {
     let result;
     for (let attempt = 0; ; attempt++) {
       try {
-        result = await generateWithCache(this.#llm, this.#cache, fingerprint, request);
+        result = await generateWithCache(
+          this.#llm,
+          this.#cache,
+          { sha256: fingerprint, schemaVersion: EXTRACTION_SCHEMA_VERSION },
+          request,
+        );
         break;
       } catch (error) {
         if (error instanceof LlmInvalidOutputError && attempt < INVALID_OUTPUT_RETRIES) continue;
