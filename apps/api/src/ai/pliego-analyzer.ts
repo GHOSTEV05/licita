@@ -98,6 +98,11 @@ export class PliegoAnalyzer {
     return this.#prompt.version;
   }
 
+  /** Modelo configurado: un análisis hecho con otro modelo no se reutiliza (RNF-010, ADR-0028). */
+  get model(): string {
+    return this.#llm.model;
+  }
+
   async analyze(documents: readonly AnalysisDocument[], modality?: string): Promise<AnalysisOutcome> {
     if (documents.length === 0) return failed("needs-ocr");
     if (documents.length > MAX_DOCUMENTS) return failed("too-many-documents");

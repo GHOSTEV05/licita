@@ -39,7 +39,7 @@ const pliegoService = new PliegoUploadService(
   new LocalPdfStore(config.pdf.storeDir),
   { maxBytes: config.pdf.maxBytes, maxPages: config.pdf.maxPages },
 );
-// 🟡 PROVISIONAL: caché del análisis en memoria (se pierde al reiniciar); la persistente llega con la API real (D-027).
+// 🟡 PROVISIONAL: caché del análisis en memoria (se pierde al reiniciar); la persistente llega con la API real (ADR-0028, ADR-0031).
 const analysisService = new AnalysisService({
   db: database.db,
   analyzer: new PliegoAnalyzer({ llm: createLlmClient(config.llm), cache: new InMemoryAnalysisCache() }),

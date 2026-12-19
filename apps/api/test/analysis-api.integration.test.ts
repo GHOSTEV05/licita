@@ -43,8 +43,8 @@ describe.skipIf(!isTestDatabase)("API del análisis (integración)", () => {
   let handle: DatabaseHandle;
   let llm: FakeLlmClient;
   let profile: CompanyProfile;
-  const build = (options: { aiEnabled?: boolean; limit?: number } = {}) => {
-    llm = new FakeLlmClient(() => extraction);
+  const build = (options: { aiEnabled?: boolean; limit?: number; model?: string } = {}) => {
+    llm = new FakeLlmClient(() => extraction, options.model);
     const service = new AnalysisService({
       db: handle.db,
       analyzer: new PliegoAnalyzer({ llm, cache: new InMemoryAnalysisCache() }),
@@ -179,6 +179,21 @@ describe.skipIf(!isTestDatabase)("API del análisis (integración)", () => {
     expect(again.statusCode).toBe(200);
     expect(again.json()).toMatchObject({ reused: true, status: "completado" });
     await app.close();
+  });
+
+  it("no reutiliza un análisis hecho con otro modelo (RNF-010, UML-02)", async () => {
+    const first = build();
+    expect((await start(first.app)).statusCode).toBe(202);
+    await Promise.all(first.service.running.values());
+    await first.app.close();
+
+    const other = build({ model: "otro-modelo" });
+    const again = await start(other.app);
+    expect(again.statusCode).toBe(202);
+    expect(again.json()).not.toMatchObject({ reused: true });
+    await Promise.all(other.service.running.values());
+    expect(llm.calls).toHaveLength(1);
+    await other.app.close();
   });
 
   it("con inicios simultáneos crea un solo análisis y respeta el límite (sin carrera entre revisar e insertar)", async () => {

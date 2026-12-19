@@ -3,7 +3,7 @@
  *
  * - `start` crea el análisis «en-cola» y lo ejecuta en segundo plano dentro del proceso de la API (🟡 PROVISIONAL:
  *   sin cola externa en el MVP). Un proceso tiene como mucho un análisis en curso.
- * - Límites diarios (D-027 pendiente; valores 🟡 de la configuración): protegen el costo cuando haya API real.
+ * - Límites diarios (ADR-0028; valores 🟡 de la configuración): protegen el costo cuando haya API real.
  * - `get` devuelve el estado y, si está completo, la extracción y la compatibilidad con el perfil **actual**: editar
  *   el perfil recalcula sin volver a llamar al LLM (RF-045).
  */
@@ -60,7 +60,7 @@ export interface AnalysisView {
 
 const FAILURE_MESSAGES: Record<string, string> = {
   "ai-disabled":
-    "El análisis con IA no está activo en esta instalación: falta configurar el proveedor (decisión D-027 pendiente).",
+    "El análisis con IA no está activo en esta instalación: falta configurar el proveedor y sus créditos (ADR-0028).",
   "needs-ocr": "El pliego no tiene texto seleccionable (parece escaneado). Licita aún no lee PDF escaneados.",
   "too-many-documents": "Se cargaron demasiados documentos para un solo análisis.",
   "invalid-output": "El análisis no produjo un resultado válido. Intente de nuevo más tarde.",
@@ -116,7 +116,8 @@ export class AnalysisService {
 
     // Revisar «ya hay uno en curso» y el límite diario e insertar, todo de forma atómica: un candado de
     // transacción serializa los inicios, y el índice único parcial (migración 0005) es la última barrera.
-    // Mismos PDF y mismo prompt ya analizados: se devuelve ese análisis en vez de repetir el trabajo (SEC-109).
+    // Mismos PDF, mismo prompt y mismo modelo ya analizados: se devuelve ese análisis en vez de repetir el
+    // trabajo (SEC-109). Cambiar de modelo obliga a analizar de nuevo (RNF-010, ADR-0028; UML-02).
     const shas = ordered.map((file) => file.sha256);
     const [existing] = await db
       .select({ id: analyses.id })
@@ -126,6 +127,7 @@ export class AnalysisService {
           eq(analyses.processId, process.id),
           eq(analyses.status, "completado"),
           eq(analyses.promptVersion, this.#options.analyzer.promptVersion),
+          eq(analyses.model, this.#options.analyzer.model),
           sql`${analyses.pdfSha256s} = ${sql.param(shas)}::text[]`,
         ),
       )
