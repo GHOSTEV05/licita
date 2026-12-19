@@ -16,7 +16,7 @@ npm run check        # formato, lint, typecheck y verificación de fixtures
 npm run db:setup     # PostgreSQL + pgvector en Docker (127.0.0.1:55432), migraciones y empresa de ejemplo
 npm run ingest -w @licita/api -- --since 2026-12-01   # procesos de TI desde los datos abiertos de SECOP II
 npm run dev -w @licita/api   # API en http://127.0.0.1:3001 (GET /health)
-npm run dev -w @licita/web   # Web en http://127.0.0.1:3000 (perfil en /perfil, sistema de diseño en /diseno)
+npm run dev -w @licita/web   # Web en http://127.0.0.1:3000 (búsqueda en /, ficha en /procesos/<id>, perfil en /perfil, diseño en /diseno)
 npm run build:web && npm run test:e2e   # compilación y pruebas de accesibilidad con Playwright y axe
 ```
 
@@ -39,7 +39,7 @@ Para revisar un pliego descargado: `npm run pdf:inspect -w @licita/api -- <archi
 | `fixtures/secop` | Respuestas reales de SECOP II, redactadas (ADR-0021) |
 | `scripts` | Utilidades de mantenimiento |
 
-`apps/web` contiene la aplicación web (Next.js 16, ADR-0003) con el sistema de diseño accesible y el perfil editable de la empresa de ejemplo. La web necesita la API en ejecución; las pruebas e2e levantan una API con el perfil en memoria, sin PostgreSQL.
+`apps/web` contiene la aplicación web (Next.js 16, ADR-0003) con el sistema de diseño accesible, la búsqueda de procesos, la ficha del proceso (carga del pliego, análisis y compatibilidad con citas) y el perfil editable de la empresa de ejemplo. La web necesita la API en ejecución; las pruebas e2e levantan una API con el perfil en memoria y procesos y análisis ficticios, sin PostgreSQL.
 
 ## Documentación
 
