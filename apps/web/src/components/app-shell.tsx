@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { MainNav } from "./main-nav";
+import { Suspense } from "react";
+import { MainNav, MainNavLinks } from "./main-nav";
 
 /**
  * Estructura de todas las páginas: salto al contenido, encabezado con navegación, contenido y pie con la
@@ -21,7 +22,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="text-xl font-bold tracking-tight">Licita</span>
             <span className="hidden text-sm text-tinta-suave sm:inline">contratación pública para pymes</span>
           </Link>
-          <MainNav />
+          {/* Fuera de Suspense, usePathname bloquea el prerenderizado de las rutas con parámetros. */}
+          <Suspense fallback={<MainNavLinks pathname={null} />}>
+            <MainNav />
+          </Suspense>
         </div>
       </header>
 

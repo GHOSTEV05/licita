@@ -11,12 +11,23 @@ const ITEMS = [
 
 /** Navegación principal; marca la página actual con aria-current (WCAG 1.3.1). */
 export function MainNav() {
-  const pathname = usePathname();
+  return <MainNavLinks pathname={usePathname()} />;
+}
+
+/**
+ * Enlaces de la navegación. Con `pathname` nulo no marca ninguno: es lo que se prerenderiza en las rutas con
+ * parámetros (p. ej. la ficha del proceso), donde la ruta solo se conoce al recibir la petición (cacheComponents).
+ */
+export function MainNavLinks({ pathname }: { readonly pathname: string | null }) {
   return (
     <nav aria-label="Principal">
-      <ul className="flex gap-1">
+      <ul className="flex flex-wrap gap-1">
         {ITEMS.map((item) => {
-          const current = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+          const current =
+            pathname !== null &&
+            (item.href === "/"
+              ? pathname === "/" || pathname.startsWith("/procesos/")
+              : pathname.startsWith(item.href));
           return (
             <li key={item.href}>
               <Link
