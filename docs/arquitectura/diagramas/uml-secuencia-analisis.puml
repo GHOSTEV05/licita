@@ -1,0 +1,267 @@
+@startuml uml-secuencia-analisis
+' UML 2.5.1 — Diagrama de secuencia: carga y análisis de un pliego, y compatibilidad al leer (F2-T03).
+' Fecha: 2026-12-19. Fuente: código integrado (apps/web/src/app/procesos/[portfolioId]/pliego/route.ts y actions.ts,
+' features/process/analysis-panel.tsx; apps/api/src/http/pliego-routes.ts y analysis-routes.ts,
+' documents/pliego-upload.ts, infra/pdf/pdfjs-reader.ts, analysis/analysis-service.ts, ai/pliego-analyzer.ts,
+' ai/analysis-cache.ts, ai/fake-llm-client.ts, server.ts; packages/domain/src), ADR-0028, ADR-0031 y ADR-0032.
+' Las notas grises marcadas «futuro» describen el diseño aceptado que aún no está en el código (ver uml-notas.md).
+
+autonumber
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam responseMessageBelowArrow true
+skinparam sequence {
+  LifeLineBorderColor #1F3A5F
+  ParticipantBorderColor #1F3A5F
+  ParticipantBackgroundColor #FFFFFF
+  ActorBorderColor #1F3A5F
+  GroupBorderColor #1F3A5F
+}
+skinparam note {
+  BackgroundColor #FFFBE6
+  BorderColor #B8A14A
+}
+
+title Licita — Secuencia de la carga y el análisis de un pliego (UML 2.5.1)
+
+actor "Usuario" as usuario
+box "Aplicación web (Next.js)" #F7FAFF
+  participant "Navegador\n(AnalysisPanel,\nformulario de carga)" as nav
+  participant "Servidor de Next\n(pliego/route.ts, actions.ts,\nlicita-api.ts)" as web
+end box
+box "API (Fastify, un solo proceso Node.js)" #F5F5F5
+  participant "Rutas HTTP\n(pliego-routes,\nanalysis-routes)" as rutas
+  participant ":PliegoUploadService" as upload
+  participant ":PdfjsReader\n«PdfReader»" as reader
+  participant "worker_thread\n(pdfjs-worker.ts)" as worker
+  participant ":LocalPdfStore\n«PdfStore»" as store
+  participant ":AnalysisService" as svc
+  participant ":PliegoAnalyzer" as analyzer
+  participant ":InMemoryAnalysisCache\n«AnalysisCache»" as cache
+  participant ":LlmClient\n(FakeLlmClient por defecto;\nClaudeLlmClient con\nLLM_PROVIDER=anthropic)" as llm
+  participant ":CompanyProfileService" as perfil
+  participant "@licita/domain\n«utility»" as dominio
+end box
+database "PostgreSQL\n(processes, pliego_files,\nanalyses, companies)" as db
+
+== 1. Carga del PDF (CU-04; RF-017 a RF-020) ==
+
+usuario -> nav : elige el PDF descargado de SECOP\ny su rol (pliego o adenda)
+nav -> web : POST /procesos/{portfolioId}/pliego?role=…\n(application/pdf)
+web -> web : checkUploadRequest(Host, Origin, Sec-Fetch-Site,\ntipo y tamaño); readLimited(body)
+web -> rutas : POST /processes/{portfolioId}/pliegos?role=…[&documentId=…]
+rutas -> rutas : valida portfolioId (CO1.BDOS.n), role,\ndocumentId (UUID) y cuerpo no vacío
+rutas -> upload : upload({portfolioId, role, processDocumentId, bytes})
+upload -> db : SELECT proceso; documento de SECOP del proceso (si se indicó)
+upload -> upload : sha256 = SHA-256(bytes)
+upload -> db : SELECT pliego_files por (processId, sha256)
+
+alt la huella ya está cargada en el proceso (RF-019)
+  upload --> rutas : {kind: duplicate, file}
+  rutas --> web : 200 {duplicate: true}
+else archivo nuevo
+  upload -> reader : read(bytes, {maxBytes, maxPages})
+  alt sin firma %PDF-, tamaño excedido, diccionario /Encrypt o cola llena (4 lecturas)
+    reader --> upload : {ok: false, reason: not-pdf | too-large | encrypted | busy}
+  else lectura admitida (una a la vez, en una cola compartida)
+    reader -> worker : new Worker(copia de los bytes, maxPages, maxChars)\nresourceLimits: heap de 512 MB
+    note over reader, worker
+      Límites ante PDF manipulados (AM-06), valores provisionales:
+      plazo de 60 s: terminate() y «too-slow»;
+      vigía de memoria cada 50 ms: crecimiento mayor que 1 GB, «too-heavy»;
+      error o salida inesperada del worker: «unreadable».
+      pdf.js corre sin JavaScript ni formularios del PDF.
+    end note
+    worker -> worker : extractWithPdfjs: texto por página,\ndetectSections, needsOcr
+    worker --> reader : {ok: true, pageCount, pages, sections, needsOcr}\no rechazo (too-many-pages, encrypted, unreadable…)
+    reader -> worker : terminate()
+    reader --> upload : PdfReadResult
+  end
+  alt rechazo
+    upload --> rutas : {kind: rejected, reason, message}
+    rutas --> web : 422 PDF_REJECTED, o 503 con Retry-After si busy
+  else leído
+    upload -> db : BEGIN; pg_advisory_xact_lock(licita:pliego:{processId})\ny pg_advisory_xact_lock(licita:pdf:{sha256}) (SEC-103)
+    upload -> store : save(sha256, bytes)
+    upload -> db : documentKey = pliego o adenda-N;\nDELETE del pliego anterior (solo rol pliego);\nINSERT pliego_files (pages, sections, needsOcr); COMMIT
+    opt se reemplazó un pliego y ningún otro registro usa su huella (SEC-112)
+      upload -> db : BEGIN; candado de esa huella; ¿otro registro la usa?
+      upload -> store : remove(huella reemplazada)
+    end
+    upload --> rutas : {kind: created, file}
+    rutas --> web : 201
+  end
+end
+web --> nav : {ok, message}
+
+== 2. Inicio del análisis (CU-05; RF-022) ==
+
+usuario -> nav : «Analizar pliego»
+nav -> web : startAnalysisAction(portfolioId)
+web -> rutas : POST /processes/{portfolioId}/analyses (cuerpo {})
+rutas -> svc : start(portfolioId)
+svc -> db : SELECT proceso (isAnalyzable, modality)
+svc -> db : SELECT huellas de pliego_files del proceso (el pliego primero)
+
+alt el proceso no existe, no es analizable (ADR-0012) o no tiene pliego
+  svc --> rutas : not-found | not-analyzable | no-pliego
+  rutas --> web : 404 o 409
+else hay pliego
+  svc -> db : SELECT análisis completado del proceso con las\nmismas huellas y la misma promptVersion
+  alt ya existe (SEC-109)
+    svc --> rutas : {kind: existing, id, status: completado}
+    rutas --> web : 200 {reused: true}
+  else no existe
+    svc -> db : BEGIN; pg_advisory_xact_lock(hashtext('licita:analyses:start'))
+    svc -> db : SELECT análisis en-cola o en-proceso del proceso
+    alt ya hay uno en curso
+      svc --> rutas : {kind: already-running, id, status}
+      rutas --> web : 202 con el mismo id
+    else límite diario alcanzado (ventana móvil de 24 h; no cuentan los servidos desde la caché)
+      svc --> rutas : {kind: limit-reached}
+      rutas --> web : 429 LIMIT_REACHED
+    else se puede iniciar
+      svc -> db : INSERT analyses (status: en-cola, pdfSha256s); COMMIT
+      note right of db
+        Barrera final ante inicios simultáneos:
+        índice único parcial analyses_one_active_uq
+        (migración 0005).
+      end note
+      svc ->> svc : run(id, processId, modality, huellas)\nen segundo plano, dentro del proceso de la API (provisional)
+      svc --> rutas : {kind: started, id, status: en-cola}
+      rutas --> web : 202 {id, status: en-cola}
+    end
+  end
+end
+web --> nav : estado inicial del análisis
+
+note over svc, db #F2F2F2
+  «futuro» ADR-0032: la API encola el trabajo en la misma transacción
+  (puerto AnalysisQueue) y un proceso trabajador separado ejecuta run()
+  con reintentos, plazo y concurrencia controlada.
+  «futuro» ADR-0031: todas las consultas filtran por company_id.
+end note
+
+== 3. Ejecución en segundo plano: run() (RF-022 a RF-030, RF-033) ==
+
+svc -> db : UPDATE status = en-proceso, startedAt
+
+break aiEnabled = false (LLM_PROVIDER=fake, el valor por defecto)
+  svc -> db : UPDATE fallido, failureReason = ai-disabled, fromCache = true
+  note right of svc
+    Sin proveedor real la demo no inventa datos.
+    FakeLlmClient solo responde en pruebas y evals,
+    donde se inyecta con salidas de ejemplo.
+  end note
+end
+
+svc -> db : SELECT pliego_files por huellas (texto por página)
+break falta algún PDF registrado (se reemplazó en el intermedio; SEC-104)
+  svc -> db : UPDATE fallido, failureReason = interrupted
+end
+
+svc -> analyzer : analyze(documents, modality)
+break sin documentos, más de 10, o el pliego principal sin texto (needsOcr)
+  analyzer --> svc : {status: failed, reason: needs-ocr | too-many-documents}
+  svc -> db : UPDATE fallido, failureReason, promptVersion
+end
+
+analyzer -> analyzer : omite las adendas sin texto (con aviso);\nreparte 300 000 caracteres entre documentos;\nselectRelevantPages; buildPliegoInput\n(texto delimitado y con etiquetas escapadas; AM-01)
+analyzer -> analyzer : fingerprint = SHA-256(claves, huellas y páginas enviadas)
+
+loop hasta 2 intentos: se repite solo ante LlmInvalidOutputError (RF-028)
+  analyzer -> cache : get(analysisCacheKey(fingerprint, promptVersion, llm.model))
+  alt acierto y la salida guardada cumple el esquema actual
+    cache --> analyzer : StructuredResult (fromCache = true)
+  else fallo de caché
+    analyzer -> llm : generateStructured({system: prompt versionado,\ninput: texto del pliego, schema: pliegoExtractionSchema,\npromptVersion})
+    llm -> llm : schema.safeParse(salida)
+    alt salida válida
+      llm --> analyzer : {output, model, usage}
+      analyzer -> cache : set(clave, resultado)
+    else LlmInvalidOutputError
+      llm --> analyzer : error: se reintenta una vez; después, failed(invalid-output)
+    else LlmRefusalError, LlmTruncatedError u otro error
+      llm --> analyzer : error: failed(refused | truncated | provider-error)
+    end
+  end
+end
+
+alt el análisis falló
+  analyzer --> svc : {status: failed, reason, message}
+  svc -> db : UPDATE fallido, failureReason, promptVersion
+else salida válida
+  analyzer -> dominio : redactExtractionFreeText(output)\n(sin URL, correos ni teléfonos; SEC-113)
+  analyzer -> analyzer : checkElements(extraction, texto completo\nde cada documento, no solo las páginas enviadas)
+  analyzer -> dominio : prepareDocuments(documentos)
+  analyzer -> dominio : groundingIssues(extraction, prepared)
+  dominio --> analyzer : GroundingIssue[] (valores no anclados en su cita)
+  loop por cada elemento (budget, schedule.i, requirements.i,\nscoringFactors.i, totalPoints, pluralBidders)
+    analyzer -> dominio : prepared.check(cita), equivalente a verifyCitation (RF-027)
+    dominio --> analyzer : CitationCheck
+    analyzer -> analyzer : status = unverified si ninguna cita se verifica;\ncitation-only si hay problemas de anclaje; si no, verified
+  end
+  analyzer -> dominio : legalFactorWarnings(extraction, modality) (RF-029)
+  analyzer --> svc : {status: completed, extraction, elements, warnings,\nmodel, promptVersion, schemaVersion, usage, fromCache}
+  svc -> db : UPDATE completado, extraction, elements, warnings,\nmodel, promptVersion, usage, fromCache, completedAt
+end
+
+note over svc, db
+  Cualquier excepción en run(): logError solo con campos seguros (SEC-110)
+  y UPDATE fallido, failureReason = provider-error.
+  Al arrancar la API, recoverInterrupted() pasa los análisis en-cola
+  y en-proceso a fallido con failureReason = interrupted.
+end note
+
+== 4. Consulta del estado y compatibilidad al leer (RF-022, RF-039 a RF-048) ==
+
+loop cada 3 s mientras esté en-cola o en-proceso (máximo 200 consultas)
+  nav -> web : analysisStatusAction(id)
+  web -> rutas : GET /analyses/{id}
+  rutas -> svc : get(id)
+  note right of svc : hace la misma lectura que se detalla abajo
+  svc --> rutas : AnalysisView
+  rutas --> web : 200 (cache-control: no-store)
+  web --> nav : solo {id, status, message}
+end
+
+nav -> web : al completarse, router.refresh() de la ficha (?analisis={id})
+web -> rutas : GET /analyses/{id}
+rutas -> svc : get(id)
+svc -> db : SELECT análisis + proceso (modality, isSpecialRegime,\nclosingAt, publishedAt, basePriceCop)
+svc -> db : SELECT huellas actuales de pliego_files
+svc -> svc : stale = huellas actuales ≠ pdfSha256s\n(«desactualizado»: derivado, no se guarda)
+
+opt hay extracción
+  svc -> perfil : profile(): get(SAMPLE_COMPANY_ID)
+  perfil -> db : SELECT companies.profile
+  perfil -> dominio : validateCompanyProfile(perfil guardado)
+  perfil --> svc : CompanyProfile o null
+  opt hay perfil válido
+    svc -> dominio : computeCompatibility({extraction, elementStatus,\nprofile, process})
+    note right of dominio
+      Determinista y sin LLM (RF-040).
+      Solo cuentan los elementos verified.
+      Habilitación separada del puntaje legal
+      parcial; «qué te falta» en orden (RF-044).
+      Editar el perfil cambia el resultado en
+      la siguiente lectura (RF-045).
+    end note
+    dominio --> svc : CompatibilityResult
+  end
+end
+
+svc --> rutas : AnalysisView (estado, extracción, elementos,\navisos, stale, compatibility)
+rutas --> web : 200 (cache-control: no-store)
+web --> nav : ficha con citas «pág. N» y «Ver en SECOP»;\naviso «Análisis desactualizado» si stale
+nav --> usuario : resultado del análisis y compatibilidad
+
+note over svc, dominio #F2F2F2
+  «futuro» ADR-0031: el perfil es el de la empresa de la sesión
+  (no SAMPLE_COMPANY_ID) y GET /analyses/{id} responde 404 si el
+  análisis es de otra empresa. La caché de extracción pasa a ser
+  global y persistente; las citas se verifican contra el PDF
+  de cada empresa.
+end note
+
+@enduml

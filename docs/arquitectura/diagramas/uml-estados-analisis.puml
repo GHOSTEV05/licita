@@ -1,0 +1,179 @@
+@startuml uml-estados-analisis
+' UML 2.5.1 — Máquina de estados del análisis de un pliego (Analysis.status) (F2-T03).
+' Fecha: 2026-12-19. Fuente: código integrado (apps/api/src/analysis/analysis-service.ts: start, run, get,
+' recoverInterrupted; ai/pliego-analyzer.ts: analyze y checkElements; infra/db/schema.ts y migración 0005),
+' SRS RF-022, RF-028 y RF-045, ADR-0028 y ADR-0032. Las transiciones grises «futuro» son diseño aceptado sin código.
+' Este archivo contiene dos diagramas: uml-estados-analisis y uml-estados-proceso (más abajo).
+
+hide empty description
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam state {
+  BackgroundColor #FFFFFF
+  BorderColor #1F3A5F
+  ArrowColor #1F3A5F
+}
+skinparam note {
+  BackgroundColor #FFFBE6
+  BorderColor #B8A14A
+}
+
+title Licita — Estados del análisis de un pliego (Analysis.status; UML 2.5.1)
+
+state "en-cola" as EnCola
+EnCola : entry / INSERT analyses (pdfSha256s, status = en-cola)
+
+state "en-proceso" as EnProceso {
+  state "Comprobando proveedor y PDF" as Chk
+  Chk : entry / UPDATE status = en-proceso, startedAt
+  state "Preparando la entrada" as Prep
+  Prep : needsOcr por documento, selectRelevantPages,
+  Prep : buildPliegoInput, fingerprint
+  state "Generando la extracción" as Gen
+  Gen : do / generateWithCache (caché o LlmClient)
+  Gen : validación con pliegoExtractionSchema
+  state "Verificando citas y anclaje" as Verif
+  Verif : redactExtractionFreeText, groundingIssues,
+  Verif : prepared.check (verifyCitation), legalFactorWarnings
+
+  [*] --> Chk
+  Chk --> Prep : [aiEnabled y todos los PDF registrados presentes]
+  Prep --> Gen : [pliego principal con texto y como máximo 10 documentos]
+  Gen --> Gen : LlmInvalidOutputError [intento = 0] / reintento (RF-028)
+  Gen --> Verif : salida válida o acierto de caché
+  Verif --> [*]
+}
+
+state "completado" as Completado {
+  state "vigente" as Vigente
+  Vigente : get(id) / computeCompatibility con el perfil actual
+  state "desactualizado" as Desact
+  Desact : get(id) / computeCompatibility con el perfil actual
+  Desact : la ficha ofrece «Volver a analizar»
+
+  [*] --> Vigente
+  Vigente --> Desact : carga de pliego o adenda [huellas actuales ≠ pdfSha256s]
+  Desact --> Vigente : carga [huellas actuales = pdfSha256s]
+}
+
+state "fallido" as Fallido
+Fallido : failureReason (uno de): ai-disabled, interrupted,
+Fallido : needs-ocr, too-many-documents, invalid-output,
+Fallido : refused, truncated, provider-error
+Fallido : la ficha muestra el mensaje del motivo
+
+[*] --> EnCola : start(portfolioId) [proceso analizable, hay pliego,\nsin análisis activo, límite diario no alcanzado y\nsin análisis completado con las mismas huellas y promptVersion]\n/ candado de transacción + índice único parcial
+EnCola --> EnProceso : run() comienza (en el proceso de la API)
+EnCola --> Fallido : arranque de la API / recoverInterrupted(): interrupted
+EnProceso --> Fallido : fallo(motivo) / UPDATE fallido, failureReason
+EnProceso --> Fallido : excepción / logError (campos seguros) y provider-error
+EnProceso --> Fallido : arranque de la API / recoverInterrupted(): interrupted
+EnProceso --> Completado : / UPDATE completado, extraction, elements,\nwarnings, model, promptVersion, usage, fromCache
+Completado --> [*]
+Fallido --> [*]
+
+EnProceso -[#8A8A8A,dashed]-> EnCola : «futuro» ADR-0032: el trabajador se reinicia\n/ la cola reintenta el trabajo
+EnCola -[#8A8A8A,dashed]-> EnProceso : «futuro» el trabajador toma el trabajo de la cola
+
+note right of EnProceso
+  Origen de fallo(motivo):
+  Comprobando: ai-disabled (LLM_PROVIDER=fake, por
+  defecto) o interrupted (falta un PDF; SEC-104).
+  Preparando: needs-ocr o too-many-documents.
+  Generando: invalid-output (tras un reintento),
+  refused, truncated o provider-error.
+  Los subestados no se guardan: la base solo
+  registra «en-proceso».
+end note
+
+note right of Completado
+  «desactualizado» es una condición derivada en
+  AnalysisService.get (stale): no se guarda en
+  status. «Volver a analizar» crea otro análisis;
+  este no cambia de estado.
+end note
+
+note bottom of Fallido
+  «interrumpido» no es un estado propio: es
+  fallido con failureReason = interrupted.
+  En el diseño de ADR-0032 los reinicios ya
+  no dejan análisis interrumpidos.
+end note
+
+@enduml
+
+@startuml uml-estados-proceso
+' UML 2.5.1 — El proceso de contratación tal como lo ve Licita en el MVP (F2-T03).
+' Fecha: 2026-12-19. Fuente: código integrado (infra/secop/process-ingestion.ts, secop-datasets.ts,
+' http/process-routes.ts, processes/process-search.ts, documents/pliego-upload.ts; packages/domain/src/
+' secop-process.ts) y docs/negocio/dominio.md §3. Licita no modela el ciclo de vida completo de SECOP II:
+' guarda phase, status y openingStatus como texto y deriva de closingAt si el proceso está abierto.
+
+hide empty description
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam state {
+  BackgroundColor #FFFFFF
+  BorderColor #1F3A5F
+  ArrowColor #1F3A5F
+}
+skinparam note {
+  BackgroundColor #FFFBE6
+  BorderColor #B8A14A
+}
+
+title Licita — El proceso de contratación tal como lo ve Licita (MVP; UML 2.5.1)
+
+state "Proceso ingerido (processes)" as Ingerido {
+  state chVig <<choice>>
+  state "abierto" as Abierto
+  state "cerrado" as Cerrado
+  state "sin fecha de cierre" as SinCierre
+  [*] --> chVig
+  chVig --> Abierto : [closingAt ≥ ahora]
+  chVig --> Cerrado : [closingAt < ahora]
+  chVig --> SinCierre : [closingAt nulo]
+  Abierto --> Cerrado : at(closingAt)
+  Abierto --> chVig : reingesta / closingAt actualizado
+  Cerrado --> chVig : reingesta / closingAt actualizado
+  SinCierre --> chVig : reingesta / closingAt actualizado
+  --
+  state chSync <<choice>>
+  state "sin documentos" as SinDocs
+  state "con lista de documentos" as ConDocs
+  [*] --> SinDocs
+  SinDocs --> chSync : abrir la ficha [nunca se intentó o último intento hace más de 10 min]\n/ syncProcessDocuments (SODA)
+  chSync --> ConDocs : [al menos un documento]
+  chSync --> SinDocs : [ninguno o SODA falló]
+  ConDocs --> ConDocs : abrir la ficha [último intento hace más de 6 h]\n/ resincroniza (adendas nuevas en la lista)
+  --
+  state "sin pliego cargado" as SinPliego
+  state "con pliego cargado" as ConPliego
+  [*] --> SinPliego
+  SinPliego --> ConPliego : upload(rol pliego)
+  SinPliego --> SinPliego : upload(rol adenda) / adenda-N
+  ConPliego --> ConPliego : upload(rol pliego) / reemplaza el pliego
+  ConPliego --> ConPliego : upload(rol adenda) / adenda-N
+}
+
+[*] --> Ingerido : ingestProcesses (CU-01) [actualizado en la ventana\nde 60 días e isItSector] / upsert idempotente por portfolioId
+
+note right of Ingerido
+  Clasificación fija de la ingesta: isAnalyzable
+  (modalidad del MVP, ADR-0012) e isSpecialRegime
+  (aviso, ADR-0016). La web oculta la carga si la
+  modalidad no se analiza; la API la acepta, pero
+  start() responde not-analyzable.
+  Toda carga que cambia las huellas deja
+  «desactualizado» el último análisis completado
+  (ver uml-estados-analisis).
+  La búsqueda «abiertos» filtra closingAt ≥ ahora.
+end note
+
+note bottom of Ingerido
+  «futuro» F4-T06: ingesta programada y detección
+  de adendas; F5-T10: alertas al aparecer un proceso
+  compatible. Ciclo completo de SECOP II: dominio.md §3.2.
+end note
+
+@enduml

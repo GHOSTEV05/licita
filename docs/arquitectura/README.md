@@ -12,6 +12,18 @@ La descripción completa de la arquitectura (secciones 1 a 5 de arc42, ISO/IEC/I
 | 2 — Contenedores | ![Contenedores](diagramas/c4-contenedores.svg) | [c4-contenedores.puml](diagramas/c4-contenedores.puml) |
 | 3 — Componentes de la API | ![Componentes de la API](diagramas/c4-componentes-api.svg) | [c4-componentes-api.puml](diagramas/c4-componentes-api.puml) |
 
+## Vistas UML 2.5.1 (F2-T03)
+
+| Vista | Diagrama | Fuente |
+|---|---|---|
+| Casos de uso | ![Casos de uso](diagramas/uml-casos-de-uso.svg) | [uml-casos-de-uso.puml](diagramas/uml-casos-de-uso.puml) |
+| Clases del dominio | ![Clases del dominio](diagramas/uml-clases-dominio.svg) | [uml-clases-dominio.puml](diagramas/uml-clases-dominio.puml) |
+| Secuencia del análisis del pliego | ![Secuencia del análisis](diagramas/uml-secuencia-analisis.svg) | [uml-secuencia-analisis.puml](diagramas/uml-secuencia-analisis.puml) |
+| Estados del análisis | ![Estados del análisis](diagramas/uml-estados-analisis.svg) | [uml-estados-analisis.puml](diagramas/uml-estados-analisis.puml) |
+| Estados del proceso en Licita | ![Estados del proceso](diagramas/uml-estados-proceso.svg) | [uml-estados-analisis.puml](diagramas/uml-estados-analisis.puml) (segundo bloque) |
+
+Qué muestra cada uno, de qué código sale y las diferencias encontradas con la documentación (UML-01 a UML-11): [uml-notas.md](diagramas/uml-notas.md).
+
 Los SVG se generan desde los `.puml` con la imagen oficial de PlantUML (sin enviar nada a servicios externos):
 
 ```bash
