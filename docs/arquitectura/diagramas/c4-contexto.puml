@@ -7,7 +7,7 @@ LAYOUT_WITH_LEGEND()
 title Licita — Diagrama de contexto (C4 nivel 1, MVP)
 
 Person(comercial, "Gerente o analista comercial de pyme", "Busca procesos de TI, sube el pliego y revisa la compatibilidad de su empresa")
-Person_Ext(consultor, "Consultor de licitaciones", "Mismo uso que la pyme; multiempresa pendiente de D-026")
+Person_Ext(consultor, "Consultor de licitaciones", "Mismo uso que la pyme; el modelo admite varias empresas (ADR-0027)")
 
 System(licita, "Licita", "Encuentra procesos de SECOP II, analiza el pliego con IA y calcula la compatibilidad con el perfil de la empresa, con citas a la página")
 

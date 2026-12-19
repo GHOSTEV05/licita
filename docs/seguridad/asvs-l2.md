@@ -58,7 +58,7 @@ Columnas: **Req.** (ID o grupo de ASVS 4.0.3) · **Requisito** (resumen) · **Ap
 | 1.2.x | Arquitectura de autenticación | No (AM-05) | — | Fuera del MVP | F3-T06 |
 | 1.4.1 | Control de acceso aplicado en un punto de confianza (servidor) | Sí | Toda decisión vive en la API; la web no recibe `companyId` del cliente (`apps/web/src/app/perfil/actions.ts`) | Implementado | F6-T02 |
 | 1.4.4 | Un solo mecanismo de control de acceso | Sí | Hoy: filtro `is_sample = true` en el `WHERE` (`apps/api/src/infra/db/drizzle-profile-repository.ts`). Con inquilinos: por diseñar (RLS, LEG-13) | Parcial | F3-T06 |
-| 1.4.5 | Control de acceso por atributos o funciones | Sí | Roles por diseñar (D-026 pendiente) | Fuera del MVP | F3-T06 |
+| 1.4.5 | Control de acceso por atributos o funciones | Sí | Roles por diseñar: cuenta → empresas → usuarios con rol ([ADR-0027](../decisiones/adr/0027-modelo-multiempresa-interfaz-de-una.md)) | Fuera del MVP | F3-T06 |
 | 1.5.1–1.5.4 | Requisitos de entrada y salida, serialización, validación en el servidor y codificación de salida | Sí | Validación con Zod en el servidor (`packages/domain/src/company-profile.ts`, `extraction.ts`, `secop-process.ts`, `apps/api/src/processes/process-search.ts`); salida del LLM validada con esquema (`apps/api/src/ai/claude-llm-client.ts`); codificación por React | Implementado | F5-T02, F6-T02 |
 | 1.6.x | Gestión de claves criptográficas | Mínimo | Solo hay secretos de servicio (clave de la API del LLM, token de SODA) en variables de entorno; no hay claves propias | Fuera del MVP | F3-T07 |
 | 1.7.1–1.7.2 | Formato y destino comunes de los logs | Sí | pino de Fastify con nivel por `LOG_LEVEL` (`apps/api/src/server.ts`); sin envío centralizado | Parcial | F8-T01 |
@@ -146,7 +146,7 @@ Columnas: **Req.** (ID o grupo de ASVS 4.0.3) · **Requisito** (resumen) · **Ap
 | 8.2.3 | Borrar datos del cliente al cerrar sesión | No (AM-05) | — | Fuera del MVP | F6-T07 |
 | 8.3.1 | Datos sensibles en el cuerpo, no en la URL | Sí | El perfil viaja en el cuerpo del `PUT`; en la URL solo van IDs públicos de SECOP y filtros de búsqueda; el token de SODA va en la cabecera `X-App-Token` | Implementado | F4-T03, F6-T02 |
 | 8.3.2 | Exportar y borrar los datos del usuario | Sí, con cuentas | LEG-08, LEG-10 | Fuera del MVP | F3-T06, F7-T05 |
-| 8.3.3 | Lenguaje claro sobre la recolección y el uso | Sí | Política y aviso de privacidad (LEG-02, LEG-03) | Fuera del MVP | F7-T05 [BLOQUEADA por D-016, D-025] |
+| 8.3.3 | Lenguaje claro sobre la recolección y el uso | Sí | Política y aviso de privacidad (LEG-02, LEG-03) | Fuera del MVP | F7-T05 |
 | 8.3.4 | Identificar los datos sensibles y su política | Sí | `docs/legal/tratamiento-datos.md` (DP-xx, LEG-xx); los atributos legales son booleanos de empresa (LEG-07) | Implementado | F1-T10 |
 | 8.3.5 | Auditar el acceso a datos sensibles | Sí, con cuentas | — | Fuera del MVP | F3-T06 |
 | 8.3.6 | Borrar de la memoria la información sensible | Parcial | El worker del PDF se termina tras cada lectura; Node no permite borrar cadenas | No aplica (plataforma) | — |
@@ -177,7 +177,7 @@ Columnas: **Req.** (ID o grupo de ASVS 4.0.3) · **Requisito** (resumen) · **Ap
 |---|---|---|---|---|---|
 | 11.1.1 | Flujos en orden secuencial | Sí | El análisis exige pliego cargado (`no-pliego` → 409) y modalidad analizable (`not-analyzable` → 409) en `analysis-service.ts` | Implementado | F5-T06 |
 | 11.1.2 | Límites de tiempo humanos realistas por acción | Sí | Un análisis activo por proceso; límites diarios | Implementado | F5-T06 |
-| 11.1.3 | Límites por acción de negocio | Sí | `ANALYSIS_LIMIT_PER_COMPANY_PER_DAY` y `ANALYSIS_LIMIT_GLOBAL_PER_DAY` (🟡, D-027 pendiente) aplicados de forma **atómica** con `pg_advisory_xact_lock` en una transacción (`analysis-service.ts`) | Implementado | F5-T06; cifras en F5-T09 |
+| 11.1.3 | Límites por acción de negocio | Sí | `ANALYSIS_LIMIT_PER_COMPANY_PER_DAY` y `ANALYSIS_LIMIT_GLOBAL_PER_DAY` (cifras de [ADR-0028](../decisiones/adr/0028-presupuesto-api-claude-tope-prepago.md): 10 por empresa y 100 en total al día) aplicados de forma **atómica** con `pg_advisory_xact_lock` en una transacción (`analysis-service.ts`) | Implementado | F5-T06; cifras en F5-T09 |
 | 11.1.4 | Anti-automatización (tasa por cliente) | Sí | No hay límite de tasa en la API ni en las server actions. Aceptado en AM-05 para la demo local | Pendiente (aceptado) | F3-T06, antes de F6-T07 |
 | 11.1.5 | Límites de la lógica de negocio documentados | Sí | Valores 🟡 del SRS y de `config.ts`; topes de documentos (10) y caracteres (300 000) en `apps/api/src/ai/pliego-analyzer.ts` y `pliego-input.ts` | Implementado | F5-T06 |
 | 11.1.6 | Sin condiciones de carrera (TOCTOU) | Sí | Candado de transacción e índice único parcial en análisis; `If-Match` con `profile_version` en el perfil (SEC-007). **Débil:** reemplazar el pliego borra e inserta sin transacción (`apps/api/src/documents/pliego-upload.ts`) | Parcial | F4-T05 (ASVS-G09) |

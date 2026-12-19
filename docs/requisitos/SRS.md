@@ -79,7 +79,7 @@ Sistema nuevo. Contenedores (detalle en C4, F2-T02): **frontend** Next.js ([ADR-
 | Interesado | Interés | Rol en el MVP |
 |---|---|---|
 | Gerente o analista comercial de una pyme de TI | Decidir rápido si se presenta y qué le falta | Usuario de la demo (CU-02 a CU-07) |
-| Consultor de licitaciones | Lo mismo para varias empresas | Usuario de la demo con **una** empresa ([D-026](../decisiones/PENDIENTES.md#d-026--cuentas-con-varias-empresas-consultores)) |
+| Consultor de licitaciones | Lo mismo para varias empresas | Usuario de la demo con **una** empresa; el modelo admite varias ([ADR-0027](../decisiones/adr/0027-modelo-multiempresa-interfaz-de-una.md)) |
 | Santiago | Portafolio de AI Engineering y producto facturable | Dueño, operador (CU-01) y quien aprueba |
 | Evaluadores del portafolio | Calidad técnica verificable | Ven el video, el README y el repo público |
 | Colombia Compra Eficiente | Fuente de los datos (CC BY-SA 4.0) | Proveedor de datos; exige atribución (LEG-24) |
@@ -107,10 +107,10 @@ Sistema nuevo. Contenedores (detalle en C4, F2-T02): **frontend** Next.js ([ADR-
 | S-05 | Un análisis procesa **un** PDF. Si los habilitantes están en otro documento (p. ej., estudios previos), el usuario lo analiza aparte. El análisis consolidado de varios documentos es post-MVP. | Habilitantes incompletos; el usuario ve *No determinable*. |
 | S-06 | Las fechas de SECOP sin zona horaria se interpretan en `America/Bogota` (⚠ fuentes-secop.md §7). | Error de horas en el cierre. |
 | S-07 | El volumen esperado es ≈ 6.400 procesos de TI abiertos en 6 semanas, de ellos ≈ 330 de modalidades del MVP (fuentes-secop.md §4). | Ajustar metas de RNF-003 y RNF-006. |
-| S-08 | «Licita» es nombre interno; el nombre visible en la UI puede cambiar ([D-025](../decisiones/PENDIENTES.md#d-025--marca-comercial-colisión-con-el-nombre-licita)). | Renombrado de textos de UI. |
-| DEP-01 | **[D-026](../decisiones/PENDIENTES.md#d-026--cuentas-con-varias-empresas-consultores)** (cuentas con varias empresas): afecta RNF-035. | El MVP gestiona una sola empresa en cualquier caso. |
-| DEP-02 | **[D-027](../decisiones/PENDIENTES.md#d-027--presupuesto-y-uso-de-la-api-de-claude-dentro-de-la-aplicación)** (presupuesto, modelos y límites del LLM): fija los **valores** de RNF-007 a RNF-010 y habilita las verificaciones con la API real de RNF-001 y RNF-005. Este SRS no presupone su respuesta. | Desarrollo y pruebas siguen con `FakeLlmClient`. |
-| DEP-03 | **[D-028](../decisiones/PENDIENTES.md#d-028--cómo-obtener-los-pdf-de-los-pliegos-después-del-mvp)** (PDF después del MVP): no afecta el MVP, que usa carga manual (RF-017). | — |
+| S-08 | «Licita» es nombre interno; el nombre visible en la UI cambiará cuando se elija la marca comercial ([ADR-0026](../decisiones/adr/0026-licita-nombre-interno-marca-antes-del-lanzamiento.md)). | Renombrado de textos de UI. |
+| DEP-01 | **[ADR-0027](../decisiones/adr/0027-modelo-multiempresa-interfaz-de-una.md)** (cuentas con varias empresas, resuelta: modelo preparado, interfaz de una): afecta RNF-035. | El MVP gestiona una sola empresa en cualquier caso. |
+| DEP-02 | **[ADR-0028](../decisiones/adr/0028-presupuesto-api-claude-tope-prepago.md)** (presupuesto, modelos y límites del LLM, resuelta: tope prepagado, Haiku en desarrollo y Sonnet en la demo, caché y límites de 10 por empresa y 100 por día): fija los **valores** de RNF-007 a RNF-010 y habilita las verificaciones con la API real de RNF-001 y RNF-005 cuando haya créditos. | Desarrollo y pruebas siguen con `FakeLlmClient`. |
+| DEP-03 | **[ADR-0029](../decisiones/adr/0029-pdf-carga-manual-asistida.md)** (PDF después del MVP, resuelta: carga manual asistida): no afecta el MVP, que usa carga manual (RF-017). | — |
 | DEP-04 | Disponibilidad de la API SODA y créditos de la API de Claude (acción de Santiago, D-027). | Demo con datos ya ingeridos y análisis en caché. |
 
 ---
@@ -306,7 +306,7 @@ Todos los RF están trazados a al menos un CU. La trazabilidad hacia adelante es
 | Excluido | Motivo / decisión | Tarea post-MVP |
 |---|---|---|
 | Registro, inicio de sesión, usuarios y roles | Recorte aprobado (PLAN) | F3-T06, F6-T07 |
-| Varias empresas por cuenta (consultores) | D-026 pendiente | F7-T01 |
+| Varias empresas por cuenta (consultores) | Modelo preparado ([ADR-0027](../decisiones/adr/0027-modelo-multiempresa-interfaz-de-una.md)); el plan se define en F7-T01 | F7-T01 |
 | Planes, pagos, facturación DIAN | ADR-0007, ADR-0008, ADR-0011 | F7-T01 a F7-T04 |
 | Alertas por correo y su configuración | ADR-0022 | F5-T10, F6-T05 |
 | Ingesta programada e incremental; detección y aplicación de adendas | D-028 | F4-T06 |
