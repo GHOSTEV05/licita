@@ -141,7 +141,9 @@ describe.skipIf(!isTestDatabase)("API del análisis (integración)", () => {
     const first = await get();
     expect(first).toMatchObject({ status: "completado", pdfSha256s: ["a".repeat(64)], model: "fake-model" });
     expect(first.promptVersion).toMatch(/^extraccion-pliego@v1#/);
-    expect(first.compatibility?.eligibility.status).toBe("habilitado");
+    // Sin requisitos jurídicos ni de experiencia el dominio no da «habilitado» (falla cerrado, SEC-101): lo que
+    // importa aquí es que el veredicto cambie al editar el perfil sin volver a llamar al LLM.
+    expect(first.compatibility?.eligibility.status).not.toBe("no-habilitado");
 
     profile = { ...profile, financial: { ...profile.financial, liquidityIndex: 1.2 } };
     const second = await get();
