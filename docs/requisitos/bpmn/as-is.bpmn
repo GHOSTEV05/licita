@@ -1,0 +1,504 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Licita · F1-T06 · Modelo BPMN 2.0 «as-is»: cómo una pyme de TI encuentra, evalúa y se presenta hoy
+  a un proceso de SECOP II, sin Licita. Descripción en README.md de esta carpeta.
+  Los pasos de la pyme son supuestos por validar con entrevistas (personas.md §8, D-032).
+-->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="definitions_as_is"
+                  targetNamespace="urn:licita:bpmn:as-is"
+                  exporter="Licita (analista de negocio)"
+                  exporterVersion="1.0">
+
+  <bpmn:collaboration id="collaboration_as_is">
+    <bpmn:participant id="participant_entity" name="SECOP II y entidad estatal" processRef="process_entity_as_is" />
+    <bpmn:participant id="participant_sme" name="Pyme de TI (proponente)" processRef="process_sme_as_is" />
+    <bpmn:messageFlow id="mf_process_published" name="Proceso publicado" sourceRef="e_task_publish_draft" targetRef="task_search_secop" />
+    <bpmn:messageFlow id="mf_observations" name="Observaciones al proyecto de pliego" sourceRef="task_send_observations" targetRef="e_task_answer_observations" />
+    <bpmn:messageFlow id="mf_final_pliego" name="Pliego definitivo" sourceRef="e_task_publish_final" targetRef="catch_final_pliego" />
+    <bpmn:messageFlow id="mf_addendum" name="Adenda" sourceRef="e_task_publish_addendum" targetRef="boundary_addendum" />
+    <bpmn:messageFlow id="mf_offer" name="Oferta" sourceRef="task_submit_offer" targetRef="e_task_receive_offers" />
+    <bpmn:messageFlow id="mf_evaluation_report" name="Informe de evaluación" sourceRef="e_task_evaluate" targetRef="catch_evaluation_report" />
+    <bpmn:messageFlow id="mf_cure" name="Subsanación u observaciones al informe" sourceRef="task_review_report" targetRef="e_task_evaluate" />
+  </bpmn:collaboration>
+
+  <!-- ===================== Entidad estatal en SECOP II ===================== -->
+  <bpmn:process id="process_entity_as_is" name="Proceso de contratación (entidad)" isExecutable="false">
+    <bpmn:startEvent id="e_start" name="Necesidad de contratación aprobada" />
+    <bpmn:sendTask id="e_task_publish_draft" name="Publicar aviso, proyecto de pliego y estudios previos" />
+    <bpmn:intermediateCatchEvent id="e_timer_observations" name="Vence el plazo de observaciones">
+      <bpmn:timerEventDefinition id="e_timer_observations_def" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:task id="e_task_answer_observations" name="Responder las observaciones" />
+    <bpmn:sendTask id="e_task_publish_final" name="Expedir el acto de apertura y publicar el pliego definitivo" />
+    <bpmn:exclusiveGateway id="e_gw_addendum_merge" />
+    <bpmn:exclusiveGateway id="e_gw_addendum" name="¿Hay que modificar el pliego?" />
+    <bpmn:sendTask id="e_task_publish_addendum" name="Publicar una adenda" />
+    <bpmn:task id="e_task_receive_offers" name="Recibir ofertas en SECOP II" />
+    <bpmn:intermediateCatchEvent id="e_timer_closing" name="Cierre: vence el plazo de ofertas">
+      <bpmn:timerEventDefinition id="e_timer_closing_def" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:task id="e_task_evaluate" name="Verificar habilitantes, evaluar y publicar el informe" />
+    <bpmn:task id="e_task_award" name="Adjudicar o declarar desierto" />
+    <bpmn:endEvent id="e_end" name="Proceso adjudicado o desierto" />
+
+    <bpmn:sequenceFlow id="e_flow_start_to_draft" sourceRef="e_start" targetRef="e_task_publish_draft" />
+    <bpmn:sequenceFlow id="e_flow_draft_to_timer" sourceRef="e_task_publish_draft" targetRef="e_timer_observations" />
+    <bpmn:sequenceFlow id="e_flow_timer_to_answer" sourceRef="e_timer_observations" targetRef="e_task_answer_observations" />
+    <bpmn:sequenceFlow id="e_flow_answer_to_final" sourceRef="e_task_answer_observations" targetRef="e_task_publish_final" />
+    <bpmn:sequenceFlow id="e_flow_final_to_merge" sourceRef="e_task_publish_final" targetRef="e_gw_addendum_merge" />
+    <bpmn:sequenceFlow id="e_flow_merge_to_decision" sourceRef="e_gw_addendum_merge" targetRef="e_gw_addendum" />
+    <bpmn:sequenceFlow id="e_flow_addendum_yes" name="Sí" sourceRef="e_gw_addendum" targetRef="e_task_publish_addendum" />
+    <bpmn:sequenceFlow id="e_flow_addendum_back" sourceRef="e_task_publish_addendum" targetRef="e_gw_addendum_merge" />
+    <bpmn:sequenceFlow id="e_flow_addendum_no" name="No" sourceRef="e_gw_addendum" targetRef="e_task_receive_offers" />
+    <bpmn:sequenceFlow id="e_flow_offers_to_closing" sourceRef="e_task_receive_offers" targetRef="e_timer_closing" />
+    <bpmn:sequenceFlow id="e_flow_closing_to_evaluate" sourceRef="e_timer_closing" targetRef="e_task_evaluate" />
+    <bpmn:sequenceFlow id="e_flow_evaluate_to_award" sourceRef="e_task_evaluate" targetRef="e_task_award" />
+    <bpmn:sequenceFlow id="e_flow_award_to_end" sourceRef="e_task_award" targetRef="e_end" />
+
+    <bpmn:textAnnotation id="ann_entity_rules">
+      <bpmn:text>Plazos (dominio.md §2.2): observaciones 10 días hábiles en licitación y 5 en menor cuantía y concurso; adendas hasta 3 días hábiles antes del cierre (licitación) o hasta el día hábil anterior (menor cuantía). En mínima cuantía no hay proyecto de pliego: invitación con plazo mínimo de 1 día hábil.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="assoc_entity_rules" associationDirection="None" sourceRef="ann_entity_rules" targetRef="e_timer_observations" />
+  </bpmn:process>
+
+  <!-- ===================== Pyme de TI (sin Licita) ===================== -->
+  <bpmn:process id="process_sme_as_is" name="Encontrar, evaluar y presentarse (hoy)" isExecutable="false">
+    <bpmn:laneSet id="laneset_sme_as_is">
+      <bpmn:lane id="lane_analyst" name="Analista de licitaciones">
+        <bpmn:flowNodeRef>start_weekly_review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_search_secop</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_relevant</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_no_opportunity</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_documents_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_download_documents</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_read_documents</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_check_spreadsheet</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_observations</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_send_observations</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>catch_final_pliego</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_prepare_summary</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_prepare_offer</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>boundary_addendum</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_review_addendum</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_addendum_reviewed</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_submit_offer</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>catch_evaluation_report</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_review_report</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_offer_in_evaluation</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_manager" name="Gerente">
+        <bpmn:flowNodeRef>task_decide</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_go</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_discarded</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_approve_sign</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+
+    <bpmn:startEvent id="start_weekly_review" name="Revisión periódica de oportunidades">
+      <bpmn:timerEventDefinition id="start_weekly_review_def" />
+    </bpmn:startEvent>
+    <bpmn:userTask id="task_search_secop" name="Buscar procesos en SECOP II por palabras clave y UNSPSC" />
+    <bpmn:exclusiveGateway id="gw_relevant" name="¿Hay un proceso de TI relevante?" />
+    <bpmn:endEvent id="end_no_opportunity" name="Sin oportunidades por ahora" />
+    <bpmn:exclusiveGateway id="gw_documents_merge" />
+    <bpmn:manualTask id="task_download_documents" name="Descargar uno por uno pliego, estudios previos, anexos y formatos" />
+    <bpmn:userTask id="task_read_documents" name="Leer completos el pliego y sus anexos" />
+    <bpmn:userTask id="task_check_spreadsheet" name="Verificar habilitantes y factores en una hoja de cálculo" />
+    <bpmn:exclusiveGateway id="gw_observations" name="¿Es proyecto de pliego y hay requisitos que observar?" />
+    <bpmn:sendTask id="task_send_observations" name="Redactar y enviar observaciones en SECOP II" />
+    <bpmn:intermediateCatchEvent id="catch_final_pliego" name="Pliego definitivo publicado">
+      <bpmn:messageEventDefinition id="catch_final_pliego_def" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:userTask id="task_prepare_summary" name="Preparar un resumen para la gerente" />
+    <bpmn:userTask id="task_decide" name="Revisar el resumen y decidir si se presenta" />
+    <bpmn:exclusiveGateway id="gw_go" name="¿Se presenta?" />
+    <bpmn:endEvent id="end_discarded" name="Proceso descartado" />
+    <bpmn:userTask id="task_prepare_offer" name="Preparar la oferta: documentos, formatos, garantía y precio" />
+    <bpmn:boundaryEvent id="boundary_addendum" name="Adenda publicada" cancelActivity="false" attachedToRef="task_prepare_offer">
+      <bpmn:messageEventDefinition id="boundary_addendum_def" />
+    </bpmn:boundaryEvent>
+    <bpmn:userTask id="task_review_addendum" name="Leer la adenda y rehacer la verificación" />
+    <bpmn:endEvent id="end_addendum_reviewed" name="Adenda revisada" />
+    <bpmn:userTask id="task_approve_sign" name="Aprobar el precio y firmar la oferta" />
+    <bpmn:sendTask id="task_submit_offer" name="Cargar la oferta en SECOP II antes del cierre" />
+    <bpmn:intermediateCatchEvent id="catch_evaluation_report" name="Informe de evaluación publicado">
+      <bpmn:messageEventDefinition id="catch_evaluation_report_def" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:userTask id="task_review_report" name="Revisar el informe y subsanar si se permite" />
+    <bpmn:endEvent id="end_offer_in_evaluation" name="Oferta en evaluación" />
+
+    <bpmn:sequenceFlow id="flow_start_to_search" sourceRef="start_weekly_review" targetRef="task_search_secop" />
+    <bpmn:sequenceFlow id="flow_search_to_relevant" sourceRef="task_search_secop" targetRef="gw_relevant" />
+    <bpmn:sequenceFlow id="flow_relevant_no" name="No" sourceRef="gw_relevant" targetRef="end_no_opportunity" />
+    <bpmn:sequenceFlow id="flow_relevant_yes" name="Sí" sourceRef="gw_relevant" targetRef="gw_documents_merge" />
+    <bpmn:sequenceFlow id="flow_merge_to_download" sourceRef="gw_documents_merge" targetRef="task_download_documents" />
+    <bpmn:sequenceFlow id="flow_download_to_read" sourceRef="task_download_documents" targetRef="task_read_documents" />
+    <bpmn:sequenceFlow id="flow_read_to_check" sourceRef="task_read_documents" targetRef="task_check_spreadsheet" />
+    <bpmn:sequenceFlow id="flow_check_to_observations" sourceRef="task_check_spreadsheet" targetRef="gw_observations" />
+    <bpmn:sequenceFlow id="flow_observations_yes" name="Sí" sourceRef="gw_observations" targetRef="task_send_observations" />
+    <bpmn:sequenceFlow id="flow_send_to_wait_final" sourceRef="task_send_observations" targetRef="catch_final_pliego" />
+    <bpmn:sequenceFlow id="flow_final_to_merge" sourceRef="catch_final_pliego" targetRef="gw_documents_merge" />
+    <bpmn:sequenceFlow id="flow_observations_no" name="No" sourceRef="gw_observations" targetRef="task_prepare_summary" />
+    <bpmn:sequenceFlow id="flow_summary_to_decide" sourceRef="task_prepare_summary" targetRef="task_decide" />
+    <bpmn:sequenceFlow id="flow_decide_to_go" sourceRef="task_decide" targetRef="gw_go" />
+    <bpmn:sequenceFlow id="flow_go_no" name="No" sourceRef="gw_go" targetRef="end_discarded" />
+    <bpmn:sequenceFlow id="flow_go_yes" name="Sí" sourceRef="gw_go" targetRef="task_prepare_offer" />
+    <bpmn:sequenceFlow id="flow_addendum_to_review" sourceRef="boundary_addendum" targetRef="task_review_addendum" />
+    <bpmn:sequenceFlow id="flow_review_addendum_to_end" sourceRef="task_review_addendum" targetRef="end_addendum_reviewed" />
+    <bpmn:sequenceFlow id="flow_offer_to_approve" sourceRef="task_prepare_offer" targetRef="task_approve_sign" />
+    <bpmn:sequenceFlow id="flow_approve_to_submit" sourceRef="task_approve_sign" targetRef="task_submit_offer" />
+    <bpmn:sequenceFlow id="flow_submit_to_report" sourceRef="task_submit_offer" targetRef="catch_evaluation_report" />
+    <bpmn:sequenceFlow id="flow_report_to_review" sourceRef="catch_evaluation_report" targetRef="task_review_report" />
+    <bpmn:sequenceFlow id="flow_review_to_end" sourceRef="task_review_report" targetRef="end_offer_in_evaluation" />
+
+    <bpmn:textAnnotation id="ann_manual_reading">
+      <bpmn:text>Hoy todo es manual: leer cada documento, convertir el presupuesto a SMMLV, truncar los códigos UNSPSC a clase y comparar indicadores (supuestos S-P-02, S-P-12 y S-P-13 de personas.md).</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="assoc_manual_reading" associationDirection="None" sourceRef="ann_manual_reading" targetRef="task_read_documents" />
+  </bpmn:process>
+
+  <!-- ===================== Diagrama ===================== -->
+  <bpmndi:BPMNDiagram id="diagram_as_is" name="As-is: pyme de TI sin Licita">
+    <bpmndi:BPMNPlane id="plane_as_is" bpmnElement="collaboration_as_is">
+
+      <!-- Pool de la entidad -->
+      <bpmndi:BPMNShape id="participant_entity_di" bpmnElement="participant_entity" isHorizontal="true">
+        <dc:Bounds x="160" y="80" width="2240" height="300" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_start_di" bpmnElement="e_start">
+        <dc:Bounds x="230" y="182" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_task_publish_draft_di" bpmnElement="e_task_publish_draft">
+        <dc:Bounds x="310" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_timer_observations_di" bpmnElement="e_timer_observations">
+        <dc:Bounds x="650" y="182" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_task_answer_observations_di" bpmnElement="e_task_answer_observations">
+        <dc:Bounds x="1065" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_task_publish_final_di" bpmnElement="e_task_publish_final">
+        <dc:Bounds x="1200" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_gw_addendum_merge_di" bpmnElement="e_gw_addendum_merge" isMarkerVisible="true">
+        <dc:Bounds x="1330" y="175" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_gw_addendum_di" bpmnElement="e_gw_addendum" isMarkerVisible="true">
+        <dc:Bounds x="1430" y="175" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_task_publish_addendum_di" bpmnElement="e_task_publish_addendum">
+        <dc:Bounds x="1405" y="270" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_task_receive_offers_di" bpmnElement="e_task_receive_offers">
+        <dc:Bounds x="1790" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_timer_closing_di" bpmnElement="e_timer_closing">
+        <dc:Bounds x="1932" y="182" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_task_evaluate_di" bpmnElement="e_task_evaluate">
+        <dc:Bounds x="2010" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_task_award_di" bpmnElement="e_task_award">
+        <dc:Bounds x="2160" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_end_di" bpmnElement="e_end">
+        <dc:Bounds x="2310" y="182" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ann_entity_rules_di" bpmnElement="ann_entity_rules">
+        <dc:Bounds x="700" y="260" width="360" height="100" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="e_flow_start_to_draft_di" bpmnElement="e_flow_start_to_draft">
+        <di:waypoint x="266" y="200" />
+        <di:waypoint x="310" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_draft_to_timer_di" bpmnElement="e_flow_draft_to_timer">
+        <di:waypoint x="410" y="200" />
+        <di:waypoint x="650" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_timer_to_answer_di" bpmnElement="e_flow_timer_to_answer">
+        <di:waypoint x="686" y="200" />
+        <di:waypoint x="1065" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_answer_to_final_di" bpmnElement="e_flow_answer_to_final">
+        <di:waypoint x="1165" y="200" />
+        <di:waypoint x="1200" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_final_to_merge_di" bpmnElement="e_flow_final_to_merge">
+        <di:waypoint x="1300" y="200" />
+        <di:waypoint x="1330" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_merge_to_decision_di" bpmnElement="e_flow_merge_to_decision">
+        <di:waypoint x="1380" y="200" />
+        <di:waypoint x="1430" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_addendum_yes_di" bpmnElement="e_flow_addendum_yes">
+        <di:waypoint x="1455" y="225" />
+        <di:waypoint x="1455" y="270" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_addendum_back_di" bpmnElement="e_flow_addendum_back">
+        <di:waypoint x="1405" y="310" />
+        <di:waypoint x="1355" y="310" />
+        <di:waypoint x="1355" y="225" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_addendum_no_di" bpmnElement="e_flow_addendum_no">
+        <di:waypoint x="1480" y="200" />
+        <di:waypoint x="1790" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_offers_to_closing_di" bpmnElement="e_flow_offers_to_closing">
+        <di:waypoint x="1890" y="200" />
+        <di:waypoint x="1932" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_closing_to_evaluate_di" bpmnElement="e_flow_closing_to_evaluate">
+        <di:waypoint x="1968" y="200" />
+        <di:waypoint x="2010" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_evaluate_to_award_di" bpmnElement="e_flow_evaluate_to_award">
+        <di:waypoint x="2110" y="200" />
+        <di:waypoint x="2160" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_award_to_end_di" bpmnElement="e_flow_award_to_end">
+        <di:waypoint x="2260" y="200" />
+        <di:waypoint x="2310" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="assoc_entity_rules_di" bpmnElement="assoc_entity_rules">
+        <di:waypoint x="760" y="260" />
+        <di:waypoint x="677" y="216" />
+      </bpmndi:BPMNEdge>
+
+      <!-- Pool de la pyme -->
+      <bpmndi:BPMNShape id="participant_sme_di" bpmnElement="participant_sme" isHorizontal="true">
+        <dc:Bounds x="160" y="440" width="2240" height="540" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_analyst_di" bpmnElement="lane_analyst" isHorizontal="true">
+        <dc:Bounds x="190" y="440" width="2210" height="360" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_manager_di" bpmnElement="lane_manager" isHorizontal="true">
+        <dc:Bounds x="190" y="800" width="2210" height="180" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="start_weekly_review_di" bpmnElement="start_weekly_review">
+        <dc:Bounds x="230" y="602" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_search_secop_di" bpmnElement="task_search_secop">
+        <dc:Bounds x="310" y="580" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_relevant_di" bpmnElement="gw_relevant" isMarkerVisible="true">
+        <dc:Bounds x="460" y="595" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_no_opportunity_di" bpmnElement="end_no_opportunity">
+        <dc:Bounds x="467" y="712" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_documents_merge_di" bpmnElement="gw_documents_merge" isMarkerVisible="true">
+        <dc:Bounds x="550" y="595" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_download_documents_di" bpmnElement="task_download_documents">
+        <dc:Bounds x="640" y="580" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_read_documents_di" bpmnElement="task_read_documents">
+        <dc:Bounds x="790" y="580" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_check_spreadsheet_di" bpmnElement="task_check_spreadsheet">
+        <dc:Bounds x="940" y="580" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_observations_di" bpmnElement="gw_observations" isMarkerVisible="true">
+        <dc:Bounds x="1090" y="595" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_send_observations_di" bpmnElement="task_send_observations">
+        <dc:Bounds x="1065" y="460" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="catch_final_pliego_di" bpmnElement="catch_final_pliego">
+        <dc:Bounds x="947" y="482" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_prepare_summary_di" bpmnElement="task_prepare_summary">
+        <dc:Bounds x="1180" y="580" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_decide_di" bpmnElement="task_decide">
+        <dc:Bounds x="1330" y="850" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_go_di" bpmnElement="gw_go" isMarkerVisible="true">
+        <dc:Bounds x="1480" y="865" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_discarded_di" bpmnElement="end_discarded">
+        <dc:Bounds x="1540" y="932" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_prepare_offer_di" bpmnElement="task_prepare_offer">
+        <dc:Bounds x="1455" y="580" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="boundary_addendum_di" bpmnElement="boundary_addendum">
+        <dc:Bounds x="1512" y="562" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_review_addendum_di" bpmnElement="task_review_addendum">
+        <dc:Bounds x="1570" y="460" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_addendum_reviewed_di" bpmnElement="end_addendum_reviewed">
+        <dc:Bounds x="1700" y="482" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_approve_sign_di" bpmnElement="task_approve_sign">
+        <dc:Bounds x="1640" y="850" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_submit_offer_di" bpmnElement="task_submit_offer">
+        <dc:Bounds x="1790" y="580" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="catch_evaluation_report_di" bpmnElement="catch_evaluation_report">
+        <dc:Bounds x="1932" y="602" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_review_report_di" bpmnElement="task_review_report">
+        <dc:Bounds x="2010" y="580" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_offer_in_evaluation_di" bpmnElement="end_offer_in_evaluation">
+        <dc:Bounds x="2160" y="602" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ann_manual_reading_di" bpmnElement="ann_manual_reading">
+        <dc:Bounds x="640" y="700" width="300" height="80" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="flow_start_to_search_di" bpmnElement="flow_start_to_search">
+        <di:waypoint x="266" y="620" />
+        <di:waypoint x="310" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_search_to_relevant_di" bpmnElement="flow_search_to_relevant">
+        <di:waypoint x="410" y="620" />
+        <di:waypoint x="460" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_relevant_no_di" bpmnElement="flow_relevant_no">
+        <di:waypoint x="485" y="645" />
+        <di:waypoint x="485" y="712" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_relevant_yes_di" bpmnElement="flow_relevant_yes">
+        <di:waypoint x="510" y="620" />
+        <di:waypoint x="550" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_merge_to_download_di" bpmnElement="flow_merge_to_download">
+        <di:waypoint x="600" y="620" />
+        <di:waypoint x="640" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_download_to_read_di" bpmnElement="flow_download_to_read">
+        <di:waypoint x="740" y="620" />
+        <di:waypoint x="790" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_read_to_check_di" bpmnElement="flow_read_to_check">
+        <di:waypoint x="890" y="620" />
+        <di:waypoint x="940" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_check_to_observations_di" bpmnElement="flow_check_to_observations">
+        <di:waypoint x="1040" y="620" />
+        <di:waypoint x="1090" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_observations_yes_di" bpmnElement="flow_observations_yes">
+        <di:waypoint x="1115" y="595" />
+        <di:waypoint x="1115" y="540" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_send_to_wait_final_di" bpmnElement="flow_send_to_wait_final">
+        <di:waypoint x="1065" y="500" />
+        <di:waypoint x="983" y="500" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_final_to_merge_di" bpmnElement="flow_final_to_merge">
+        <di:waypoint x="947" y="500" />
+        <di:waypoint x="575" y="500" />
+        <di:waypoint x="575" y="595" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_observations_no_di" bpmnElement="flow_observations_no">
+        <di:waypoint x="1140" y="620" />
+        <di:waypoint x="1180" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_summary_to_decide_di" bpmnElement="flow_summary_to_decide">
+        <di:waypoint x="1280" y="620" />
+        <di:waypoint x="1305" y="620" />
+        <di:waypoint x="1305" y="890" />
+        <di:waypoint x="1330" y="890" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_decide_to_go_di" bpmnElement="flow_decide_to_go">
+        <di:waypoint x="1430" y="890" />
+        <di:waypoint x="1480" y="890" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_go_no_di" bpmnElement="flow_go_no">
+        <di:waypoint x="1505" y="915" />
+        <di:waypoint x="1505" y="950" />
+        <di:waypoint x="1540" y="950" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_go_yes_di" bpmnElement="flow_go_yes">
+        <di:waypoint x="1505" y="865" />
+        <di:waypoint x="1505" y="660" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_addendum_to_review_di" bpmnElement="flow_addendum_to_review">
+        <di:waypoint x="1530" y="562" />
+        <di:waypoint x="1530" y="500" />
+        <di:waypoint x="1570" y="500" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_review_addendum_to_end_di" bpmnElement="flow_review_addendum_to_end">
+        <di:waypoint x="1670" y="500" />
+        <di:waypoint x="1700" y="500" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_offer_to_approve_di" bpmnElement="flow_offer_to_approve">
+        <di:waypoint x="1555" y="620" />
+        <di:waypoint x="1610" y="620" />
+        <di:waypoint x="1610" y="890" />
+        <di:waypoint x="1640" y="890" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_approve_to_submit_di" bpmnElement="flow_approve_to_submit">
+        <di:waypoint x="1740" y="890" />
+        <di:waypoint x="1765" y="890" />
+        <di:waypoint x="1765" y="620" />
+        <di:waypoint x="1790" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_submit_to_report_di" bpmnElement="flow_submit_to_report">
+        <di:waypoint x="1890" y="620" />
+        <di:waypoint x="1932" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_report_to_review_di" bpmnElement="flow_report_to_review">
+        <di:waypoint x="1968" y="620" />
+        <di:waypoint x="2010" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_review_to_end_di" bpmnElement="flow_review_to_end">
+        <di:waypoint x="2110" y="620" />
+        <di:waypoint x="2160" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="assoc_manual_reading_di" bpmnElement="assoc_manual_reading">
+        <di:waypoint x="790" y="700" />
+        <di:waypoint x="830" y="660" />
+      </bpmndi:BPMNEdge>
+
+      <!-- Flujos de mensaje -->
+      <bpmndi:BPMNEdge id="mf_process_published_di" bpmnElement="mf_process_published">
+        <di:waypoint x="360" y="240" />
+        <di:waypoint x="360" y="580" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_observations_di" bpmnElement="mf_observations">
+        <di:waypoint x="1115" y="460" />
+        <di:waypoint x="1115" y="240" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_final_pliego_di" bpmnElement="mf_final_pliego">
+        <di:waypoint x="1250" y="240" />
+        <di:waypoint x="1250" y="410" />
+        <di:waypoint x="965" y="410" />
+        <di:waypoint x="965" y="482" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_addendum_di" bpmnElement="mf_addendum">
+        <di:waypoint x="1490" y="350" />
+        <di:waypoint x="1490" y="410" />
+        <di:waypoint x="1515" y="410" />
+        <di:waypoint x="1515" y="567" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_offer_di" bpmnElement="mf_offer">
+        <di:waypoint x="1840" y="580" />
+        <di:waypoint x="1840" y="240" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_evaluation_report_di" bpmnElement="mf_evaluation_report">
+        <di:waypoint x="2030" y="240" />
+        <di:waypoint x="2030" y="410" />
+        <di:waypoint x="1950" y="410" />
+        <di:waypoint x="1950" y="602" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_cure_di" bpmnElement="mf_cure">
+        <di:waypoint x="2090" y="580" />
+        <di:waypoint x="2090" y="240" />
+      </bpmndi:BPMNEdge>
+
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

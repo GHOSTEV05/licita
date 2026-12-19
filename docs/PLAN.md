@@ -78,7 +78,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 - [ ] **F1-T03** Lean Canvas en `docs/negocio/lean-canvas.md`. CA: 9 bloques; supuestos marcados; precios como opciones con referencia a D-006. dep: F1-T02
 - [ ] **F1-T04** Business Model Canvas en `docs/negocio/business-model-canvas.md`. CA: 9 bloques, coherente con Lean Canvas. dep: F1-T03
 - [x] **F1-T05** Personas y mapa de viaje (gerente pyme, analista comercial, consultor) en `docs/requisitos/personas.md`. dep: F1-T01 *(2026-12-19: 3 personas, mapa de viaje en 9 etapas, 27 necesidades trazadas a RF y CU, 14 huecos de requisitos (H-01 a H-14, insumo de F1-T09) y 19 supuestos por validar; D-032 registrada)*
-- [ ] **F1-T06** BPMN 2.0 «as-is» y «to-be» completo del proceso de una pyme para encontrar, evaluar y presentarse a un proceso, en `docs/requisitos/bpmn/`. CA: XML BPMN 2.0 válido (abre en bpmn.io) + descripción. dep: F1-T05
+- [x] **F1-T06** BPMN 2.0 «as-is» y «to-be» completo del proceso de una pyme para encontrar, evaluar y presentarse a un proceso, en `docs/requisitos/bpmn/`. CA: XML BPMN 2.0 válido (abre en bpmn.io) + descripción. dep: F1-T05 *(2026-12-19: `as-is.bpmn`, `to-be.bpmn` y `README.md`; ambos cargan sin avisos con bpmn-moddle 9, la librería de bpmn.io; el as-is es hipótesis hasta D-032)*
 - [ ] **F1-T07** Historias de usuario con criterios de aceptación (Gherkin) en `docs/requisitos/historias.md`. dep: F1-T06
 - [ ] **F1-T09** SRS completo: ampliación del SRS corto con todos los requisitos candidatos, trazados a historias, y priorización MoSCoW detallada. dep: F1-T08, F1-T07
 
