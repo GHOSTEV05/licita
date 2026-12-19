@@ -309,8 +309,8 @@ Todos los RF están trazados a al menos un CU. La trazabilidad hacia adelante es
 | Varias empresas por cuenta (consultores) | D-026 pendiente | F7-T01 |
 | Planes, pagos, facturación DIAN | ADR-0007, ADR-0008, ADR-0011 | F7-T01 a F7-T04 |
 | Alertas por correo y su configuración | ADR-0022 | F5-T10, F6-T05 |
-| Ingesta programada e incremental; detección y aplicación de adendas | D-028 | F4-T06 |
-| Descarga automática del PDF desde SECOP | D-028; R-04 | F4-T06 |
+| Ingesta programada e incremental; detección y aplicación de adendas | ADR-0029. Desde F4-T06 la ingesta es incremental y la ficha avisa de adendas nuevas; la carga y el nuevo análisis siguen siendo manuales | F4-T06 (hecha), F3-T07 (trabajo recurrente en la cola) |
+| Descarga automática del PDF desde SECOP | ADR-0029 (carga manual asistida); R-04 | — |
 | OCR de pliegos escaneados | Recorte aprobado | F5-T13 |
 | Chunking, embeddings y búsqueda semántica | Recorte aprobado; ADR-0005 | F5-T05 |
 | Análisis consolidado de varios documentos de un proceso | S-05 | F1-T09 |

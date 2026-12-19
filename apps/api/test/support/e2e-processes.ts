@@ -166,6 +166,21 @@ function currentShas(portfolioId: string): string[] {
     .map((p) => p.sha256);
 }
 
+/** Adenda publicada en SECOP después de la carga del pliego (F4-T06): solo en el proceso desactualizado. */
+function newDocumentsFor(portfolioId: string, n: number) {
+  if (portfolioId !== E2E_PROCESS.stale) return [];
+  return [
+    {
+      id: uuid("d0000000", n * 10 + 4),
+      fileName: "ADENDA No 2 (ejemplo ficticio).pdf",
+      kind: "adenda",
+      sizeBytes: 153_600,
+      uploadedAt: "2026-12-15T16:00:00.000Z",
+      downloadUrl: FILE(n * 10 + 4),
+    },
+  ];
+}
+
 function detailOf(portfolioId: string) {
   const summary = SAMPLE_PROCESSES.find((p) => p.portfolioId === portfolioId);
   if (!summary) return null;
@@ -196,13 +211,24 @@ function detailOf(portfolioId: string) {
     secopUrl: NOTICE(n),
     documentsSyncedAt: "2026-12-10T15:00:00.000Z",
     // Como la API: los más recientes primero.
-    documents: hasDocuments ? documentsFor(n).sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)) : [],
+    documents: hasDocuments
+      ? [...documentsFor(n), ...newDocumentsFor(portfolioId, n)].sort((a, b) =>
+          b.uploadedAt.localeCompare(a.uploadedAt),
+        )
+      : [],
     pliegos: (pliegos.get(portfolioId) ?? []).map((p) => ({
       id: p.id,
       documentKey: p.documentKey,
       pageCount: p.pageCount,
       needsOcr: p.needsOcr,
       processDocumentId: p.processDocumentId,
+    })),
+    newDocuments: newDocumentsFor(portfolioId, n).map((d) => ({
+      id: d.id,
+      fileName: d.fileName,
+      kind: d.kind,
+      uploadedAt: d.uploadedAt,
+      downloadUrl: d.downloadUrl,
     })),
     latestAnalysis: latest
       ? {

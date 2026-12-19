@@ -104,6 +104,7 @@ async function ProcessSheet({ params, searchParams }: PageProps) {
         </section>
       ) : null}
 
+      <NewDocuments detail={detail} />
       <Facts detail={detail} analysis={analysis} />
       <Documents detail={detail} />
 
@@ -314,6 +315,53 @@ function Documents({ detail }: { readonly detail: ProcessDetail }) {
           })}
         </ul>
       )}
+    </section>
+  );
+}
+
+/**
+ * Aviso de adendas o pliego definitivo publicados en SECOP después de la carga (F4-T06, ADR-0029). Licita no los
+ * descarga: la persona los abre en SECOP y los carga para volver a analizar.
+ */
+function NewDocuments({ detail }: { readonly detail: ProcessDetail }) {
+  if (detail.newDocuments.length === 0) return null;
+  const single = detail.newDocuments.length === 1;
+  return (
+    <section
+      aria-labelledby="documentos-nuevos"
+      className="mt-6 rounded-md border-2 border-sin-evidencia bg-sin-evidencia-suave p-4"
+    >
+      <h2 id="documentos-nuevos" className="text-lg font-semibold text-tinta">
+        {single ? "SECOP publicó un documento nuevo" : "SECOP publicó documentos nuevos"}
+      </h2>
+      <p className="mt-1 max-w-prose text-tinta">
+        {single ? "Puede cambiar" : "Pueden cambiar"} los requisitos del pliego que ya cargó. Descárguelo en
+        SECOP, cárguelo abajo como adenda o pliego definitivo y vuelva a analizar el proceso.
+      </p>
+      <ul className="mt-3 space-y-2">
+        {detail.newDocuments.map((document) => {
+          const url = safeSecopUrl(document.downloadUrl);
+          return (
+            <li key={document.id} className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="[overflow-wrap:anywhere]">
+                <span className="font-semibold">{document.fileName}</span> ({documentKindLabel(document.kind)}
+                {document.uploadedAt ? `, publicado el ${formatDate(new Date(document.uploadedAt))}` : ""})
+              </span>
+              {url ? (
+                <a
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`inline-flex min-h-11 items-center font-semibold ${LINK_CLASS}`}
+                >
+                  Abrir en SECOP
+                  <span className="sr-only">: {document.fileName} (abre en otra pestaña)</span>
+                </a>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

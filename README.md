@@ -14,7 +14,8 @@ Requisitos: Node.js 26 (ver `.nvmrc`). Node ejecuta TypeScript directamente, sin
 npm install          # instala todos los paquetes del monorepo (npm workspaces)
 npm run check        # formato, lint, typecheck y verificación de fixtures
 npm run db:setup     # PostgreSQL + pgvector en Docker (127.0.0.1:55432), migraciones y empresa de ejemplo
-npm run ingest -w @licita/api -- --since 2026-12-01   # procesos de TI desde los datos abiertos de SECOP II
+npm run ingest -w @licita/api                          # ingesta incremental: continúa desde la última ejecución completa
+npm run ingest -w @licita/api -- --since 2026-12-01   # o desde una fecha (procesos de TI de los datos abiertos de SECOP II)
 npm run dev -w @licita/api   # API en http://127.0.0.1:3001 (GET /health)
 npm run dev -w @licita/web   # Web en http://127.0.0.1:3000 (búsqueda en /, ficha en /procesos/<id>, perfil en /perfil, diseño en /diseno)
 npm run build:web && npm run test:e2e   # compilación y pruebas de accesibilidad con Playwright y axe

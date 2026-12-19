@@ -183,6 +183,15 @@ export interface LoadedPliego {
   readonly processDocumentId: string | null;
 }
 
+/** Adenda o pliego definitivo que apareció en SECOP después de la primera carga y aún no se ha cargado (F4-T06). */
+export interface NewProcessDocument {
+  readonly id: string;
+  readonly fileName: string;
+  readonly kind: string;
+  readonly uploadedAt: string | null;
+  readonly downloadUrl: string | null;
+}
+
 export type AnalysisState = "en-cola" | "en-proceso" | "completado" | "fallido";
 
 export interface ProcessDetail {
@@ -207,6 +216,7 @@ export interface ProcessDetail {
   readonly documentsSyncedAt?: string | null;
   readonly documents: readonly ProcessDocument[];
   readonly pliegos: readonly LoadedPliego[];
+  readonly newDocuments: readonly NewProcessDocument[];
   readonly latestAnalysis: {
     readonly id: string;
     readonly status: AnalysisState;

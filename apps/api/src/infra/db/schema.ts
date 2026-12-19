@@ -177,3 +177,36 @@ export const analyses = pgTable(
       .where(sql`${t.status} in ('en-cola', 'en-proceso')`),
   ],
 );
+
+/**
+ * Ejecución de la ingesta (F4-T06). La última ejecución **completa** fija desde cuándo trae datos la siguiente
+ * (ingesta incremental) y deja constancia de lo que encontró, incluidos los documentos nuevos de los procesos
+ * con pliego cargado (adendas, ADR-0029).
+ */
+export const ingestionRuns = pgTable(
+  "ingestion_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    /** Desde qué fecha de publicación se pidieron los procesos. */
+    since: timestamp("since", { withTimezone: true }).notNull(),
+    /** en-curso, completada o fallida. */
+    status: text("status").notNull(),
+    received: integer("received").notNull().default(0),
+    saved: integer("saved").notNull().default(0),
+    discarded: integer("discarded").notNull().default(0),
+    failed: integer("failed").notNull().default(0),
+    /** Procesos con pliego cargado cuya lista de documentos se volvió a consultar. */
+    followedSynced: integer("followed_synced").notNull().default(0),
+    /** Documentos nuevos (pliego definitivo o adenda) encontrados en esos procesos. */
+    newDocuments: integer("new_documents").notNull().default(0),
+  },
+  (t) => [
+    index("ingestion_runs_started_idx").on(t.status, t.startedAt),
+    // Como mucho una ingesta en curso (dos ejecuciones programadas que se solapan no duplican el trabajo).
+    uniqueIndex("ingestion_runs_one_running_uq")
+      .on(t.status)
+      .where(sql`status = 'en-curso'`),
+  ],
+);

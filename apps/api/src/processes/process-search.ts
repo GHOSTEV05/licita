@@ -7,6 +7,7 @@
  * - 20 por página, por cierre ascendente y con desempate estable (RF-010).
  * Los parámetros se validan con Zod; los valores van siempre como parámetros de SQL (AM-10).
  */
+import { newDocumentsAfterUpload } from "./new-documents.ts";
 import { and, asc, desc, eq, gte, ilike, isNotNull, lte, sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -196,6 +197,7 @@ export async function getProcessDetail(db: Database, portfolioId: string) {
       pageCount: pliegoFiles.pageCount,
       needsOcr: pliegoFiles.needsOcr,
       processDocumentId: pliegoFiles.processDocumentId,
+      createdAt: pliegoFiles.createdAt,
     })
     .from(pliegoFiles)
     .where(eq(pliegoFiles.processId, process.id))
@@ -235,7 +237,22 @@ export async function getProcessDetail(db: Database, portfolioId: string) {
       uploadedAt: document.uploadedAt?.toISOString() ?? null,
       downloadUrl: document.downloadUrl,
     })),
-    pliegos: files,
+    pliegos: files.map((file) => ({
+      id: file.id,
+      documentKey: file.documentKey,
+      sha256: file.sha256,
+      pageCount: file.pageCount,
+      needsOcr: file.needsOcr,
+      processDocumentId: file.processDocumentId,
+    })),
+    // Adendas o pliego definitivo que aparecieron en SECOP después de la primera carga (F4-T06, ADR-0029).
+    newDocuments: newDocumentsAfterUpload(uniqueDocuments, files).map((document) => ({
+      id: document.id,
+      fileName: document.fileName,
+      kind: document.kind,
+      uploadedAt: document.uploadedAt?.toISOString() ?? null,
+      downloadUrl: document.downloadUrl,
+    })),
     latestAnalysis: analysis
       ? { id: analysis.id, status: analysis.status, completedAt: analysis.completedAt?.toISOString() ?? null }
       : null,

@@ -307,6 +307,28 @@ test("avisa si el análisis quedó desactualizado y ofrece volver a analizar", a
   await expect(page.getByRole("button", { name: "Volver a analizar" })).toBeEnabled();
 });
 
+test("avisa de una adenda publicada en SECOP después de la carga, con su enlace (F4-T06)", async ({
+  page,
+}) => {
+  await open(page, P.stale);
+  const notice = page.getByRole("region", { name: "SECOP publicó un documento nuevo" });
+  await expect(notice).toContainText("ADENDA No 2 (ejemplo ficticio).pdf");
+  await expect(notice).toContainText("cárguelo abajo como adenda");
+  const link = notice.getByRole("link", { name: /Abrir en SECOP\s*: ADENDA No 2/ });
+  await expect(link).toHaveAttribute("href", SECOP);
+  await expect(link).toHaveAttribute("target", "_blank");
+  const results = await new AxeBuilder({ page })
+    .withTags(WCAG_TAGS)
+    .include("section[aria-labelledby=documentos-nuevos]")
+    .analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+});
+
+test("no muestra el aviso de documentos nuevos si no los hay", async ({ page }) => {
+  await open(page, P.completed);
+  await expect(page.getByRole("heading", { name: /SECOP publicó/ })).toHaveCount(0);
+});
+
 test("las fichas no tienen violaciones de axe ni desplazamiento horizontal a 320 px (WCAG 1.4.10)", async ({
   page,
 }) => {

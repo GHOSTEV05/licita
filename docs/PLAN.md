@@ -97,7 +97,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 
 - [ ] **F3-T06** Autenticación y multi-tenant (cuenta, empresas, usuarios, roles) según ASVS L2. dep: F3-T04, F2-T06
 - [ ] **F3-T07** Contenedores de la app y entorno de staging. dep: F3-T03
-- [ ] **F4-T06** Programación de la ingesta incremental y detección de adendas. dep: F4-T05 [BLOQUEADA por D-028]
+- [x] **F4-T06** Programación de la ingesta incremental y detección de adendas. dep: F4-T05 (2026-12-19: `runIngestion` con registro en `ingestion_runs`, procesos seguidos y aviso en la ficha; sin descarga de PDF, ADR-0029)
 
 ## Motor de IA
 
