@@ -9,9 +9,18 @@ import {
   legalFactorWarnings,
   needsOcr,
   pliegoExtractionSchema,
-  verifyCitation,
+  prepareDocuments,
+  redactExtractionFreeText,
 } from "@licita/domain";
-import type { Citation, CitationCheck, PliegoExtraction, PliegoPage } from "@licita/domain";
+import type {
+  Citation,
+  CitationCheck,
+  DocumentPages,
+  PliegoExtraction,
+  PliegoPage,
+  PreparedDocuments,
+  VerifyOptions,
+} from "@licita/domain";
 import type { AnalysisCache } from "./analysis-cache.ts";
 import { generateWithCache } from "./analysis-cache.ts";
 import type { LlmClient, LlmUsage } from "./llm-client.ts";
@@ -166,7 +175,9 @@ export class PliegoAnalyzer {
 
     // La verificación usa el texto completo de cada documento, no solo las páginas enviadas.
     const pagesByKey = new Map<string, readonly PliegoPage[]>(documents.map((d) => [d.key, d.pages]));
-    const extraction = result.output;
+    // Los textos libres del modelo (avisos, notas, descripciones, resumen de proponentes plurales) se muestran a la
+    // persona: sin URL, correos ni teléfonos que un pliego envenenado pudiera colar (SEC-113).
+    const extraction = redactExtractionFreeText(result.output);
     const elements = checkElements(extraction, pagesByKey);
     const omitted = selections.filter((s) => s.truncated).map((s) => s.document.key);
     const warnings = [
@@ -225,11 +236,16 @@ function elementsOf(extraction: PliegoExtraction): { path: string; citations: re
  */
 export function checkElements(
   extraction: PliegoExtraction,
-  documents: ReadonlyMap<string, readonly PliegoPage[]>,
+  documents: DocumentPages | PreparedDocuments,
+  options: VerifyOptions = {},
 ): ElementCheck[] {
-  const issues = groundingIssues(extraction, documents);
+  // Una sola preparación por análisis: cada página se normaliza una vez y cada cita se verifica una vez, tanto
+  // para el anclaje como para el detalle de citas (SEC-102). `locateElsewhere` (buscar la cita en otras páginas)
+  // va desactivado por defecto; las evals lo activan.
+  const prepared = prepareDocuments(documents);
+  const issues = groundingIssues(extraction, prepared);
   return elementsOf(extraction).map(({ path, citations }) => {
-    const checks = citations.map((citation) => ({ ...verifyCitation(documents, citation), citation }));
+    const checks = citations.map((citation) => ({ ...prepared.check(citation, options).result, citation }));
     const anyVerified = checks.some((check) => check.verified);
     const problems = issues
       .filter((issue) => issue.path === path || issue.path.startsWith(`${path}.`))
