@@ -21,7 +21,7 @@ Decisiones 🔴 **BLOQUEANTES** que solo Santiago puede tomar. Para responder: e
 | D-013 | Proponentes plurales (consorcio/UT) | A — Fuera del MVP, modelo preparado | F1-T09, F5-T07 | ✅ [ADR-0014](adr/0014-proponentes-plurales-fuera-del-mvp.md) |
 | D-014 | Obtención del perfil RUP | A → B — Manual, luego PDF con IA | F1-T09, F6-T02 | ✅ [ADR-0015](adr/0015-perfil-rup-manual-luego-pdf.md) |
 | D-015 | Régimen especial y SECOP I en la ingesta | B — SECOP II con régimen especial marcado | F4-T04 | ✅ [ADR-0016](adr/0016-ingesta-secop2-regimen-especial-marcado.md) |
-| D-016 | Figura jurídica (persona natural o SAS) | Recomendación: C — persona natural en beta, SAS antes de cobrar | F7-T03, F7-T05 | ⏳ |
+| D-016 | Figura jurídica (persona natural o SAS) | C — Persona natural en la beta, SAS antes de cobrar | F7-T03, F7-T05 | ✅ [ADR-0024](adr/0024-persona-natural-en-beta-sas-antes-de-cobrar.md) |
 | D-017 | Región de alojamiento de los datos | A — EE. UU. | F3-T07 | ✅ [ADR-0017](adr/0017-region-datos-eeuu.md) |
 | D-018 | Langfuse en la nube o autoalojado | A — Nube con redacción estricta | F8-T02 | ✅ [ADR-0018](adr/0018-langfuse-nube-redaccion-estricta.md) |
 | D-019 | Retención y uso secundario de datos | C — Fijar plazos tras la revisión legal | F7-T05, F8-T03 | ✅ [ADR-0019](adr/0019-retencion-tras-revision-legal.md) |
@@ -29,279 +29,20 @@ Decisiones 🔴 **BLOQUEANTES** que solo Santiago puede tomar. Para responder: e
 | D-021 | Visibilidad del repo y datos reales en evals | C — Público, conjunto dorado real privado | F4-T01, F5-T01 | ✅ [ADR-0021](adr/0021-repo-publico-evals-privadas.md) |
 | D-022 | Proveedor de correo transaccional | A — Resend (verificar) | F3-T06, F5-T10 | ✅ [ADR-0022](adr/0022-correo-transaccional-resend.md) |
 | D-023 | Contratación de la revisión legal | D — Conocidos con experiencia en consultorios | F7-T06 | ✅ [ADR-0023](adr/0023-revision-legal-con-conocidos.md) |
-| D-024 | Posicionamiento frente a competidores con IA | Recomendación: B — calidad verificable (evals publicadas), con D como red | F1-T03 | ⏳ |
-| D-025 | Marca comercial (colisión con «Licita») | Recomendación: C — nombre interno; marca antes del lanzamiento | F7-T05, F8-T03 | ⏳ |
-| D-026 | Cuentas con varias empresas (consultores) | Recomendación: B — modelo preparado, plan en F7-T01 | F2-T03, F7-T01 | ⏳ |
-| D-027 | Presupuesto y uso de la API de Claude | Recomendación: A+B+C+D — USD 30/mes con créditos prepagados, Haiku en desarrollo y Sonnet en la demo, caché y límites | F5-T08, F9-T03 | ⏳ |
-| D-028 | Obtención de los PDF de los pliegos después del MVP | Recomendación: A+B — carga manual asistida y derecho de petición a Colombia Compra Eficiente | F4-T06 | ⏳ |
-| D-029 | Datos reales en el video y las capturas de la demo | Recomendación: B — procesos reales con nombres de personas difuminados | F9-T02, F9-T03 | ⏳ |
-| D-030 | Aislamiento de pliegos y análisis entre empresas | Recomendación: C — análisis por empresa, caché de extracción compartida por huella | F3-T06, F6-T07 | ⏳ |
-| D-031 | Ejecución asíncrona del análisis al desplegar | Recomendación: B — cola en PostgreSQL con un trabajador separado | F3-T07, F2-T11 | ⏳ |
+| D-024 | Posicionamiento frente a competidores con IA | B + D — Calidad verificable, portafolio como red | F1-T03 | ✅ [ADR-0025](adr/0025-posicionamiento-calidad-verificable.md) |
+| D-025 | Marca comercial (colisión con «Licita») | C — Nombre interno; marca antes del lanzamiento | F7-T05, F8-T03 | ✅ [ADR-0026](adr/0026-licita-nombre-interno-marca-antes-del-lanzamiento.md) |
+| D-026 | Cuentas con varias empresas (consultores) | B — Modelo preparado, interfaz de una empresa | F2-T03, F7-T01 | ✅ [ADR-0027](adr/0027-modelo-multiempresa-interfaz-de-una.md) |
+| D-027 | Presupuesto y uso de la API de Claude | A + B + C + D — USD 30/mes con tope prepagado, Haiku/Sonnet, caché y límites | F5-T08, F9-T03 | ✅ [ADR-0028](adr/0028-presupuesto-api-claude-tope-prepago.md) |
+| D-028 | Obtención de los PDF de los pliegos después del MVP | A — Carga manual asistida (sin derecho de petición por ahora) | F4-T06 | ✅ [ADR-0029](adr/0029-pdf-carga-manual-asistida.md) |
+| D-029 | Datos reales en el video y las capturas de la demo | B — Procesos reales con nombres difuminados | F9-T02, F9-T03 | ✅ [ADR-0030](adr/0030-demo-procesos-reales-nombres-difuminados.md) |
+| D-030 | Aislamiento de pliegos y análisis entre empresas | C — Híbrido: por empresa, caché de extracción por huella | F3-T06, F6-T07 | ✅ [ADR-0031](adr/0031-aislamiento-por-empresa-cache-por-huella.md) |
+| D-031 | Ejecución asíncrona del análisis al desplegar | B — Cola en PostgreSQL con trabajador separado | F3-T07, F2-T11 | ✅ [ADR-0032](adr/0032-cola-postgresql-con-trabajador.md) |
 
 ---
 
 ## Pendientes
 
-### D-016 — Figura jurídica del responsable del tratamiento y titular del negocio
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-14
-- **Categoría:** legal
-- **Bloquea:** F7-T03, F7-T05
-
-**Contexto**
-La política de tratamiento de datos, el aviso de privacidad, los términos, el posible registro en el RNBD y la facturación DIAN deben nombrar a un **responsable**. Puede ser Santiago como persona natural o una sociedad (SAS). La figura cambia la responsabilidad personal, los impuestos y la afiliación a Wompi ([ADR-0008](adr/0008-pasarela-pagos-wompi.md), [ADR-0011](adr/0011-facturacion-electronica-dian.md)). Ver [tratamiento-datos.md §10](../legal/tratamiento-datos.md#10-decisiones-detectadas), DD-L1.
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Persona natural** (Santiago) | Sin costo de constitución; rápido | Responsabilidad personal ilimitada; menos imagen frente a clientes empresa | Bajo costo; cambiar después obliga a actualizar política, términos y contratos |
-| B | **SAS** antes del lanzamiento | Limita la responsabilidad; imagen empresarial; facilita contratos B2B | Costo de constitución y contabilidad formal | Costo fijo mensual (contador) |
-| C | **Persona natural en la beta privada, SAS antes de cobrar** | Sin costo mientras no haya ingresos; protección cuando hay clientes que pagan | Hay que migrar documentos legales una vez | Medio |
-
-**Recomendación de Claude:** **C**, sujeta a lo que diga el contador (preguntas de ADR-0011). Mientras no se cobre, el riesgo es bajo y la SAS se constituye cuando haya ingresos que la justifiquen.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
-
-### D-024 — Posicionamiento frente a competidores con IA
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-14
-- **Categoría:** negocio
-- **Bloquea:** F1-T03
-
-**Contexto**
-El análisis de competencia ([competencia.md](../negocio/competencia.md); detalle en [anexos/competencia-detallada.md](../negocio/anexos/competencia-detallada.md)) encontró **al menos 7 productos colombianos que analizan pliegos de SECOP II con IA**: Licitarus, Licitta, Yiki AI, Highteck, iaLicitaciones, Pura Licitación y El País Licita Pro. Tres de ellos declaran hacer lo central de Licita: cruce con el RUP, veredicto por requisito y cita a la página del pliego. Los precios van de COP 18.750/mes (solo alertas) a COP 99.000 + IVA por 20 análisis con citas, y hasta COP 1.500.000/mes. **Las citas y el cruce con el RUP ya no diferencian a Licita.** Los diferenciadores posibles (puntaje legal estimado con cita a la norma, exactitud medida y publicada, nicho TI) son afirmaciones de marketing ajenas que aún no se han comparado en producto. Esta decisión define la propuesta de valor del Lean Canvas (F1-T03) y, con ella, el resto del modelo de negocio.
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Mantener ADR-0006** tal cual: MVP de TI con análisis y score con citas | Sin cambios de plan | Producto parecido a otros ya en el mercado; difícil de vender | Bajo ahora; alto si no se vende |
-| B | **Diferenciación por calidad verificable**: exactitud medida con evals y **publicada**, puntaje legal con cita a la norma, explicación honesta de la incertidumbre, nicho TI | Nadie publica métricas; se alinea con el portafolio de AI Engineering; difícil de copiar sin un conjunto dorado | No está probado que las pymes paguen por precisión medida; hay que sostener la calidad | Medio |
-| C | **Reenfocar en consultores de licitaciones TI** (multiempresa, volumen) | Segmento que paga más y usa la herramienta a diario | Licitta y Licitarus ya tienen planes para consultores; mercado más pequeño | Medio; afecta el modelo de datos (ver D-026) |
-| D | **Priorizar el valor de portafolio** y aceptar una facturación modesta | Objetivo (a) asegurado; menos presión comercial | Se debilita el objetivo (b) de facturar | Bajo |
-
-**Recomendación de Claude:** **B, con D como red de seguridad.** La calidad medida y publicada es lo único que ningún competidor muestra, y es justo lo que da valor al portafolio. Antes de confirmar, conviene hacer la prueba comparativa F1-T11: probar con los planes gratuitos de Licitta y Leadcitaciones (y otros si tienen prueba gratuita) usando 2-3 pliegos de TI, para ver si su calidad real deja espacio. Si la prueba muestra que ya son muy precisos, se reconsidera C o D.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
-
-### D-025 — Marca comercial: colisión con el nombre «Licita»
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-14
-- **Categoría:** marca
-- **Bloquea:** F7-T05, F8-T03
-
-**Contexto**
-Existen **«Licitta»** (licitta.co, competidor directo con IA) y **«El País Licita»** (producto del diario El País con la Cámara de Comercio de Cali), y nombres cercanos como Licitarus e iaLicitaciones. Usar «Licita» como marca comercial puede confundir a los clientes y chocar con derechos marcarios (búsqueda en la SIC pendiente). El repositorio y la documentación ya usan «Licita» como nombre del proyecto. El dominio del remitente de correo ([ADR-0022](adr/0022-correo-transaccional-resend.md)) y las páginas legales dependen de la marca.
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Mantener «Licita»** tras buscar antecedentes en la SIC | Sin cambios | Confusión casi segura con Licitta y El País Licita; riesgo de oposición | Cambiar después del lanzamiento es caro |
-| B | **Cambiar de nombre ya** | Se evita invertir en una marca débil | Hay que renombrar repo y documentos ahora, sin saber aún el posicionamiento (D-024) | Medio |
-| C | **«Licita» como nombre interno del proyecto**; la marca comercial se decide antes de las páginas legales y el lanzamiento, junto con la búsqueda en la SIC y el dominio | No frena el trabajo; el nombre se elige cuando el posicionamiento esté claro | Habrá un renombrado visible (landing, correos, documentos legales) | Bajo ahora |
-
-**Recomendación de Claude:** **C.** El código y la documentación interna pueden seguir llamándose Licita sin riesgo. La marca comercial se elige después de D-024, con búsqueda de antecedentes en la SIC (consulta gratuita en su sitio) y verificación de dominio.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
-
-### D-026 — Cuentas con varias empresas (consultores)
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-14
-- **Categoría:** negocio
-- **Bloquea:** F2-T03, F7-T01
-
-**Contexto**
-Los consultores de licitaciones (usuarios previstos en CLAUDE.md) gestionan varias empresas cliente. Licitta (COP 490.000 + IVA por 5 empresas) y Licitarus ya ofrecen planes para ellos. Que una cuenta tenga varias empresas cambia el modelo de datos (F2-T03), el aislamiento multi-tenant y los planes (F7-T01). Prepararlo en el modelo desde el inicio es barato; añadirlo después obliga a migrar datos.
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Una empresa por cuenta** en todo el MVP | Modelo más simple | Excluye a los consultores; migración costosa después | Alto si se añade luego |
-| B | **El modelo admite varias empresas por cuenta desde F2-T03**; la UI del MVP gestiona una sola y el plan para consultores se define en F7-T01 | Barato ahora; abre la puerta a C de D-024 sin migraciones | Algo más de complejidad en el aislamiento (cuenta → empresas) | Bajo |
-| C | **Plan para consultores completo en el MVP** | Sirve a un segmento que paga más | Más alcance en el MVP | Medio |
-
-**Recomendación de Claude:** **B.** Cuesta poco en el diseño, cubre ambas salidas de D-024 y no amplía el MVP.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
-
-### D-027 — Presupuesto y uso de la API de Claude dentro de la aplicación
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-14
-- **Categoría:** IA
-- **Bloquea:** F5-T08, F9-T03 (las ejecuciones con la API real; el desarrollo y las pruebas siguen con el cliente falso)
-
-**Contexto**
-El motor de IA de Licita llama a la API de Claude ([ADR-0005](adr/0005-llm-multiproveedor-claude-principal.md)). **Esa API se paga aparte del plan Claude Pro**: hace falta una cuenta en la Claude Console con créditos, y comprarlos es una acción de Santiago. El MVP debe estar listo el 10 de enero de 2027, con evals mínimas (5 pliegos) y una demo. Hay que fijar presupuesto, modelos, caché y límites antes de la primera ejecución real (≈ 28 de diciembre).
-
-**Estimación del costo por pliego analizado**
-
-*Supuestos, a medir en F5-T09 con `count_tokens` y `usage` sobre pliegos reales:*
-- Pliego de 100 páginas a ~700 tokens por página (≈ 470 palabras por página × ~1,4 tokens por palabra en español): ≈ 70.000 tokens, más ~3.000 de instrucciones y esquema. **Entrada ≈ 73.000 tokens.**
-- Salida: ~4.000 tokens de JSON con requisitos, fechas, presupuesto y citas, más ~4.000 de razonamiento con esfuerzo `medium`. **Salida ≈ 8.000 tokens.**
-- Se envía el **texto extraído con su número de página**, no el PDF directo. El PDF directo cuenta además cada página como imagen y cuesta unas 2–3 veces más.
-
-*Precios de Anthropic (USD por millón de tokens, entrada / salida), referencia de noviembre de 2026; ⚠ verificar en la página oficial de precios antes de comprar créditos:*
-
-| Modelo | Precio | Cálculo (millones de tokens × precio) | Por pliego de 100 págs. | Rango de 50 a 150 págs. | ≈ COP (TRM 4.000 ⚠) |
-|---|---|---|---|---|---|
-| Haiku 5.5 | 0,10 / 0,50 (0,50 / 2,50 si la entrada pasa de 100.000 tokens) | 0,073×0,10 + 0,008×0,50 | **≈ USD 0,01** | USD 0,01 – 0,07 | ≈ 45 |
-| Sonnet 5.5 | 2 / 10 | 0,073×2 + 0,008×10 | **≈ USD 0,23** | USD 0,13 – 0,33 | ≈ 900 |
-| Opus 5.5 | 4 / 20 | 0,073×4 + 0,008×20 | **≈ USD 0,45** | USD 0,25 – 0,65 | ≈ 1.800 |
-
-- **Compatibilidad:** son reglas deterministas más una explicación corta (≈ 5.000 tokens de entrada y 1.000 de salida). Con Sonnet cuesta ≈ USD 0,01–0,02.
-- **Procesamiento por lotes:** cuesta 50 % menos en análisis que no son urgentes.
-- **Caché de análisis:** volver a mostrar un pliego ya analizado cuesta USD 0.
-- **Caché de prompts:** solo ahorra en las instrucciones fijas (~3.000 tokens), así que el impacto es menor.
-
-*Presupuesto mensual estimado para el MVP:*
-
-| Uso | Detalle | Costo |
-|---|---|---|
-| Desarrollo con Haiku | ~300 ejecuciones | ≈ USD 4 |
-| Mini evals con Sonnet | 5 pliegos × 10 rondas | ≈ USD 12 |
-| Una comparación con Opus | 5 pliegos | ≈ USD 3 |
-| Demo con Sonnet | ~50 análisis | ≈ USD 12 |
-| **Total** | | **≈ USD 30/mes** |
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Presupuesto y tope de gasto:** USD 30/mes con créditos prepagados de ~USD 40 **sin recarga automática**, que funcionan como tope duro, más alertas o límite de gasto en la consola si el tipo de cuenta lo permite (⚠ verificar) | Imposible gastar de más; cifra alineada con la estimación | Si se agotan los créditos, la demo se detiene hasta recargar | ~USD 30–40/mes; reversible |
-| B | **Modelo por entorno:** Haiku 5.5 en desarrollo y Sonnet 5.5 (esfuerzo `medium`) para la demo; Opus 5.5 solo si el mini conjunto dorado muestra una mejora medida | Desarrollo casi gratis; calidad de la demo decidida con datos | Haiku puede comportarse distinto que Sonnet, así que hay que validar con Sonnet antes de la demo | Cambiar de modelo = cambiar la configuración |
-| C | **Caché de análisis** por huella SHA-256 del PDF + versión del prompt + modelo; solo se reanaliza con una adenda, una nueva versión del pliego o un cambio de prompt o modelo | Ahorro grande en la demo y las evals, que repiten pliegos | Hay que invalidar bien la caché cuando cambian el prompt o el modelo | Sin costo |
-| D | **Límites de uso:** 10 pliegos por empresa y por día, y 100 en total por día (configurables); se rechaza el análisis al superarlos, con un mensaje claro | Evita picos de gasto por error o abuso | Puede frenar una demo intensa (se sube el límite en la configuración) | Sin costo |
-
-Las opciones se pueden combinar.
-
-**Recomendación de Claude:** **A + B + C + D juntas.** Las cifras son configurables desde F3-T05 y F5-T04. Los riesgos son tres: que la estimación por página quede corta, que Haiku no represente bien a Sonnet y que la estimación de precio quede desactualizada. Se mitigan midiendo el costo real en F5-T09 con los primeros pliegos y ajustando las cifras; validando con Sonnet antes de la demo; y verificando los precios antes de comprar créditos. **Mientras D-027 esté pendiente**, el motor se construye con el modelo, el esfuerzo y los límites leídos de la configuración, y todas las pruebas usan el `FakeLlmClient` con datos de ejemplo, sin llamar a la API real.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
-
-### D-028 — Cómo obtener los PDF de los pliegos después del MVP
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-14
-- **Categoría:** Datos / legal
-- **Bloquea:** F4-T06 (la detección de adendas puede usar los metadatos, pero su análisis necesita el PDF). **No bloquea el MVP**: F4-T05 usa la carga manual aprobada en la replanificación.
-
-**Contexto**
-F4-T01 comprobó el 14 de diciembre de 2026 ([fuentes-secop.md](../datos/fuentes-secop.md#5-documentos-y-pdf-del-pliego)) que el conjunto de datos abiertos «SECOP II - Archivos Descarga» (`dmgg-8hin` y sus históricos) lista los documentos de cada proceso. Incluye el proyecto de pliego, el pliego definitivo, los estudios previos y los avisos, con licencia CC BY-SA 4.0 y una URL de descarga en `community.secop.gov.co`. Pero esa URL responde **403** a un cliente automático: la protege un firewall de Azure con un **desafío JavaScript antibots** (`challengeType: jsc`). Descargar en automático exigiría **evadir un control técnico** del portal, con riesgo legal (los términos de uso del portal y el acceso abusivo a sistemas, art. 269A del Código Penal ⚖), riesgo de bloqueo de IP y daño reputacional. Por eso esa vía queda descartada y no aparece como opción. La carga manual funciona para la demo, pero frente a competidores que entregan el análisis sin que el usuario haga nada es una fricción importante.
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Carga manual permanente, asistida:** Licita detecta en los metadatos los documentos nuevos (pliego, adenda), avisa y muestra el enlace directo; el usuario descarga el PDF en su navegador y lo sube | Legal sin dudas; ya está en el MVP; sin dependencias externas | Fricción en cada proceso; las alertas no pueden incluir el análisis | Sin costo; reversible |
-| B | **Pedir acceso a Colombia Compra Eficiente** con un **derecho de petición** (Ley 1755 de 2015) o una solicitud formal: acceso automatizado a los documentos, una lista blanca o la inclusión de los PDF en los datos abiertos | Vía oficial; si la conceden, las alertas pueden incluir el análisis | Plazo de respuesta (15 días hábiles para peticiones, ⚖ verificar) y resultado incierto; requiere que Santiago firme como titular (relacionado con D-016) | Gratis; la solicitud es pública e irreversible una vez enviada |
-| C | **Extensión de navegador o «descarga asistida»:** el usuario, con su propia sesión y pasando él mismo el desafío, descarga desde SECOP y la extensión envía el PDF a Licita con un clic | Menos fricción que A sin evadir controles (la acción la hace una persona) | Más desarrollo (extensión, publicación en tiendas); hay que revisar con el abogado si la automatización parcial es compatible con los términos del portal ⚖ | Semanas de trabajo; reversible |
-
-Las opciones se pueden combinar.
-
-**Recomendación de Claude:** **A ya (es lo que construye el MVP) + B en paralelo**, porque no cuesta nada y, si sale bien, resuelve el problema de raíz. **C** se evalúa después del MVP, con la opinión del revisor legal (ADR-0023), solo si B no prospera. Riesgo: B puede tardar o ser negada; mientras tanto, A sigue funcionando. Si eliges B, Claude redacta la petición y Santiago la revisa y la envía.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "A+B") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
-
-### D-029 — Datos reales en el video de la demo y en las capturas del README
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-14
-- **Categoría:** Legal / datos personales
-- **Bloquea:** F9-T02 (README con capturas), F9-T03 (guion y video)
-
-**Contexto**
-El video y las capturas son públicos y forman parte del portafolio. Si muestran procesos y pliegos reales, los fragmentos citados pueden incluir **nombres de funcionarios, supervisores o contratistas** (personas naturales). Son datos publicados por las entidades, pero publicarlos de nuevo en otro contexto y con otra finalidad sigue siendo un tratamiento según la Ley 1581 (finalidad y circulación restringida, [tratamiento-datos.md](../legal/tratamiento-datos.md), LEG-19 y LEG-23). [ADR-0021](adr/0021-repo-publico-evals-privadas.md) cubre el repositorio y las evals, pero no el material de difusión. También hay una cuestión de imagen: la demo puede mostrar a una entidad real con un mal resultado de compatibilidad.
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Procesos reales sin redactar** | Lo más creíble; cero trabajo extra | Republica nombres de personas; riesgo legal y reputacional; un video publicado es difícil de retirar | Sin costo; difícil de revertir |
-| B | **Procesos reales con los nombres de personas naturales difuminados** en el video y las capturas (las entidades y los datos del proceso se ven) | Creíble y conserva el valor de la demo; minimiza datos personales | Hay que revisar cada fotograma y cada captura; algo de edición | Unas horas de edición; reversible antes de publicar |
-| C | **Procesos y pliegos sintéticos** escritos para la demo | Sin riesgo de datos personales | Menos creíble para el portafolio («¿funciona con pliegos reales?»); hay que redactar un pliego verosímil | Un día de trabajo; reversible |
-
-**Recomendación de Claude:** **B.** Mantiene la credibilidad de mostrar SECOP real y reduce el riesgo a lo que se ve en pantalla. Para que sea práctico: (1) elegir para la demo procesos cuyos fragmentos citados no muestren nombres; (2) usar la empresa sintética del MVP, que ya no tiene datos personales; (3) revisar el video completo antes de publicarlo. Riesgo: que se escape un nombre en un fotograma. Se mitiga con una lista de verificación en F9-T03.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "B") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
-
-### D-030 — Aislamiento de pliegos y análisis entre empresas
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-18
-- **Categoría:** datos
-- **Bloquea:** F3-T06, F6-T07
-
-**Contexto**
-Hoy los PDF cargados (`pliego_files`) y los análisis (`analyses`) cuelgan del **proceso**, no de la empresa que los subió. En la demo sin cuentas da igual, pero con varias cuentas (D-026) un cliente que suba un PDF alterado o equivocado cambiaría «el pliego» del proceso, y con él el análisis y la compatibilidad que ven todos los demás (integridad, AM-01 y AM-17). Además, la búsqueda mostraría a cualquiera que un competidor está analizando un proceso, y `GET /analyses/:id` dejaría leer análisis ajenos por su id (auditoría 2026-12-18, SEC-111; arc42 §5.7, SA-02). Hay que decidirlo antes de F3-T06 (autenticación y multi-tenant), porque cambia el modelo de datos, la caché y el costo del LLM. Una observación importante: compartir la **extracción** entre empresas es seguro cuando los bytes son idénticos (misma huella SHA-256 → mismo texto y misma extracción); lo inseguro es que la carga de un cliente reemplace lo que ven otros.
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Compartido por proceso** (como hoy): un pliego y un análisis por proceso, visibles para todas las empresas | El más barato en LLM: cada pliego se analiza una vez | Un PDF alterado contamina a todos; filtra qué procesos analiza cada empresa; exige moderación o confianza en los clientes | Bajo hoy; migrar después a B o C exige reasignar cargas y análisis |
-| B | **Todo por empresa:** cargas, análisis y caché con `company_id`; nada se comparte | Aislamiento total y simple de razonar (RLS en PostgreSQL) | Cada empresa paga su propio análisis del mismo pliego: más costo de LLM y más latencia | Medio; es fácil pasar de B a C añadiendo la caché compartida |
-| C | **Híbrido:** cargas y análisis visibles por empresa (`company_id` y filtro en el `WHERE`), pero la **caché de extracción se comparte por huella** (SHA-256 del PDF + versión del prompt + modelo). Si dos empresas suben el mismo archivo, la segunda reutiliza la extracción sin pagar; si suben archivos distintos, cada una ve el suyo. La compatibilidad siempre se calcula con el perfil propio | Aísla lo que importa (qué subió y qué analiza cada empresa) sin pagar dos veces por el mismo archivo | Un poco más de diseño: caché global con claves por contenido; conviene no revelar por tiempos de respuesta si otro ya subió el archivo (riesgo bajo) | Medio; es la evolución natural del código actual (la caché ya usa la huella) |
-
-**Recomendación de Claude:** **C**, porque conserva el ahorro de costo que ya da la caché por huella (D-027) y elimina el riesgo de contaminación y de fuga entre empresas. Mitigación del riesgo residual: la caché compartida solo guarda la extracción (sin perfil ni datos de la empresa), y la verificación de citas se hace contra el texto del PDF de cada empresa. Implementarla en F3-T06 con RLS o filtro obligatorio por `company_id`.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "C") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
-
-### D-031 — Ejecución asíncrona del análisis al desplegar
-
-- **Estado:** ⏳ Pendiente
-- **Fecha:** 2026-12-18
-- **Categoría:** infraestructura
-- **Bloquea:** F3-T07, F2-T11
-
-**Contexto**
-En el MVP el análisis corre en segundo plano **dentro del proceso de la API** (🟡 PROVISIONAL): si la API se reinicia, los análisis en curso se marcan «interrumpidos» y hay que relanzarlos. En la demo local basta, pero al desplegar en el PaaS de [ADR-0009](adr/0009-hosting-paas.md) (Railway o Render, en contenedores) habrá reinicios por despliegue, varias instancias y análisis de minutos con la API real. Elegir una cola implica tecnología o un servicio (posible costo), así que es 🔴 (arc42 §5.7, SA-07). Si no se decide, F3-T07 (contenedores y staging) y la vista de despliegue de arc42 (F2-T11) quedan sin base.
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Seguir en el proceso de la API** con recuperación al arrancar (como hoy) | Cero infraestructura nueva | Pierde trabajo en cada despliegue; no reparte carga entre instancias; difícil de escalar | Nulo; reemplazable después |
-| B | **Cola en PostgreSQL** (p. ej. pg-boss o graphile-worker) con un **proceso trabajador** separado en el mismo PaaS | Sin servicio adicional (usa la base que ya existe); reintentos, plazos y concurrencia controlada; transaccional con los datos | Un proceso más que desplegar y vigilar; carga extra pequeña sobre PostgreSQL | Bajo (un servicio trabajador más en Railway/Render); se puede migrar a C después |
-| C | **Cola gestionada**: Redis del PaaS + BullMQ, o un servicio de colas en la nube (p. ej. AWS SQS) cuando se migre a AWS | Escala mejor y separa responsabilidades | Otro servicio con costo y otra pieza que asegurar; más complejidad para una persona | Medio y con costo mensual |
-
-**Recomendación de Claude:** **B**, porque aprovecha PostgreSQL (ADR-0004), no añade servicios de pago y da reintentos y tolerancia a reinicios, que es lo que hoy falta. La elección concreta de la librería (pg-boss o graphile-worker) se haría en F3-T07 con una prueba corta. Riesgo: más carga en la base; mitigación: concurrencia baja y limpieza de trabajos terminados.
-
-**Decisión de Santiago:**
-<!-- Escribe aquí la opción elegida (p. ej. "B") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
-
----
+No hay decisiones pendientes.
 
 ## Provisionales 🟡
 
@@ -309,13 +50,13 @@ Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuan
 
 | Fecha | Decisión | Default elegido | Dónde | Revisar cuando |
 |---|---|---|---|---|
-| 2026-12-14 | Identidad visual del MVP | Paleta papel frío, tinta azul y acento «violeta de sello» (#4F3A9E); Public Sans para la interfaz y Source Serif 4 solo para fragmentos citados; tokens en `apps/web/src/app/globals.css` | `apps/web`, página `/diseno` | Al resolver D-025 (marca) |
+| 2026-12-14 | Identidad visual del MVP | Paleta papel frío, tinta azul y acento «violeta de sello» (#4F3A9E); Public Sans para la interfaz y Source Serif 4 solo para fragmentos citados; tokens en `apps/web/src/app/globals.css` | `apps/web`, página `/diseno` | Al elegir la marca comercial ([ADR-0026](adr/0026-licita-nombre-interno-marca-antes-del-lanzamiento.md)) |
 | 2026-12-15 | Comunicación web → API | El servidor de la web llama a la API por HTTP con `LICITA_API_URL` (por defecto `http://127.0.0.1:3001`); el navegador nunca llama a la API y la API no habilita CORS | `apps/web/src/server/licita-api.ts`, `.env.example` | Al definir el despliegue (post-MVP) |
 | 2026-12-15 | Lector de PDF | pdf.js (`pdfjs-dist` 6, Mozilla, Apache-2.0) detrás del puerto `PdfReader`; pdf-lib (MIT) solo para generar PDF de prueba | `apps/api/src/infra/pdf/pdfjs-reader.ts` | Si el mini conjunto dorado muestra mala extracción (tablas, columnas) |
 | 2026-12-18 | Anclaje de `classMatch` en experiencia | Si la cita no dice «todas las clases» (all) o «alguna de» (any), el requisito queda «solo cita verificada» y no cuenta para la compatibilidad; con una sola clase no se exige | `packages/domain/src/grounding.ts` (rama fix/auditoria-dominio, SEC-101) | Con el mini conjunto dorado (F5-T01) |
 | 2026-12-18 | Tope de combinaciones de contratos | 2.000 combinaciones; con «any» se toman los N de mayor valor; con «all» y más combinaciones, voraz, y si el voraz no alcanza el veredicto es «no determinable» (nunca «no cumple») | `packages/domain/src/compatibility.ts` (`MAX_CONTRACT_COMBINATIONS`, SEC-102) | Si aparecen perfiles con muchos contratos |
 | 2026-12-18 | Tamaño máximo del PDF en la web | `PLIEGO_MAX_BYTES` = 30 MB, igual que PDF_MAX_BYTES de la API (que lo vuelve a validar) | `apps/web/src/features/process/upload-guard.ts` (F6-T04) | Si cambia el límite de la API |
-| 2026-12-18 | Consulta del estado del análisis | Cada 3 s, máximo 200 consultas (unos 10 min) | `apps/web/src/features/process/analysis-panel.tsx` (F6-T04) | Al medir la duración real con la API (D-027) |
+| 2026-12-18 | Consulta del estado del análisis | Cada 3 s, máximo 200 consultas (unos 10 min) | `apps/web/src/features/process/analysis-panel.tsx` (F6-T04) | Al medir la duración real con la API ([ADR-0028](adr/0028-presupuesto-api-claude-tope-prepago.md)) |
 | 2026-12-15 | Filtro del sector TI | Segmento UNSPSC 43 completo y familias 8111 y 8116 del 81 (no el 81 completo), más revisión del objeto por palabras clave | `packages/domain/src/unspsc.ts` (`IT_FAMILIES_81`), aplicado en F4-T04; evidencia en `evals/mini/seleccion.md` (en la primera ingesta real, 65 de 300 procesos del segmento 81 quedaron fuera) | Con el mini conjunto dorado o si aparecen procesos de TI descartados |
 | 2026-12-15 | Conjunto dorado: ubicación y formato | Carpeta privada `../licita-evals/` (o `LICITA_EVALS_DIR`); anotaciones JSON `formatVersion: 1`; pre-anotación de Claude permitida con verificación humana y marcada como `preanotada-verificada` | `evals/README.md`, `evals/guia-anotacion.md` | Al hacer F5-T02 (esquema de extracción) |
 | 2026-12-14 | Base de datos local de la demo | Contenedor `pgvector/pgvector:pg18` en `127.0.0.1:55432` (el 5432 lo usa otro PostgreSQL de la máquina), usuario y contraseña `licita` solo para desarrollo; cliente `postgres` (postgres.js) con Drizzle | `docker-compose.yml`, `apps/api/src/config.ts` | Al desplegar (credenciales del PaaS, ADR-0009) |
@@ -858,3 +599,255 @@ Las alertas (F5-T10) y la verificación de cuenta y recuperación de contraseña
 **Recomendación de Claude:** **B primero y A puntual** para lo que quede abierto (transmisión internacional al LLM, licencia CC BY-SA, datos sensibles). Llevar el documento con las preguntas de la §9 reduce las horas facturables.
 
 **Decisión de Santiago:** «Solo tengo acceso a conocidos con experiencia en consultorios jurídicos y algunos egresados» — revisión con conocidos (egresados con experiencia en consultorios jurídicos). (2026-12-14)
+
+---
+
+### D-016 — Figura jurídica del responsable del tratamiento y titular del negocio
+
+- **Estado:** ✅ Resuelta → [ADR-0024](adr/0024-persona-natural-en-beta-sas-antes-de-cobrar.md)
+- **Fecha:** 2026-12-14
+- **Categoría:** legal
+- **Bloquea:** F7-T03, F7-T05
+
+**Contexto**
+La política de tratamiento de datos, el aviso de privacidad, los términos, el posible registro en el RNBD y la facturación DIAN deben nombrar a un **responsable**. Puede ser Santiago como persona natural o una sociedad (SAS). La figura cambia la responsabilidad personal, los impuestos y la afiliación a Wompi ([ADR-0008](adr/0008-pasarela-pagos-wompi.md), [ADR-0011](adr/0011-facturacion-electronica-dian.md)). Ver [tratamiento-datos.md §10](../legal/tratamiento-datos.md#10-decisiones-detectadas), DD-L1.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Persona natural** (Santiago) | Sin costo de constitución; rápido | Responsabilidad personal ilimitada; menos imagen frente a clientes empresa | Bajo costo; cambiar después obliga a actualizar política, términos y contratos |
+| B | **SAS** antes del lanzamiento | Limita la responsabilidad; imagen empresarial; facilita contratos B2B | Costo de constitución y contabilidad formal | Costo fijo mensual (contador) |
+| C | **Persona natural en la beta privada, SAS antes de cobrar** | Sin costo mientras no haya ingresos; protección cuando hay clientes que pagan | Hay que migrar documentos legales una vez | Medio |
+
+**Recomendación de Claude:** **C**, sujeta a lo que diga el contador (preguntas de ADR-0011). Mientras no se cobre, el riesgo es bajo y la SAS se constituye cuando haya ingresos que la justifiquen.
+
+**Decisión de Santiago:** «C. Persona natural en la beta, SAS al cobrar». (2026-12-18)
+
+---
+
+### D-024 — Posicionamiento frente a competidores con IA
+
+- **Estado:** ✅ Resuelta → [ADR-0025](adr/0025-posicionamiento-calidad-verificable.md)
+- **Fecha:** 2026-12-14
+- **Categoría:** negocio
+- **Bloquea:** F1-T03
+
+**Contexto**
+El análisis de competencia ([competencia.md](../negocio/competencia.md); detalle en [anexos/competencia-detallada.md](../negocio/anexos/competencia-detallada.md)) encontró **al menos 7 productos colombianos que analizan pliegos de SECOP II con IA**: Licitarus, Licitta, Yiki AI, Highteck, iaLicitaciones, Pura Licitación y El País Licita Pro. Tres de ellos declaran hacer lo central de Licita: cruce con el RUP, veredicto por requisito y cita a la página del pliego. Los precios van de COP 18.750/mes (solo alertas) a COP 99.000 + IVA por 20 análisis con citas, y hasta COP 1.500.000/mes. **Las citas y el cruce con el RUP ya no diferencian a Licita.** Los diferenciadores posibles (puntaje legal estimado con cita a la norma, exactitud medida y publicada, nicho TI) son afirmaciones de marketing ajenas que aún no se han comparado en producto. Esta decisión define la propuesta de valor del Lean Canvas (F1-T03) y, con ella, el resto del modelo de negocio.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Mantener ADR-0006** tal cual: MVP de TI con análisis y score con citas | Sin cambios de plan | Producto parecido a otros ya en el mercado; difícil de vender | Bajo ahora; alto si no se vende |
+| B | **Diferenciación por calidad verificable**: exactitud medida con evals y **publicada**, puntaje legal con cita a la norma, explicación honesta de la incertidumbre, nicho TI | Nadie publica métricas; se alinea con el portafolio de AI Engineering; difícil de copiar sin un conjunto dorado | No está probado que las pymes paguen por precisión medida; hay que sostener la calidad | Medio |
+| C | **Reenfocar en consultores de licitaciones TI** (multiempresa, volumen) | Segmento que paga más y usa la herramienta a diario | Licitta y Licitarus ya tienen planes para consultores; mercado más pequeño | Medio; afecta el modelo de datos (ver D-026) |
+| D | **Priorizar el valor de portafolio** y aceptar una facturación modesta | Objetivo (a) asegurado; menos presión comercial | Se debilita el objetivo (b) de facturar | Bajo |
+
+**Recomendación de Claude:** **B, con D como red de seguridad.** La calidad medida y publicada es lo único que ningún competidor muestra, y es justo lo que da valor al portafolio. Antes de confirmar, conviene hacer la prueba comparativa F1-T11: probar con los planes gratuitos de Licitta y Leadcitaciones (y otros si tienen prueba gratuita) usando 2-3 pliegos de TI, para ver si su calidad real deja espacio. Si la prueba muestra que ya son muy precisos, se reconsidera C o D.
+
+**Decisión de Santiago:** «B+D. Calidad medida». (2026-12-18)
+
+---
+
+### D-025 — Marca comercial: colisión con el nombre «Licita»
+
+- **Estado:** ✅ Resuelta → [ADR-0026](adr/0026-licita-nombre-interno-marca-antes-del-lanzamiento.md)
+- **Fecha:** 2026-12-14
+- **Categoría:** marca
+- **Bloquea:** F7-T05, F8-T03
+
+**Contexto**
+Existen **«Licitta»** (licitta.co, competidor directo con IA) y **«El País Licita»** (producto del diario El País con la Cámara de Comercio de Cali), y nombres cercanos como Licitarus e iaLicitaciones. Usar «Licita» como marca comercial puede confundir a los clientes y chocar con derechos marcarios (búsqueda en la SIC pendiente). El repositorio y la documentación ya usan «Licita» como nombre del proyecto. El dominio del remitente de correo ([ADR-0022](adr/0022-correo-transaccional-resend.md)) y las páginas legales dependen de la marca.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Mantener «Licita»** tras buscar antecedentes en la SIC | Sin cambios | Confusión casi segura con Licitta y El País Licita; riesgo de oposición | Cambiar después del lanzamiento es caro |
+| B | **Cambiar de nombre ya** | Se evita invertir en una marca débil | Hay que renombrar repo y documentos ahora, sin saber aún el posicionamiento (D-024) | Medio |
+| C | **«Licita» como nombre interno del proyecto**; la marca comercial se decide antes de las páginas legales y el lanzamiento, junto con la búsqueda en la SIC y el dominio | No frena el trabajo; el nombre se elige cuando el posicionamiento esté claro | Habrá un renombrado visible (landing, correos, documentos legales) | Bajo ahora |
+
+**Recomendación de Claude:** **C.** El código y la documentación interna pueden seguir llamándose Licita sin riesgo. La marca comercial se elige después de D-024, con búsqueda de antecedentes en la SIC (consulta gratuita en su sitio) y verificación de dominio.
+
+**Decisión de Santiago:** «C. Interno ahora, marca después». (2026-12-18)
+
+---
+
+### D-026 — Cuentas con varias empresas (consultores)
+
+- **Estado:** ✅ Resuelta → [ADR-0027](adr/0027-modelo-multiempresa-interfaz-de-una.md)
+- **Fecha:** 2026-12-14
+- **Categoría:** negocio
+- **Bloquea:** F2-T03, F7-T01
+
+**Contexto**
+Los consultores de licitaciones (usuarios previstos en CLAUDE.md) gestionan varias empresas cliente. Licitta (COP 490.000 + IVA por 5 empresas) y Licitarus ya ofrecen planes para ellos. Que una cuenta tenga varias empresas cambia el modelo de datos (F2-T03), el aislamiento multi-tenant y los planes (F7-T01). Prepararlo en el modelo desde el inicio es barato; añadirlo después obliga a migrar datos.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Una empresa por cuenta** en todo el MVP | Modelo más simple | Excluye a los consultores; migración costosa después | Alto si se añade luego |
+| B | **El modelo admite varias empresas por cuenta desde F2-T03**; la UI del MVP gestiona una sola y el plan para consultores se define en F7-T01 | Barato ahora; abre la puerta a C de D-024 sin migraciones | Algo más de complejidad en el aislamiento (cuenta → empresas) | Bajo |
+| C | **Plan para consultores completo en el MVP** | Sirve a un segmento que paga más | Más alcance en el MVP | Medio |
+
+**Recomendación de Claude:** **B.** Cuesta poco en el diseño, cubre ambas salidas de D-024 y no amplía el MVP.
+
+**Decisión de Santiago:** «B. Modelo listo, pantalla de 1». (2026-12-18)
+
+---
+
+### D-027 — Presupuesto y uso de la API de Claude dentro de la aplicación
+
+- **Estado:** ✅ Resuelta → [ADR-0028](adr/0028-presupuesto-api-claude-tope-prepago.md)
+- **Fecha:** 2026-12-14
+- **Categoría:** IA
+- **Bloquea:** F5-T08, F9-T03 (las ejecuciones con la API real; el desarrollo y las pruebas siguen con el cliente falso)
+
+**Contexto**
+El motor de IA de Licita llama a la API de Claude ([ADR-0005](adr/0005-llm-multiproveedor-claude-principal.md)). **Esa API se paga aparte del plan Claude Pro**: hace falta una cuenta en la Claude Console con créditos, y comprarlos es una acción de Santiago. El MVP debe estar listo el 10 de enero de 2027, con evals mínimas (5 pliegos) y una demo. Hay que fijar presupuesto, modelos, caché y límites antes de la primera ejecución real (≈ 28 de diciembre).
+
+**Estimación del costo por pliego analizado**
+
+*Supuestos, a medir en F5-T09 con `count_tokens` y `usage` sobre pliegos reales:*
+- Pliego de 100 páginas a ~700 tokens por página (≈ 470 palabras por página × ~1,4 tokens por palabra en español): ≈ 70.000 tokens, más ~3.000 de instrucciones y esquema. **Entrada ≈ 73.000 tokens.**
+- Salida: ~4.000 tokens de JSON con requisitos, fechas, presupuesto y citas, más ~4.000 de razonamiento con esfuerzo `medium`. **Salida ≈ 8.000 tokens.**
+- Se envía el **texto extraído con su número de página**, no el PDF directo. El PDF directo cuenta además cada página como imagen y cuesta unas 2–3 veces más.
+
+*Precios de Anthropic (USD por millón de tokens, entrada / salida), referencia de noviembre de 2026; ⚠ verificar en la página oficial de precios antes de comprar créditos:*
+
+| Modelo | Precio | Cálculo (millones de tokens × precio) | Por pliego de 100 págs. | Rango de 50 a 150 págs. | ≈ COP (TRM 4.000 ⚠) |
+|---|---|---|---|---|---|
+| Haiku 5.5 | 0,10 / 0,50 (0,50 / 2,50 si la entrada pasa de 100.000 tokens) | 0,073×0,10 + 0,008×0,50 | **≈ USD 0,01** | USD 0,01 – 0,07 | ≈ 45 |
+| Sonnet 5.5 | 2 / 10 | 0,073×2 + 0,008×10 | **≈ USD 0,23** | USD 0,13 – 0,33 | ≈ 900 |
+| Opus 5.5 | 4 / 20 | 0,073×4 + 0,008×20 | **≈ USD 0,45** | USD 0,25 – 0,65 | ≈ 1.800 |
+
+- **Compatibilidad:** son reglas deterministas más una explicación corta (≈ 5.000 tokens de entrada y 1.000 de salida). Con Sonnet cuesta ≈ USD 0,01–0,02.
+- **Procesamiento por lotes:** cuesta 50 % menos en análisis que no son urgentes.
+- **Caché de análisis:** volver a mostrar un pliego ya analizado cuesta USD 0.
+- **Caché de prompts:** solo ahorra en las instrucciones fijas (~3.000 tokens), así que el impacto es menor.
+
+*Presupuesto mensual estimado para el MVP:*
+
+| Uso | Detalle | Costo |
+|---|---|---|
+| Desarrollo con Haiku | ~300 ejecuciones | ≈ USD 4 |
+| Mini evals con Sonnet | 5 pliegos × 10 rondas | ≈ USD 12 |
+| Una comparación con Opus | 5 pliegos | ≈ USD 3 |
+| Demo con Sonnet | ~50 análisis | ≈ USD 12 |
+| **Total** | | **≈ USD 30/mes** |
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Presupuesto y tope de gasto:** USD 30/mes con créditos prepagados de ~USD 40 **sin recarga automática**, que funcionan como tope duro, más alertas o límite de gasto en la consola si el tipo de cuenta lo permite (⚠ verificar) | Imposible gastar de más; cifra alineada con la estimación | Si se agotan los créditos, la demo se detiene hasta recargar | ~USD 30–40/mes; reversible |
+| B | **Modelo por entorno:** Haiku 5.5 en desarrollo y Sonnet 5.5 (esfuerzo `medium`) para la demo; Opus 5.5 solo si el mini conjunto dorado muestra una mejora medida | Desarrollo casi gratis; calidad de la demo decidida con datos | Haiku puede comportarse distinto que Sonnet, así que hay que validar con Sonnet antes de la demo | Cambiar de modelo = cambiar la configuración |
+| C | **Caché de análisis** por huella SHA-256 del PDF + versión del prompt + modelo; solo se reanaliza con una adenda, una nueva versión del pliego o un cambio de prompt o modelo | Ahorro grande en la demo y las evals, que repiten pliegos | Hay que invalidar bien la caché cuando cambian el prompt o el modelo | Sin costo |
+| D | **Límites de uso:** 10 pliegos por empresa y por día, y 100 en total por día (configurables); se rechaza el análisis al superarlos, con un mensaje claro | Evita picos de gasto por error o abuso | Puede frenar una demo intensa (se sube el límite en la configuración) | Sin costo |
+
+Las opciones se pueden combinar.
+
+**Recomendación de Claude:** **A + B + C + D juntas.** Las cifras son configurables desde F3-T05 y F5-T04. Los riesgos son tres: que la estimación por página quede corta, que Haiku no represente bien a Sonnet y que la estimación de precio quede desactualizada. Se mitigan midiendo el costo real en F5-T09 con los primeros pliegos y ajustando las cifras; validando con Sonnet antes de la demo; y verificando los precios antes de comprar créditos. **Mientras D-027 esté pendiente**, el motor se construye con el modelo, el esfuerzo y los límites leídos de la configuración, y todas las pruebas usan el `FakeLlmClient` con datos de ejemplo, sin llamar a la API real.
+
+**Decisión de Santiago:** «Todas: A+B+C+D» (primero marcó solo D; al preguntarle confirmó el paquete completo). (2026-12-18)
+
+---
+
+### D-028 — Cómo obtener los PDF de los pliegos después del MVP
+
+- **Estado:** ✅ Resuelta → [ADR-0029](adr/0029-pdf-carga-manual-asistida.md)
+- **Fecha:** 2026-12-14
+- **Categoría:** Datos / legal
+- **Bloquea:** F4-T06 (la detección de adendas puede usar los metadatos, pero su análisis necesita el PDF). **No bloquea el MVP**: F4-T05 usa la carga manual aprobada en la replanificación.
+
+**Contexto**
+F4-T01 comprobó el 14 de diciembre de 2026 ([fuentes-secop.md](../datos/fuentes-secop.md#5-documentos-y-pdf-del-pliego)) que el conjunto de datos abiertos «SECOP II - Archivos Descarga» (`dmgg-8hin` y sus históricos) lista los documentos de cada proceso. Incluye el proyecto de pliego, el pliego definitivo, los estudios previos y los avisos, con licencia CC BY-SA 4.0 y una URL de descarga en `community.secop.gov.co`. Pero esa URL responde **403** a un cliente automático: la protege un firewall de Azure con un **desafío JavaScript antibots** (`challengeType: jsc`). Descargar en automático exigiría **evadir un control técnico** del portal, con riesgo legal (los términos de uso del portal y el acceso abusivo a sistemas, art. 269A del Código Penal ⚖), riesgo de bloqueo de IP y daño reputacional. Por eso esa vía queda descartada y no aparece como opción. La carga manual funciona para la demo, pero frente a competidores que entregan el análisis sin que el usuario haga nada es una fricción importante.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Carga manual permanente, asistida:** Licita detecta en los metadatos los documentos nuevos (pliego, adenda), avisa y muestra el enlace directo; el usuario descarga el PDF en su navegador y lo sube | Legal sin dudas; ya está en el MVP; sin dependencias externas | Fricción en cada proceso; las alertas no pueden incluir el análisis | Sin costo; reversible |
+| B | **Pedir acceso a Colombia Compra Eficiente** con un **derecho de petición** (Ley 1755 de 2015) o una solicitud formal: acceso automatizado a los documentos, una lista blanca o la inclusión de los PDF en los datos abiertos | Vía oficial; si la conceden, las alertas pueden incluir el análisis | Plazo de respuesta (15 días hábiles para peticiones, ⚖ verificar) y resultado incierto; requiere que Santiago firme como titular (relacionado con D-016) | Gratis; la solicitud es pública e irreversible una vez enviada |
+| C | **Extensión de navegador o «descarga asistida»:** el usuario, con su propia sesión y pasando él mismo el desafío, descarga desde SECOP y la extensión envía el PDF a Licita con un clic | Menos fricción que A sin evadir controles (la acción la hace una persona) | Más desarrollo (extensión, publicación en tiendas); hay que revisar con el abogado si la automatización parcial es compatible con los términos del portal ⚖ | Semanas de trabajo; reversible |
+
+Las opciones se pueden combinar.
+
+**Recomendación de Claude:** **A ya (es lo que construye el MVP) + B en paralelo**, porque no cuesta nada y, si sale bien, resuelve el problema de raíz. **C** se evalúa después del MVP, con la opinión del revisor legal (ADR-0023), solo si B no prospera. Riesgo: B puede tardar o ser negada; mientras tanto, A sigue funcionando. Si eliges B, Claude redacta la petición y Santiago la revisa y la envía.
+
+**Decisión de Santiago:** «A. Carga manual asistida» (sin B ni C por ahora). (2026-12-18)
+
+---
+
+### D-029 — Datos reales en el video de la demo y en las capturas del README
+
+- **Estado:** ✅ Resuelta → [ADR-0030](adr/0030-demo-procesos-reales-nombres-difuminados.md)
+- **Fecha:** 2026-12-14
+- **Categoría:** Legal / datos personales
+- **Bloquea:** F9-T02 (README con capturas), F9-T03 (guion y video)
+
+**Contexto**
+El video y las capturas son públicos y forman parte del portafolio. Si muestran procesos y pliegos reales, los fragmentos citados pueden incluir **nombres de funcionarios, supervisores o contratistas** (personas naturales). Son datos publicados por las entidades, pero publicarlos de nuevo en otro contexto y con otra finalidad sigue siendo un tratamiento según la Ley 1581 (finalidad y circulación restringida, [tratamiento-datos.md](../legal/tratamiento-datos.md), LEG-19 y LEG-23). [ADR-0021](adr/0021-repo-publico-evals-privadas.md) cubre el repositorio y las evals, pero no el material de difusión. También hay una cuestión de imagen: la demo puede mostrar a una entidad real con un mal resultado de compatibilidad.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Procesos reales sin redactar** | Lo más creíble; cero trabajo extra | Republica nombres de personas; riesgo legal y reputacional; un video publicado es difícil de retirar | Sin costo; difícil de revertir |
+| B | **Procesos reales con los nombres de personas naturales difuminados** en el video y las capturas (las entidades y los datos del proceso se ven) | Creíble y conserva el valor de la demo; minimiza datos personales | Hay que revisar cada fotograma y cada captura; algo de edición | Unas horas de edición; reversible antes de publicar |
+| C | **Procesos y pliegos sintéticos** escritos para la demo | Sin riesgo de datos personales | Menos creíble para el portafolio («¿funciona con pliegos reales?»); hay que redactar un pliego verosímil | Un día de trabajo; reversible |
+
+**Recomendación de Claude:** **B.** Mantiene la credibilidad de mostrar SECOP real y reduce el riesgo a lo que se ve en pantalla. Para que sea práctico: (1) elegir para la demo procesos cuyos fragmentos citados no muestren nombres; (2) usar la empresa sintética del MVP, que ya no tiene datos personales; (3) revisar el video completo antes de publicarlo. Riesgo: que se escape un nombre en un fotograma. Se mitiga con una lista de verificación en F9-T03.
+
+**Decisión de Santiago:** «B. Reales, nombres difuminados». (2026-12-18)
+
+---
+
+### D-030 — Aislamiento de pliegos y análisis entre empresas
+
+- **Estado:** ✅ Resuelta → [ADR-0031](adr/0031-aislamiento-por-empresa-cache-por-huella.md)
+- **Fecha:** 2026-12-18
+- **Categoría:** datos
+- **Bloquea:** F3-T06, F6-T07
+
+**Contexto**
+Hoy los PDF cargados (`pliego_files`) y los análisis (`analyses`) cuelgan del **proceso**, no de la empresa que los subió. En la demo sin cuentas da igual, pero con varias cuentas (D-026) un cliente que suba un PDF alterado o equivocado cambiaría «el pliego» del proceso, y con él el análisis y la compatibilidad que ven todos los demás (integridad, AM-01 y AM-17). Además, la búsqueda mostraría a cualquiera que un competidor está analizando un proceso, y `GET /analyses/:id` dejaría leer análisis ajenos por su id (auditoría 2026-12-18, SEC-111; arc42 §5.7, SA-02). Hay que decidirlo antes de F3-T06 (autenticación y multi-tenant), porque cambia el modelo de datos, la caché y el costo del LLM. Una observación importante: compartir la **extracción** entre empresas es seguro cuando los bytes son idénticos (misma huella SHA-256 → mismo texto y misma extracción); lo inseguro es que la carga de un cliente reemplace lo que ven otros.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Compartido por proceso** (como hoy): un pliego y un análisis por proceso, visibles para todas las empresas | El más barato en LLM: cada pliego se analiza una vez | Un PDF alterado contamina a todos; filtra qué procesos analiza cada empresa; exige moderación o confianza en los clientes | Bajo hoy; migrar después a B o C exige reasignar cargas y análisis |
+| B | **Todo por empresa:** cargas, análisis y caché con `company_id`; nada se comparte | Aislamiento total y simple de razonar (RLS en PostgreSQL) | Cada empresa paga su propio análisis del mismo pliego: más costo de LLM y más latencia | Medio; es fácil pasar de B a C añadiendo la caché compartida |
+| C | **Híbrido:** cargas y análisis visibles por empresa (`company_id` y filtro en el `WHERE`), pero la **caché de extracción se comparte por huella** (SHA-256 del PDF + versión del prompt + modelo). Si dos empresas suben el mismo archivo, la segunda reutiliza la extracción sin pagar; si suben archivos distintos, cada una ve el suyo. La compatibilidad siempre se calcula con el perfil propio | Aísla lo que importa (qué subió y qué analiza cada empresa) sin pagar dos veces por el mismo archivo | Un poco más de diseño: caché global con claves por contenido; conviene no revelar por tiempos de respuesta si otro ya subió el archivo (riesgo bajo) | Medio; es la evolución natural del código actual (la caché ya usa la huella) |
+
+**Recomendación de Claude:** **C**, porque conserva el ahorro de costo que ya da la caché por huella (D-027) y elimina el riesgo de contaminación y de fuga entre empresas. Mitigación del riesgo residual: la caché compartida solo guarda la extracción (sin perfil ni datos de la empresa), y la verificación de citas se hace contra el texto del PDF de cada empresa. Implementarla en F3-T06 con RLS o filtro obligatorio por `company_id`.
+
+**Decisión de Santiago:** «C. Híbrido». (2026-12-18)
+
+---
+
+### D-031 — Ejecución asíncrona del análisis al desplegar
+
+- **Estado:** ✅ Resuelta → [ADR-0032](adr/0032-cola-postgresql-con-trabajador.md)
+- **Fecha:** 2026-12-18
+- **Categoría:** infraestructura
+- **Bloquea:** F3-T07, F2-T11
+
+**Contexto**
+En el MVP el análisis corre en segundo plano **dentro del proceso de la API** (🟡 PROVISIONAL): si la API se reinicia, los análisis en curso se marcan «interrumpidos» y hay que relanzarlos. En la demo local basta, pero al desplegar en el PaaS de [ADR-0009](adr/0009-hosting-paas.md) (Railway o Render, en contenedores) habrá reinicios por despliegue, varias instancias y análisis de minutos con la API real. Elegir una cola implica tecnología o un servicio (posible costo), así que es 🔴 (arc42 §5.7, SA-07). Si no se decide, F3-T07 (contenedores y staging) y la vista de despliegue de arc42 (F2-T11) quedan sin base.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | **Seguir en el proceso de la API** con recuperación al arrancar (como hoy) | Cero infraestructura nueva | Pierde trabajo en cada despliegue; no reparte carga entre instancias; difícil de escalar | Nulo; reemplazable después |
+| B | **Cola en PostgreSQL** (p. ej. pg-boss o graphile-worker) con un **proceso trabajador** separado en el mismo PaaS | Sin servicio adicional (usa la base que ya existe); reintentos, plazos y concurrencia controlada; transaccional con los datos | Un proceso más que desplegar y vigilar; carga extra pequeña sobre PostgreSQL | Bajo (un servicio trabajador más en Railway/Render); se puede migrar a C después |
+| C | **Cola gestionada**: Redis del PaaS + BullMQ, o un servicio de colas en la nube (p. ej. AWS SQS) cuando se migre a AWS | Escala mejor y separa responsabilidades | Otro servicio con costo y otra pieza que asegurar; más complejidad para una persona | Medio y con costo mensual |
+
+**Recomendación de Claude:** **B**, porque aprovecha PostgreSQL (ADR-0004), no añade servicios de pago y da reintentos y tolerancia a reinicios, que es lo que hoy falta. La elección concreta de la librería (pg-boss o graphile-worker) se haría en F3-T07 con una prueba corta. Riesgo: más carga en la base; mitigación: concurrencia baja y limpieza de trabajos terminados.
+
+**Decisión de Santiago:** «B. Cola en PostgreSQL». (2026-12-18)
