@@ -85,7 +85,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 ## Arquitectura y seguridad
 
 - [x] **F2-T01** arc42 secciones 1-5 (objetivos, restricciones, contexto, estrategia de solución, bloques) en `docs/arquitectura/arc42.md`. dep: F1-T08 *(2026-12-18: incluye C4 nivel 3 de la API y 6 diferencias diagrama-código anotadas en §5.6)*
-- [ ] **F2-T04** Escenarios de calidad ISO/IEC 25010 (arc42 §10): precisión de extracción, latencia de análisis, costo por pliego, disponibilidad, seguridad multi-tenant. dep: F2-T01
+- [x] **F2-T04** Escenarios de calidad ISO/IEC 25010 (arc42 §10): precisión de extracción, latencia de análisis, costo por pliego, disponibilidad, seguridad multi-tenant. dep: F2-T01 *(2026-12-19: arc42 §10 con árbol de calidad y 17 escenarios QS-01 a QS-17 trazados a los RNF, con el estado de verificación de cada uno)*
 - [x] **F2-T06** Matriz OWASP ASVS L2 aplicable + OWASP Top 10 en `docs/seguridad/asvs-l2.md`. dep: F2-T05 *(2026-12-18)*
 - [x] **F2-T07** OWASP Top 10 for LLM completo: riesgos y controles (prompt injection indirecta en pliegos, aislamiento de tenants) en `docs/seguridad/owasp-llm-top10.md`. dep: F2-T05 *(2026-12-18)*
 - [ ] **F2-T08** Gestión de riesgos de IA (referencia ISO/IEC 42001 + NIST AI RMF: gobernar, mapear, medir, gestionar) en `docs/ia/gestion-riesgos-ia.md`. dep: F2-T07
