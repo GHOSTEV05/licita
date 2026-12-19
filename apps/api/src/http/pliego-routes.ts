@@ -66,6 +66,12 @@ export function registerPliegoRoutes(
           return reply.code(200).send({ ...result.file, duplicate: true });
         case "not-found":
           return reply.code(404).send({ error: "NOT_FOUND", message: "No existe ese proceso." });
+        case "not-analyzable":
+          return reply.code(409).send({
+            error: "NOT_ANALYZABLE",
+            message:
+              "La modalidad de este proceso no se analiza en esta versión de Licita: no se carga el pliego.",
+          });
         case "invalid-document":
           return reply
             .code(400)
