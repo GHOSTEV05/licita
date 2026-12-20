@@ -11,7 +11,8 @@
     "db:migrate": "node src/cli/db.ts migrate",
     "db:seed": "node src/cli/db.ts seed",
     "pdf:inspect": "node src/cli/pdf.ts",
-    "ingest": "node src/cli/ingest.ts"
+    "ingest": "node src/cli/ingest.ts",
+    "worker": "node src/cli/worker.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
