@@ -37,12 +37,35 @@ Decisiones 🔴 **BLOQUEANTES** que solo Santiago puede tomar. Para responder: e
 | D-029 | Datos reales en el video y las capturas de la demo | B — Procesos reales con nombres difuminados | F9-T02, F9-T03 | ✅ [ADR-0030](adr/0030-demo-procesos-reales-nombres-difuminados.md) |
 | D-030 | Aislamiento de pliegos y análisis entre empresas | C — Híbrido: por empresa, caché de extracción por huella | F3-T06, F6-T07 | ✅ [ADR-0031](adr/0031-aislamiento-por-empresa-cache-por-huella.md) |
 | D-031 | Ejecución asíncrona del análisis al desplegar | B — Cola en PostgreSQL con trabajador separado | F3-T07, F2-T11 | ✅ [ADR-0032](adr/0032-cola-postgresql-con-trabajador.md) |
+| D-033 | Licencia del repositorio y del contrato de la API | Recomendación: A — Todos los derechos reservados, explícito | F9-T02, F8-T03 | ⏳ Pendiente |
 
 ---
 
 ## Pendientes
 
-No hay decisiones pendientes.
+### D-033 — Licencia del repositorio y del contrato de la API
+
+- **Estado:** ⏳ Pendiente
+- **Fecha:** 2026-12-20
+- **Categoría:** legal
+- **Bloquea:** F9-T02, F8-T03
+
+**Contexto**
+El repositorio es público para el portafolio (ADR-0021), pero no tiene archivo `LICENSE`. Sin licencia rige la reserva de todos los derechos de autor: se puede ver el código, pero no copiarlo, modificarlo ni redistribuirlo. Lo detectó F2-T10: el contrato `docs/api/openapi.yaml` queda sin `info.license` y el lint lo avisa. Hay que decidirlo antes del README público con capturas (F9-T02) y del lanzamiento (F8-T03). Licita busca facturar: una licencia permisiva deja a cualquiera montar un competidor con el mismo código. Abrir el código más adelante es fácil; cerrarlo después de una licencia libre no, porque las copias ya publicadas conservan la licencia.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | Todos los derechos reservados, explícito (`LICENSE` con el aviso y permiso de lectura para evaluar el portafolio) | Protege el producto; sigue sirviendo de portafolio; se puede abrir después | No es código abierto; nadie puede contribuir ni reutilizar | Gratis; reversible hacia cualquier otra |
+| B | Fuente disponible (p. ej. BUSL-1.1 o PolyForm Noncommercial) | Permite estudiar y usar sin fines comerciales; impide la competencia directa | Licencias menos conocidas; conviene revisión legal | Gratis; volver a A es difícil |
+| C | Libre permisiva (MIT o Apache-2.0) | Máxima visibilidad y reutilización; Apache-2.0 cubre patentes | Cualquiera puede comercializar el mismo producto | Gratis; prácticamente irreversible |
+| D | Libre con copyleft de red (AGPL-3.0) | Quien ofrezca un servicio derivado debe publicar su código | Ahuyenta a empresas; no impide competir | Gratis; prácticamente irreversible |
+
+**Recomendación de Claude:** A, porque protege la opción de facturar sin perder el valor de portafolio, y es la única que deja abiertas todas las demás. Si más adelante se quiere comunidad, se pasa a B o C en un commit. Riesgo: la redacción del aviso; mitigación: un texto corto que se revisa en F7-T06 con el abogado.
+
+**Decisión de Santiago:**
+<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
 
 ## Provisionales 🟡
 
@@ -63,6 +86,7 @@ Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuan
 | 2026-12-14 | Almacén de los PDF en la demo | Disco local (volumen de Docker) detrás del puerto `FileStorage`; S3-compatible al desplegar (ADR-0009) | C4 contenedores, F4-T05 | Al desplegar en la nube |
 | 2026-12-14 | Herramientas del MVP (se confirman en F3-T01) | Monorepo con **npm workspaces** (pnpm descartado: Node 26 ya no trae corepack), Node 26 ejecutando TypeScript sin compilar (`erasableSyntaxOnly`), TypeScript 6, ESLint 10 + typescript-eslint, Prettier, Vitest, Drizzle ORM, Tailwind + shadcn/ui, unpdf para leer PDF | F3-T01, F5-T03, F6-T01 | Si alguna bloquea el avance del MVP |
 | 2026-12-14 | Ubicación del conjunto dorado real (privado) | Carpeta local fuera del repo + copia en el almacenamiento S3-compatible | [ADR-0021](adr/0021-repo-publico-evals-privadas.md) | F5-T01 |
+| 2026-12-20 | Versión del contrato de la API | `info.version: 0.0.0`, la de `apps/api/package.json`, sin política de versionado | `docs/api/openapi.yaml` | Con F3-T06 o el primer despliegue |
 | 2026-12-14 | Valores por defecto del SRS del MVP | Ventana de ingesta 60 días; 20 resultados por página, orden por cierre; PDF ≤ 30 MB y ≤ 300 páginas; umbral de PDF sin texto; fragmento de cita ≥ 20 caracteres; 1 reintento por salida inválida; 5 reintentos a SODA; intentos fallidos cuentan para el límite; metas de desempeño (búsqueda 1 s, ficha 2 s, análisis 5 min, ingesta 10 min); meta de exactitud ≥ 80 %; cobertura ≥ 80 % en compatibilidad; navegadores; dependency-cruiser; empresa de ejemplo sintética persona jurídica; palabras clave de TI | [SRS.md](../requisitos/SRS.md) (marcas 🟡) | F5-T09 y primera corrida del mini conjunto dorado (F5-T08) |
 
 ## Resueltas

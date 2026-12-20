@@ -64,7 +64,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 - [x] **F6-T03** Búsqueda y listado de procesos. dep: F6-T01, F4-T07 *(2026-12-18: buscador en el inicio, formulario GET con filtros, 7 datos por proceso, paginación y estado vacío)*
 - [x] **F6-T04** Detalle del proceso con requisitos, fechas, presupuesto, compatibilidad, «qué te falta» y citas (fragmento + página + enlace al PDF en SECOP, ADR-0020). dep: F6-T03, F5-T07 *(2026-12-18: ficha con datos, documentos, carga del pliego, análisis con estado, habilitación, puntaje legal parcial, «qué te falta» y citas; rama feat/f6-t04-ficha, hecha por un agente y verificada integrada con las correcciones de la auditoría)*
 - [ ] **F6-T06** Pruebas e2e y de accesibilidad automatizadas **básicas** de los flujos de la demo. dep: F6-T04
-- [ ] **F9-T02** README con capturas, diagrama C4, cómo ejecutar la demo y resultados del mini conjunto dorado. dep: F6-T04
+- [ ] **F9-T02** README con capturas, diagrama C4, cómo ejecutar la demo y resultados del mini conjunto dorado. dep: F6-T04 [BLOQUEADA por D-033]
 - [ ] **F9-T03** *(8–9 ene)* Guion de demo y video corto. dep: F6-T04
 - 10 de enero: margen para imprevistos.
 
@@ -90,7 +90,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 - [x] **F2-T07** OWASP Top 10 for LLM completo: riesgos y controles (prompt injection indirecta en pliegos, aislamiento de tenants) en `docs/seguridad/owasp-llm-top10.md`. dep: F2-T05 *(2026-12-18)*
 - [ ] **F2-T08** Gestión de riesgos de IA (referencia ISO/IEC 42001 + NIST AI RMF: gobernar, mapear, medir, gestionar) en `docs/ia/gestion-riesgos-ia.md`. dep: F2-T07
 - [ ] **F2-T09** Estrategia de pruebas ISO/IEC/IEEE 29119 en `docs/calidad/estrategia-pruebas.md`. dep: F2-T04
-- [ ] **F2-T10** Contrato API OpenAPI 3.1 en `docs/api/openapi.yaml` (puede generarse desde los esquemas de Fastify). dep: F2-T03
+- [x] **F2-T10** Contrato API OpenAPI 3.1 en `docs/api/openapi.yaml` (puede generarse desde los esquemas de Fastify). dep: F2-T03 *(2026-12-20: escrito a mano, porque las rutas validan con Zod y no declaran esquemas de Fastify; `redocly lint` sin errores; diferencias API-01 a API-15 en `docs/api/README.md`)*
 - [ ] **F2-T11** arc42 secciones 6-12, C4 nivel 3 y diagrama de despliegue. dep: F2-T02
 
 ## Infraestructura e ingesta
@@ -124,7 +124,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 
 - [ ] **F8-T01** Observabilidad de la app (logs estructurados, métricas, trazas). dep: F3-T07
 - [ ] **F8-T02** Observabilidad LLM con Langfuse (ADR-0010, ADR-0018). dep: F5-T06
-- [ ] **F8-T03** Despliegue a producción con CD, backups y recuperación. dep: F3-T07, F7-T06
+- [ ] **F8-T03** Despliegue a producción con CD, backups y recuperación. dep: F3-T07, F7-T06 [BLOQUEADA por D-033]
 - [ ] **F8-T04** Pruebas de carga y de seguridad (DAST) + cierre de la matriz ASVS L2. dep: F8-T03
 - [ ] **F8-T05** Runbooks y gestión de incidentes en `docs/operacion/`. dep: F8-T03
 - [ ] **F8-T06** Programa de cumplimiento Ley 1581: manual interno, inventario de bases de datos y encargados, contratos de transmisión, evaluación de RNBD y revisión anual (LEG-12, LEG-15, LEG-16). dep: F7-T05
