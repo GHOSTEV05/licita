@@ -34,6 +34,21 @@ describe("loadConfig", () => {
     expect(config.limits).toEqual({ analysesPerCompanyPerDay: 3, analysesGlobalPerDay: 7 });
   });
 
+  it("ejecuta el análisis en el proceso por defecto y lee la cola y el trabajador (ADR-0032)", () => {
+    expect(loadConfig({}).analysis.execution).toBe("in-process");
+    expect(loadConfig({}).worker).toEqual({ concurrency: 2, ingestionSchedule: "0 */6 * * *" });
+    const config = loadConfig({
+      ANALYSIS_EXECUTION: "queue",
+      WORKER_CONCURRENCY: "4",
+      INGESTION_SCHEDULE: "off",
+    });
+    expect(config.analysis.execution).toBe("queue");
+    expect(config.worker).toEqual({ concurrency: 4, ingestionSchedule: null });
+    expect(configError({ ANALYSIS_EXECUTION: "otro" }).variables).toEqual(["ANALYSIS_EXECUTION"]);
+    expect(configError({ WORKER_CONCURRENCY: "50" }).variables).toEqual(["WORKER_CONCURRENCY"]);
+    expect(configError({ INGESTION_SCHEDULE: "cada hora" }).variables).toEqual(["INGESTION_SCHEDULE"]);
+  });
+
   it("con anthropic exige modelo y clave, y nombra las variables (RNF-011)", () => {
     const error = configError({ LLM_PROVIDER: "anthropic" });
     expect(error.variables).toEqual(expect.arrayContaining(["LLM_MODEL_ANALYSIS", "ANTHROPIC_API_KEY"]));
