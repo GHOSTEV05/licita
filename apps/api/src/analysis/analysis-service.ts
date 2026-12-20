@@ -1,8 +1,9 @@
 /**
  * Análisis del pliego de un proceso (F5-T06 integrado; SRS RF-015, RF-022, RF-033, RF-045).
  *
- * - `start` crea el análisis «en-cola» y lo ejecuta en segundo plano dentro del proceso de la API (🟡 PROVISIONAL:
- *   sin cola externa en el MVP). Un proceso tiene como mucho un análisis en curso.
+ * - `start` crea el análisis «en-cola». Con una cola (ADR-0032) lo encola en la misma transacción y lo ejecuta el
+ *   trabajador (`execute`); sin cola lo ejecuta en segundo plano dentro del proceso de la API (🟡 PROVISIONAL, la
+ *   demo local). Un proceso tiene como mucho un análisis en curso.
  * - Límites diarios (D-027 pendiente; valores 🟡 de la configuración): protegen el costo cuando haya API real.
  * - `get` devuelve el estado y, si está completo, la extracción y la compatibilidad con el perfil **actual**: editar
  *   el perfil recalcula sin volver a llamar al LLM (RF-045).
@@ -17,6 +18,7 @@ import type {
 } from "@licita/domain";
 import { and, count, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import type { PliegoAnalyzer } from "../ai/pliego-analyzer.ts";
+import type { AnalysisQueue } from "./analysis-queue.ts";
 import { safeErrorFields } from "../app.ts";
 import type { Database } from "../infra/db/client.ts";
 import { analyses, pliegoFiles, processes } from "../infra/db/schema.ts";
@@ -81,6 +83,8 @@ export interface AnalysisServiceOptions {
   readonly now?: () => Date;
   /** Registro de errores con campos seguros (nunca contenido del pliego ni del perfil; SEC-110). */
   readonly logError?: (fields: Record<string, string>) => void;
+  /** Cola de ADR-0032. Sin cola, el análisis corre dentro de este proceso. */
+  readonly queue?: AnalysisQueue;
 }
 
 export class AnalysisService {
@@ -148,9 +152,11 @@ export class AnalysisService {
         .values({ processId: process.id, status: "en-cola", pdfSha256s: ordered.map((file) => file.sha256) })
         .returning({ id: analyses.id });
       if (!inserted) throw new Error("No se creó el análisis.");
+      await this.#options.queue?.enqueue(tx, inserted.id);
       return { kind: "created" as const, id: inserted.id };
     });
     if (outcome.kind !== "created") return outcome;
+    if (this.#options.queue) return { kind: "started", id: outcome.id, status: "en-cola" };
     const row = { id: outcome.id };
 
     const run = this.#run(row.id, process.id, process.modality, shas).finally(() =>
@@ -231,7 +237,30 @@ export class AnalysisService {
     };
   }
 
-  /** Marca como interrumpidos los análisis que quedaron en curso al reiniciar la API. */
+  /**
+   * Ejecuta un análisis encolado (lo llama el trabajador). Es idempotente: si el análisis ya terminó o no
+   * existe, no hace nada; si quedó «en-proceso» porque el trabajador se cayó, lo repite desde el principio.
+   */
+  async execute(id: string): Promise<void> {
+    const [row] = await this.#options.db
+      .select({
+        status: analyses.status,
+        processId: analyses.processId,
+        pdfSha256s: analyses.pdfSha256s,
+        modality: processes.modality,
+      })
+      .from(analyses)
+      .innerJoin(processes, eq(processes.id, analyses.processId))
+      .where(eq(analyses.id, id))
+      .limit(1);
+    if (!row || (row.status !== "en-cola" && row.status !== "en-proceso")) return;
+    await this.#run(id, row.processId, row.modality, row.pdfSha256s);
+  }
+
+  /**
+   * Marca como interrumpidos los análisis que quedaron en curso al reiniciar la API. Solo aplica sin cola: con
+   * la cola de ADR-0032 los trabajos sobreviven al reinicio y los termina el trabajador.
+   */
   async recoverInterrupted(): Promise<number> {
     const rows = await this.#options.db
       .update(analyses)

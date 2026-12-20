@@ -47,6 +47,20 @@ const EnvSchema = z
     ANALYSIS_LIMIT_PER_COMPANY_PER_DAY: intFromEnv(0).default(10),
     ANALYSIS_LIMIT_GLOBAL_PER_DAY: intFromEnv(0).default(100),
 
+    // Ejecución del análisis (ADR-0032). 🟡 PROVISIONAL: «in-process» por defecto para la demo local (un solo
+    // proceso); «queue» encola en PostgreSQL y lo ejecuta el trabajador (`npm run worker`).
+    ANALYSIS_EXECUTION: z.enum(["in-process", "queue"]).default("in-process"),
+    // 🟡 PROVISIONAL: trabajos simultáneos del trabajador (bajo: limita costo y carga sobre PostgreSQL).
+    WORKER_CONCURRENCY: intFromEnv(1).max(8).default(2),
+    // 🟡 PROVISIONAL: ingesta incremental cada 6 horas (formato crontab de 5 campos); «off» la desactiva.
+    INGESTION_SCHEDULE: z
+      .string()
+      .trim()
+      .default("0 */6 * * *")
+      .refine((value) => value === "off" || /^(\S+\s+){4}\S+$/.test(value), {
+        error: "debe ser una expresión crontab de 5 campos o «off»",
+      }),
+
     // Pliegos (SRS: valores 🟡 PROVISIONALES).
     PDF_MAX_BYTES: intFromEnv(1).default(30 * 1024 * 1024),
     PDF_MAX_PAGES: intFromEnv(1).default(300),
@@ -94,6 +108,8 @@ export interface AppConfig {
   readonly limits: { readonly analysesPerCompanyPerDay: number; readonly analysesGlobalPerDay: number };
   readonly pdf: { readonly maxBytes: number; readonly maxPages: number; readonly storeDir: string };
   readonly secop: { readonly sodaBaseUrl: string; readonly appToken: string | undefined };
+  readonly analysis: { readonly execution: "in-process" | "queue" };
+  readonly worker: { readonly concurrency: number; readonly ingestionSchedule: string | null };
 }
 
 export class ConfigError extends Error {
@@ -136,6 +152,11 @@ export function loadConfig(source: Readonly<Record<string, string | undefined>>)
     },
     pdf: { maxBytes: e.PDF_MAX_BYTES, maxPages: e.PDF_MAX_PAGES, storeDir: e.PDF_STORE_DIR },
     secop: { sodaBaseUrl: e.SECOP_SODA_BASE_URL, appToken: e.SECOP_SODA_APP_TOKEN },
+    analysis: { execution: e.ANALYSIS_EXECUTION },
+    worker: {
+      concurrency: e.WORKER_CONCURRENCY,
+      ingestionSchedule: e.INGESTION_SCHEDULE === "off" ? null : e.INGESTION_SCHEDULE,
+    },
   });
 }
 

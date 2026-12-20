@@ -18,6 +18,7 @@
     "@licita/domain": "*",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.9",
+    "graphile-worker": "^0.18.1",
     "pdfjs-dist": "^6.5.438",
     "postgres": "^4.3.0",
     "zod": "^4.6.7"
