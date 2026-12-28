@@ -78,7 +78,7 @@ Las cinco metas que más condicionan la arquitectura, en orden de prioridad. Los
 |---|---|---|---|---|
 | 1 | **Corrección verificable** (adecuación funcional) | Una recomendación equivocada puede costarle una licitación al cliente. Toda afirmación debe poder comprobarse en el pliego oficial | RF-026, RF-027, RNF-001, RNF-002 | El LLM extrae; reglas deterministas deciden; citas verificadas y valores anclados |
 | 2 | **Seguridad** (resistencia a ataques, confidencialidad, integridad) | El pliego es texto no confiable (prompt injection indirecta); el perfil es confidencial; la demo no tiene inicio de sesión | RNF-021 a RNF-028, RNF-042 | Pliego delimitado y escapado, sin herramientas para el modelo; escucha en loopback; lista blanca de `Host` |
-| 3 | **Costo acotado** (eficiencia: utilización de recursos) | El costo variable es el LLM; el presupuesto lo fija 🔴 D-027 | RNF-007 a RNF-011 | Proveedor falso por defecto; caché por huella + prompt + modelo; límite diario; selección de páginas |
+| 3 | **Costo acotado** (eficiencia: utilización de recursos) | El costo variable es el LLM; el presupuesto lo fija ✅ D-027 → [ADR-0028](../decisiones/adr/0028-presupuesto-api-claude-tope-prepago.md) | RNF-007 a RNF-011 | Proveedor falso por defecto; caché por huella + prompt + modelo; límite diario; selección de páginas |
 | 4 | **Mantenibilidad** (modularidad, capacidad de prueba, modificabilidad) | Una persona, decisiones abiertas y tecnologías que pueden cambiar (lector de PDF, LLM, almacén) | RNF-029 a RNF-032 | Puertos y adaptadores; dominio puro; suite sin red ni credenciales |
 | 5 | **Capacidad de interacción** (accesibilidad, protección contra errores) | Usuarios no técnicos; obligación WCAG 2.2 AA | RNF-014 a RNF-017 | Sistema de diseño accesible, axe-core en e2e, mensajes en español sin trazas técnicas |
 
@@ -88,7 +88,7 @@ Las cinco metas que más condicionan la arquitectura, en orden de prioridad. Los
 |---|---|---|
 | **Santiago** (dueño del producto, único desarrollador y operador) | Entregar la demo el 10-ene, aprender Node/TS y AI Engineering, poder facturar después sin reescribir | PRE-02, PRE-06, PRE-10, PRE-11, PRE-12 |
 | **Gerente o analista comercial de pyme de TI** | Saber en minutos si puede presentarse y qué le falta, con evidencia | PRE-01, PRE-04, PRE-09 |
-| **Consultor de licitaciones** | Lo mismo para varias empresas (multiempresa: 🔴 D-026 abierta) | PRE-01, PRE-07 |
+| **Consultor de licitaciones** | Lo mismo para varias empresas (multiempresa: ✅ D-026 → [ADR-0027](../decisiones/adr/0027-modelo-multiempresa-interfaz-de-una.md)) | PRE-01, PRE-07 |
 | **Evaluadores del portafolio** | Arquitectura legible, decisiones justificadas, calidad medida | PRE-01, PRE-12 |
 | **Mantenedores asistidos** (subagentes de Claude: arquitecto, ingeniero de IA, QA, auditor) | Límites de módulos claros y pruebas que no dependan de servicios externos | PRE-06, PRE-08 |
 | **Colombia Compra Eficiente** (proveedor de datos, CC BY-SA 4.0) | Atribución y uso conforme a los términos del portal | PRE-05 |
