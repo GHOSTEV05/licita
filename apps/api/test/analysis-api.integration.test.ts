@@ -43,13 +43,26 @@ describe.skipIf(!isTestDatabase)("API del análisis (integración)", () => {
   let handle: DatabaseHandle;
   let llm: FakeLlmClient;
   let profile: CompanyProfile;
-  const build = (options: { aiEnabled?: boolean; limit?: number; model?: string } = {}) => {
-    llm = new FakeLlmClient(() => extraction, options.model);
+  const build = (
+    options: {
+      aiEnabled?: boolean;
+      limit?: number;
+      globalLimit?: number;
+      model?: string;
+      respondedModel?: string;
+      companyId?: string;
+      now?: Date;
+    } = {},
+  ) => {
+    llm = new FakeLlmClient(() => extraction, options.model, options.respondedModel ?? options.model);
+    const now = options.now;
     const service = new AnalysisService({
       db: handle.db,
       analyzer: new PliegoAnalyzer({ llm, cache: new InMemoryAnalysisCache() }),
       aiEnabled: options.aiEnabled ?? true,
-      limits: { perCompanyPerDay: options.limit ?? 10, globalPerDay: 100 },
+      limits: { perCompanyPerDay: options.limit ?? 10, globalPerDay: options.globalLimit ?? 100 },
+      ...(options.companyId === undefined ? {} : { companyId: options.companyId }),
+      ...(now === undefined ? {} : { now: () => now }),
       profile: () => Promise.resolve(profile),
     });
     return { service, app: buildApp({ analysisService: service }) };
@@ -198,6 +211,87 @@ describe.skipIf(!isTestDatabase)("API del análisis (integración)", () => {
     await other.app.close();
   });
 
+  it("reutiliza por el modelo configurado aunque la API responda con otro id (SEC-117)", async () => {
+    const { service, app } = build({ model: "modelo-alias", respondedModel: "modelo-alias-20261201" });
+    const first = await start(app);
+    expect(first.statusCode).toBe(202);
+    await Promise.all(service.running.values());
+    const [row] = await handle.db
+      .select({ requestedModel: analyses.requestedModel, model: analyses.model })
+      .from(analyses);
+    expect(row).toEqual({ requestedModel: "modelo-alias", model: "modelo-alias-20261201" });
+
+    const again = await start(app);
+    expect(again.statusCode).toBe(200);
+    expect(again.json()).toMatchObject({ reused: true, id: first.json<{ id: string }>().id });
+    expect(llm.calls).toHaveLength(1);
+    await app.close();
+  });
+
+  /** Análisis ya gastado (fallido después de llamar al LLM: cuenta para el límite) creado en `createdAt`. */
+  const spent = async (createdAt: Date, companyId: string | null = null) => {
+    const [process] = await handle.db
+      .select({ id: processes.id })
+      .from(processes)
+      .where(sql`${processes.portfolioId} = 'CO1.BDOS.7001'`);
+    if (!process) throw new Error("sin proceso");
+    await handle.db.insert(analyses).values({
+      processId: process.id,
+      companyId,
+      status: "fallido",
+      failureReason: "provider-error",
+      pdfSha256s: [],
+      createdAt,
+    });
+  };
+
+  it("cuenta el límite por día de calendario en Colombia, no en las últimas 24 horas (RNF-008)", async () => {
+    // 00:30 del 28/12 en Colombia. El análisis de las 23:30 del 27/12 (hora de Colombia) es de ayer.
+    const now = new Date("2026-12-28T05:30:00Z");
+    await spent(new Date("2026-12-28T04:30:00Z"));
+    const today = build({ limit: 1, now });
+    expect((await start(today.app)).statusCode).toBe(202);
+    await Promise.all(today.service.running.values());
+    await today.app.close();
+
+    await handle.db.execute(sql`truncate table analyses`);
+    await spent(new Date("2026-12-28T05:10:00Z"));
+    const full = build({ limit: 1, now });
+    expect((await start(full.app)).statusCode).toBe(429);
+    expect(llm.calls).toHaveLength(0);
+    await full.app.close();
+  });
+
+  it("aplica el límite por empresa y el global cada uno con su propio conteo (RNF-008)", async () => {
+    const mine = "11111111-1111-4111-8111-111111111111";
+    const other = "22222222-2222-4222-8222-222222222222";
+    const now = new Date("2026-12-28T15:00:00Z");
+    const at = new Date("2026-12-28T14:00:00Z");
+
+    // Otra empresa gastó su cupo: no cuenta para el de esta.
+    await spent(at, other);
+    const allowed = build({ limit: 1, globalLimit: 2, companyId: mine, now });
+    expect((await start(allowed.app)).statusCode).toBe(202);
+    await Promise.all(allowed.service.running.values());
+    await allowed.app.close();
+
+    // El cupo global se llena con los de todas las empresas.
+    await handle.db.execute(sql`truncate table analyses`);
+    await spent(at, other);
+    await spent(at, other);
+    const global = build({ limit: 1, globalLimit: 2, companyId: mine, now });
+    expect((await start(global.app)).statusCode).toBe(429);
+    await global.app.close();
+
+    // El de la empresa se llena con los suyos aunque quede cupo global.
+    await handle.db.execute(sql`truncate table analyses`);
+    await spent(at, mine);
+    const company = build({ limit: 1, globalLimit: 100, companyId: mine, now });
+    expect((await start(company.app)).statusCode).toBe(429);
+    expect(llm.calls).toHaveLength(0);
+    await company.app.close();
+  });
+
   it("con inicios simultáneos crea un solo análisis y respeta el límite (sin carrera entre revisar e insertar)", async () => {
     const { service, app } = build({ limit: 1 });
     const same = await Promise.all(Array.from({ length: 5 }, () => start(app)));
@@ -221,10 +315,14 @@ describe.skipIf(!isTestDatabase)("API del análisis (integración)", () => {
       pages: [{ number: 4, text: `Índice de liquidez: mayor o igual a 1,8\n${filler}` }],
       sections: [],
     });
-    const both = await Promise.all([start(app), start(app, "CO1.BDOS.7003")]);
-    expect(both.map((r) => r.statusCode).sort()).toEqual([202, 429]);
-    await Promise.all(service.running.values());
     await app.close();
+    // Servicio nuevo, con la caché en memoria vacía: si no, el análisis de 7001 podía salir de la caché (no gasta)
+    // y terminar antes del segundo inicio, que entonces también cabía (prueba intermitente).
+    const fresh = build({ limit: 1 });
+    const both = await Promise.all([start(fresh.app), start(fresh.app, "CO1.BDOS.7003")]);
+    expect(both.map((r) => r.statusCode).sort()).toEqual([202, 429]);
+    await Promise.all(fresh.service.running.values());
+    await fresh.app.close();
   });
 
   it("marca como interrumpidos los análisis que quedaron en curso al reiniciar la API", async () => {

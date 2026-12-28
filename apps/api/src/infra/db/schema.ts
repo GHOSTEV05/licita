@@ -49,6 +49,8 @@ export const processes = pgTable(
     unspscMain: text("unspsc_main"),
     unspscAdditional: text("unspsc_additional").array(),
     isItSector: boolean("is_it_sector").notNull(),
+    /** RF-006: ni el nombre ni la descripción tienen una palabra clave de TI (🟡 lista en `@licita/domain`). */
+    possiblyOutOfSector: boolean("possibly_out_of_sector").notNull().default(false),
     basePriceCop: numeric("base_price_cop", { precision: 18, scale: 2 }),
     phase: text("phase"),
     status: text("status"),
@@ -157,7 +159,15 @@ export const analyses = pgTable(
     failureReason: text("failure_reason"),
     /** Huellas de los PDF analizados, en orden de clave de documento (RF-033). */
     pdfSha256s: text("pdf_sha256s").array().notNull(),
+    /**
+     * Empresa que pidió el análisis, para su límite diario (RNF-008). 🟡 PROVISIONAL: sin llave foránea ni
+     * `not null` hasta F3-T06 (ADR-0031, SEC-120); en el MVP es la empresa de ejemplo.
+     */
+    companyId: uuid("company_id"),
     promptVersion: text("prompt_version"),
+    /** Modelo configurado al pedir el análisis: es el que decide si se reutiliza (SEC-117). */
+    requestedModel: text("requested_model"),
+    /** Modelo que respondió según el proveedor (puede ser un id con fecha si se configuró un alias). */
     model: text("model"),
     schemaVersion: integer("schema_version"),
     extraction: jsonb("extraction"),
@@ -194,11 +204,18 @@ export const ingestionRuns = pgTable(
     /** en-curso, completada o fallida. */
     status: text("status").notNull(),
     received: integer("received").notNull().default(0),
+    /** Nuevos más actualizados. */
     saved: integer("saved").notNull().default(0),
+    /** Procesos que no estaban guardados (RF-007). */
+    inserted: integer("inserted").notNull().default(0),
+    /** Procesos que ya estaban y se actualizaron (RF-007). */
+    updated: integer("updated").notNull().default(0),
     discarded: integer("discarded").notNull().default(0),
     failed: integer("failed").notNull().default(0),
     /** Procesos con pliego cargado cuya lista de documentos se volvió a consultar. */
     followedSynced: integer("followed_synced").notNull().default(0),
+    /** Procesos seguidos cuya lista de documentos no se pudo consultar (SEC-119). */
+    followedFailed: integer("followed_failed").notNull().default(0),
     /** Documentos nuevos (pliego definitivo o adenda) encontrados en esos procesos. */
     newDocuments: integer("new_documents").notNull().default(0),
   },

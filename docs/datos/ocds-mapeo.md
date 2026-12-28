@@ -33,6 +33,7 @@ Las fuentes, el volumen y los riesgos de calidad están en [fuentes-secop.md](fu
 | `codigo_principal_de_categoria` | `unspsc_main` | 8 dígitos sin `V1.`. | `tender.items[0].classification` (esquema `UNSPSC`) |
 | `categorias_adicionales` | `unspsc_additional` | Lista separada por comas; cada código normalizado; «No definido» → lista vacía. | `tender.items[n].classification` |
 | (derivado) | `is_it_sector` | 🟡 Segmento 43 completo, o familias 8111 y 8116 del segmento 81, en el código principal o en los adicionales. La revisión del objeto por palabras clave queda como señal aparte (ver [evals/mini/seleccion.md](../../evals/mini/seleccion.md)). | — |
+| (derivado) | `possibly_out_of_sector` | RF-006: ni `nombre_del_procedimiento` ni `descripci_n_del_procedimiento` contienen una palabra clave de TI (🟡 lista en `packages/domain/src/sector-keywords.ts`, sin tildes ni mayúsculas). Se marca, no se descarta. | — |
 | `precio_base` | `base_price_cop` | Número en COP. | `tender.value.amount` + `currency = COP` |
 | `fase` | `phase` | Texto. | `tender.status` (aprox.) |
 | `estado_del_procedimiento` | `status` | Texto. | `tender.status` |

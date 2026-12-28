@@ -6,6 +6,7 @@
 import type { JobHelpers, Task, TaskList } from "graphile-worker";
 import { z } from "zod";
 import { ANALYZE_TASK, INGEST_TASK, RECOVER_TASK } from "../analysis/analysis-queue.ts";
+import { safeErrorFields } from "../app.ts";
 import { IngestionAlreadyRunningError } from "../infra/secop/incremental-ingestion.ts";
 import type { IngestionRunReport } from "../infra/secop/incremental-ingestion.ts";
 
@@ -21,9 +22,16 @@ export class WorkerShutdownError extends Error {
   }
 }
 
+/** Avisos de la ingesta por fila y por proceso seguido (los de `runIngestion`). */
+export interface IngestionErrorHandlers {
+  readonly onRowError: (portfolioId: string, error: unknown) => void;
+  readonly onFollowError: (portfolioId: string, error: unknown) => void;
+}
+
 export interface WorkerDependencies {
   readonly analyze: (analysisId: string) => Promise<void>;
-  readonly ingest: () => Promise<IngestionRunReport>;
+  /** Ejecuta la ingesta incremental pasándole los avisos de error (`runIngestion`). */
+  readonly ingest: (handlers: IngestionErrorHandlers) => Promise<IngestionRunReport>;
   /** Marca los análisis huérfanos (`AnalysisService.recoverOrphaned`). Sin ella, la tarea no hace nada. */
   readonly recover?: () => Promise<number>;
   readonly log: (fields: Record<string, string | number>) => void;
@@ -73,14 +81,34 @@ export function workerTasks(deps: WorkerDependencies): TaskList {
     if (recovered > 0) deps.log({ msg: "análisis huérfanos marcados como interrumpidos", recovered });
   };
 
+  // Como `cli/ingest.ts`: el id público del proceso y solo campos seguros del error, nunca la fila; un error de la
+  // base de datos lleva la fila en sus parámetros (SEC-002, SEC-105, SEC-119).
+  const handlers: IngestionErrorHandlers = {
+    onRowError: (portfolioId, error) => {
+      deps.log({ level: "error", msg: "proceso no guardado", portfolioId, ...safeErrorFields(error) });
+    },
+    onFollowError: (portfolioId, error) => {
+      deps.log({
+        level: "error",
+        msg: "documentos del proceso seguido no consultados",
+        portfolioId,
+        ...safeErrorFields(error),
+      });
+    },
+  };
+
   const ingest: Task = async () => {
     try {
-      const report = await deps.ingest();
+      const report = await deps.ingest(handlers);
       deps.log({
         msg: "ingesta completada",
-        saved: report.saved,
+        received: report.received,
+        inserted: report.inserted,
+        updated: report.updated,
+        discarded: report.discarded,
         failed: report.failed,
         followedSynced: report.followedSynced,
+        followedFailed: report.followedFailed,
         newDocuments: report.newDocuments,
       });
     } catch (error) {

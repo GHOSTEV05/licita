@@ -264,7 +264,24 @@ describe("computeCompatibility (F5-T07)", () => {
   it("advierte régimen especial y RUP que no estará en firme al cierre (RF-046, RF-047)", () => {
     expect(run({ special: true }).warnings[0]).toContain("régimen especial");
     const late = run({ profile: { ...profile, rup: { ...profile.rup, finalityDate: "2027-02-01" } } });
-    expect(late.warnings[0]).toContain("después del cierre (2027-01-20)");
+    expect(late.warnings[0]).toBe(
+      "Su RUP queda en firme el 01/02/2027, después del cierre (20/01/2027 10:00): podría no estar en firme al presentar la oferta.",
+    );
+  });
+
+  it("compara la firmeza con la fecha del cierre en hora de Colombia (RNF-015)", () => {
+    // 20:00 en Colombia es el día siguiente en UTC: la firmeza del 21/01 sí es posterior al cierre del 20/01.
+    const evening: PliegoExtraction = {
+      ...extraction,
+      schedule: [{ kind: "cierre", value: "2027-01-21T01:00:00Z", citations: cite(6) }],
+    };
+    const late = run({
+      extraction: evening,
+      profile: { ...profile, rup: { ...profile.rup, finalityDate: "2027-01-21" } },
+    });
+    expect(late.warnings[0]).toContain(
+      "Su RUP queda en firme el 21/01/2027, después del cierre (20/01/2027 20:00)",
+    );
   });
 
   it("usa la regla del pliego para la cobertura indeterminada", () => {

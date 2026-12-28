@@ -47,7 +47,7 @@ const runner = await run({
   pollInterval: 2000,
   taskList: workerTasks({
     analyze: (analysisId) => analysisService.execute(analysisId),
-    ingest: () => runIngestion(database.db, soda),
+    ingest: (handlers) => runIngestion(database.db, soda, handlers),
     ...(recover ? { recover } : {}),
     log,
   }),

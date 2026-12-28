@@ -25,6 +25,8 @@ export function createServices(config: AppConfig, db: Database) {
       perCompanyPerDay: config.limits.analysesPerCompanyPerDay,
       globalPerDay: config.limits.analysesGlobalPerDay,
     },
+    // Una sola empresa en el MVP (SRS S-04); con F3-T06 la empresa sale de la sesión (ADR-0031, SEC-120).
+    companyId: SAMPLE_COMPANY_ID,
     // Solo campos seguros (tipo y códigos del error, id del análisis): nunca contenido del pliego (SEC-110).
     logError: (fields) => {
       console.error(JSON.stringify({ msg: "análisis fallido", ...fields }));
