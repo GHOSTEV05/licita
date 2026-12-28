@@ -352,3 +352,16 @@ test("un proceso inexistente muestra un mensaje claro", async ({ page }) => {
   await page.goto("/procesos/no-es-un-id");
   await expect(page.getByRole("heading", { level: 1, name: "No encontramos ese proceso" })).toBeVisible();
 });
+
+test("avisa en la ficha que el proceso puede estar fuera del sector TI (RF-006, HU-012)", async ({
+  page,
+}) => {
+  await page.goto("/procesos/CO1.BDOS.9000018");
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Posiblemente fuera del sector TI" }),
+  ).toBeVisible();
+  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  expect(results.violations).toEqual([]);
+  await page.goto("/procesos/CO1.BDOS.9000011");
+  await expect(page.getByRole("heading", { name: "Posiblemente fuera del sector TI" })).toHaveCount(0);
+});

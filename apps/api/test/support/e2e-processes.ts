@@ -43,6 +43,8 @@ export const SAMPLE_PROCESSES = Array.from({ length: 23 }, (_, i) => ({
       ? "Sistema de Información misional (proceso de ejemplo)"
       : `Soporte de software número ${String(i + 1)} (proceso de ejemplo)`,
   entityName: "Entidad de ejemplo",
+  // RF-006 (HU-012): un proceso marcado «posiblemente fuera del sector».
+  possiblyOutOfSector: i === 8,
   modality:
     i === 2
       ? "Contratación régimen especial"
@@ -196,6 +198,7 @@ function detailOf(portfolioId: string) {
     title: summary.title,
     description: `Contratar el servicio de ${summary.title.replace(" (proceso de ejemplo)", "").toLowerCase()} para la entidad de ejemplo (objeto ficticio).`,
     entityName: summary.entityName,
+    possiblyOutOfSector: summary.possiblyOutOfSector,
     department: summary.department,
     city: summary.city,
     modality: summary.modality,
