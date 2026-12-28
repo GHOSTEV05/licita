@@ -29,6 +29,7 @@ export interface UploadedPliego {
 export type UploadResult =
   | { readonly kind: "created" | "duplicate"; readonly file: UploadedPliego }
   | { readonly kind: "not-found" }
+  | { readonly kind: "not-analyzable" }
   | { readonly kind: "invalid-document" }
   | { readonly kind: "rejected"; readonly reason: PdfRejection; readonly message: string };
 
@@ -65,11 +66,14 @@ export class PliegoUploadService {
 
   async upload(request: UploadRequest): Promise<UploadResult> {
     const [process] = await this.#db
-      .select({ id: processes.id })
+      .select({ id: processes.id, isAnalyzable: processes.isAnalyzable })
       .from(processes)
       .where(eq(processes.portfolioId, request.portfolioId))
       .limit(1);
     if (!process) return { kind: "not-found" };
+    // RF-015: la carga se deshabilita en la API, no solo en la web; así no se lee ni se guarda un PDF que no
+    // se va a analizar (UML-10).
+    if (!process.isAnalyzable) return { kind: "not-analyzable" };
 
     if (request.processDocumentId !== undefined) {
       const [document] = await this.#db

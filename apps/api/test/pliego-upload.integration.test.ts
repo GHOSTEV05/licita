@@ -92,6 +92,15 @@ describe.skipIf(!isTestDatabase)("carga del pliego (integración, F4-T05)", () =
       payload: body,
     });
 
+  it("rechaza la carga en una modalidad que no se analiza (RF-015, UML-10)", async () => {
+    await handle.db.execute(sql`update processes set is_analyzable = false`);
+    const stored = readdirSync(storeDir).length;
+    const response = await upload(await makePdf(["INVITACION PUBLICA"]));
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: "NOT_ANALYZABLE" });
+    expect(readdirSync(storeDir)).toHaveLength(stored);
+  });
+
   it("carga el PDF, extrae las páginas, guarda con la huella como nombre y no duplica (RF-019, RF-020, RNF-022)", async () => {
     const pdf = await makePdf([
       "INVITACION PUBLICA",
