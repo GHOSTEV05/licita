@@ -7,7 +7,12 @@ export default defineConfig({
     alias: [{ find: /^@\//, replacement: fileURLToPath(new URL("./apps/web/src/", import.meta.url)) }],
   },
   test: {
-    include: ["apps/*/test/**/*.test.ts", "packages/*/test/**/*.test.ts", "apps/web/src/**/*.test.ts"],
+    include: [
+      "apps/*/test/**/*.test.ts",
+      "packages/*/test/**/*.test.ts",
+      "apps/web/src/**/*.test.ts",
+      "test/**/*.test.ts",
+    ],
     setupFiles: ["./test/setup/block-network.ts"],
     environment: "node",
     // Las pruebas de integración comparten la base «_test» y vacían tablas: con base de datos, los archivos

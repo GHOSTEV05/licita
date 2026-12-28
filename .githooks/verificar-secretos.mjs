@@ -24,10 +24,15 @@ export function esSecreto(ruta) {
   );
 }
 
-function git(args) {
-  // Lanza excepción si git falla: el llamador bloquea (fail-closed).
-  return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
-    .split(/\r?\n/)
+// Rutas de archivo separadas por NUL (-z): sin -z, git pone entre comillas y escapa en octal las rutas con
+// caracteres no ASCII («"configuraci\303\263n/.env"») y esSecreto no las reconocería (SEC-114).
+function rutasGit(args) {
+  return execFileSync("git", ["-c", "core.quotePath=false", ...args, "-z"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  })
+    .split("\0")
+    .map((ruta) => ruta.replace(/^\n+/, ""))
     .filter(Boolean);
 }
 
@@ -44,7 +49,7 @@ function revisarArchivos(archivos, contexto) {
 function preCommit() {
   let archivos;
   try {
-    archivos = git(["diff", "--cached", "--name-only", "--diff-filter=ACMR"]);
+    archivos = rutasGit(["diff", "--cached", "--name-only", "--diff-filter=ACMR"]);
   } catch {
     bloquear("no se pudo leer el índice de git para verificar secretos.");
   }
@@ -65,7 +70,7 @@ async function prePush() {
       if (CERO.test(shaRemoto)) {
         // -m: incluye también los archivos introducidos en commits de merge.
         // Rama nueva en el remoto: todos los commits que el remoto no tiene.
-        archivos = git(["log", "-m", "--name-only", "--format=", shaLocal, "--not", "--remotes"]);
+        archivos = rutasGit(["log", "-m", "--name-only", "--format=", shaLocal, "--not", "--remotes"]);
       } else {
         // Debe ser fast-forward: el commit remoto tiene que ser ancestro del local.
         try {
@@ -73,7 +78,7 @@ async function prePush() {
         } catch {
           bloquear(`push no fast-forward (reescritura de historial) a ${refRemota}.`);
         }
-        archivos = git(["log", "-m", "--name-only", "--format=", `${shaRemoto}..${shaLocal}`]);
+        archivos = rutasGit(["log", "-m", "--name-only", "--format=", `${shaRemoto}..${shaLocal}`]);
       }
     } catch {
       bloquear(`no se pudo calcular el contenido del push de ${refLocal}.`);
