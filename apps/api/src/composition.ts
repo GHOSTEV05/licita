@@ -33,7 +33,7 @@ export function createServices(config: AppConfig, db: Database) {
       const result = await profileService.get(SAMPLE_COMPANY_ID);
       return result.kind === "ok" ? result.view.profile : null;
     },
-    ...(config.analysis.execution === "queue" ? { queue: new PostgresAnalysisQueue() } : {}),
+    ...(config.analysis.execution === "queue" ? { queue: new PostgresAnalysisQueue(db) } : {}),
   });
   return { profileService, analysisService };
 }

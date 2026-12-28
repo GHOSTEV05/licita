@@ -1394,8 +1394,9 @@ components:
       enum: [ai-disabled, needs-ocr, too-many-documents, invalid-output, refused, truncated, provider-error, interrupted]
       description: |
         Motivo del fallo (`analysis-service.ts`, `pliego-analyzer.ts`). `ai-disabled`: el proveedor configurado
-        es el falso (`LLM_PROVIDER=fake`, valor por defecto); `interrupted`: la API se reinició o un PDF del
-        análisis se reemplazó mientras corría.
+        es el falso (`LLM_PROVIDER=fake`, valor por defecto); `interrupted`: la API se reinició (ejecución en
+        el proceso), el trabajo de la cola se perdió o agotó sus intentos (ADR-0032), o un PDF del análisis se
+        reemplazó mientras corría.
     Citation:
       type: object
       additionalProperties: false
