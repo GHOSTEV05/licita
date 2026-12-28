@@ -797,7 +797,7 @@ La prioridad tiene dos letras: importancia para el negocio y dificultad técnica
 | DT-07 | Sin métricas, trazas ni Langfuse; registro JSON ad hoc en el trabajador | §8.8 | Diagnóstico difícil en el PaaS | F8-T01, F8-T02 |
 | DT-08 | Sin adaptador S3 de `PdfStore` ni caché persistente | §7.2 | Impide el despliegue en el PaaS | F3-T07 / F8-T03 |
 | DT-09 | Reutilización por `response.model` (SEC-117) | Auditoría 2026-12-28 | RIE-03 | F5-T09 |
-| DT-10 | `uml-secuencia-analisis.puml` dibuja la cola como «futuro»; DIF-06 del DFD sigue abierta | §5.6 | Diagramas desfasados del código | Próxima revisión de los diagramas UML |
+| DT-10 | ~~`uml-secuencia-analisis.puml` dibuja la cola como «futuro»~~ (corregido el 2026-12-28: muestra los dos modos y remite a `uml-secuencia-cola.puml`); DIF-06 del DFD sigue abierta | §5.6 | Diagramas desfasados del código | Próxima revisión de los diagramas UML |
 
 ### 11.3 Decisiones detectadas en esta revisión
 
