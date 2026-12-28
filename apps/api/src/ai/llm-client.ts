@@ -1,6 +1,6 @@
 /**
  * Puerto del motor de IA (ADR-0005): cualquier proveedor de LLM se usa a través de `LlmClient`.
- * El modelo, el esfuerzo y los límites vienen de la configuración (F3-T05; D-027 pendiente).
+ * El modelo, el esfuerzo y los límites vienen de la configuración (F3-T05; ADR-0028).
  */
 import type { z } from "zod";
 

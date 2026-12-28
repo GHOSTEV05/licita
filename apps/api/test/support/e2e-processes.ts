@@ -511,7 +511,7 @@ function viewOf(analysis: Analysis) {
     failureReason: status === "fallido" ? "ai-disabled" : null,
     message:
       status === "fallido"
-        ? "El análisis con IA no está activo en esta instalación: falta configurar el proveedor (decisión D-027 pendiente)."
+        ? "El análisis con IA no está activo en esta instalación: falta configurar el proveedor y sus créditos (ADR-0028)."
         : null,
     promptVersion: completed ? "extraccion-pliego@v1" : null,
     model: completed ? "modelo-falso-de-ejemplo" : null,

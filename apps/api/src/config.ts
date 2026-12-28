@@ -1,7 +1,7 @@
 /**
  * Configuración por entorno, validada al arrancar (F3-T05; SRS RNF-007, RNF-008, RNF-011).
  *
- * - Ningún nombre de modelo está en el código: el modelo sale de LLM_MODEL_ANALYSIS (D-027 pendiente).
+ * - Ningún nombre de modelo está en el código: el modelo sale de LLM_MODEL_ANALYSIS (ADR-0028).
  * - El proveedor por defecto es "fake": sin credenciales ni gasto. Para usar Claude hay que pedirlo de
  *   forma explícita con LLM_PROVIDER=anthropic, y entonces el modelo y la clave son obligatorios.
  * - Si falta o es inválida una variable, `loadConfig` lanza `ConfigError` con el nombre de cada variable.
@@ -38,7 +38,7 @@ const EnvSchema = z
       .url({ protocol: /^postgres(ql)?$/ })
       .default("postgres://licita:licita@127.0.0.1:55432/licita"),
 
-    // Motor de IA (D-027: los valores por defecto de límites son 🟡 PROVISIONALES hasta que se decida).
+    // Motor de IA (ADR-0028: los valores por defecto de los límites son 🟡 PROVISIONALES).
     LLM_PROVIDER: z.enum(["fake", "anthropic"]).default("fake"),
     LLM_MODEL_ANALYSIS: z.string().trim().min(1).optional(),
     LLM_EFFORT: z.enum(LLM_EFFORTS).default("medium"),
