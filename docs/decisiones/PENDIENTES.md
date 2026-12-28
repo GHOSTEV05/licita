@@ -40,6 +40,7 @@ Decisiones 🔴 **BLOQUEANTES** que solo Santiago puede tomar. Para responder: e
 | D-032 | Entrevistas de validación de las personas | Recomendación: A — notas anonimizadas sin grabación, con consentimiento verbal | Validación de S-P-01 a S-P-19 (insumo de F1-T07 y F1-T09) | ⏳ |
 | D-033 | Licencia del repositorio y del contrato de la API | Recomendación: A — Todos los derechos reservados, explícito | F9-T02, F8-T03 | ⏳ Pendiente |
 | D-034 | Historias candidatas en el alcance y su orden | Recomendación: B — Formalizar lo construido y añadir HU-042 y HU-054 | F1-T09 | ⏳ Pendiente |
+| D-035 | Proveedor del almacenamiento S3-compatible de los PDF | Recomendación: B — Cloudflare R2 con ubicación en EE. UU. (por verificar) | Staging de F3-T07, F8-T03 | ⏳ Pendiente |
 
 ---
 
@@ -128,6 +129,32 @@ F1-T07 dejó 76 historias en [historias.md](../requisitos/historias.md). Hay 23 
 
 ---
 
+### D-035 — Proveedor del almacenamiento S3-compatible de los PDF
+
+- **Estado:** ⏳ Pendiente
+- **Fecha:** 2026-12-28
+- **Categoría:** infraestructura
+- **Bloquea:** el entorno de staging de F3-T07, F8-T03
+
+**Contexto**
+[ADR-0009](adr/0009-hosting-paas.md) eligió un almacenamiento S3-compatible solo en abstracto. En la demo, los PDF de los pliegos se guardan en disco local detrás del puerto `PdfStore`. Para el staging y la producción hace falta un proveedor concreto. Es un servicio de pago que guardará pliegos que pueden tener datos personales (Ley 1581), alojados en EE. UU. según [ADR-0017](adr/0017-region-datos-eeuu.md), con retención según [ADR-0019](adr/0019-retencion-tras-revision-legal.md) y F8-T07. Lo detectó F2-T11 (arc42 §11.3). Si no se decide, el staging no puede guardar pliegos. Los precios de la tabla son orientativos y **hay que verificarlos** antes de contratar.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | Almacenamiento del propio PaaS (volumen o buckets de Railway/Render, según lo que ofrezca el elegido) | Un solo proveedor y una sola factura; menos credenciales | Puede no ser S3-compatible ni tener garantías de durabilidad; ata los datos al PaaS | Bajo; migrar exige copiar los archivos |
+| B | Cloudflare R2 con ubicación en EE. UU. | API S3, sin costo de salida de datos, capa gratuita | Otro proveedor más; confirmar la jurisdicción de los datos y el contrato de encargo | Gratis o casi gratis al inicio; reversible (API S3) |
+| C | Backblaze B2 (región de EE. UU.) | API S3, muy barato, región explícita | Otro proveedor; latencia según la región | Muy bajo; reversible (API S3) |
+| D | AWS S3 (región de EE. UU.) | Estándar del mercado; facilita la migración a AWS que prevé ADR-0009 | Costo de salida de datos; configuración de IAM más compleja | Bajo con poco volumen; reversible |
+
+**Recomendación de Claude:** B, porque el volumen de la beta es pequeño, no cobra la salida de datos (los PDF se descargan para analizarlos) y su API S3 permite cambiar a D cuando llegue la migración a AWS de ADR-0009. Riesgo: confirmar que los datos quedan en EE. UU. y firmar el contrato de encargo (Ley 1581); se revisa en F7-T06.
+
+**Decisión de Santiago:**
+<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+
+---
+
 ## Provisionales 🟡
 
 Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuando quieras.
@@ -156,7 +183,7 @@ Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuan
 | 2026-12-15 | Filtro del sector TI | Segmento UNSPSC 43 completo y familias 8111 y 8116 del 81 (no el 81 completo), más revisión del objeto por palabras clave | `packages/domain/src/unspsc.ts` (`IT_FAMILIES_81`), aplicado en F4-T04; evidencia en `evals/mini/seleccion.md` (en la primera ingesta real, 65 de 300 procesos del segmento 81 quedaron fuera) | Con el mini conjunto dorado o si aparecen procesos de TI descartados |
 | 2026-12-15 | Conjunto dorado: ubicación y formato | Carpeta privada `../licita-evals/` (o `LICITA_EVALS_DIR`); anotaciones JSON `formatVersion: 1`; pre-anotación de Claude permitida con verificación humana y marcada como `preanotada-verificada` | `evals/README.md`, `evals/guia-anotacion.md` | Al hacer F5-T02 (esquema de extracción) |
 | 2026-12-14 | Base de datos local de la demo | Contenedor `pgvector/pgvector:pg18` en `127.0.0.1:55432` (el 5432 lo usa otro PostgreSQL de la máquina), usuario y contraseña `licita` solo para desarrollo; cliente `postgres` (postgres.js) con Drizzle | `docker-compose.yml`, `apps/api/src/config.ts` | Al desplegar (credenciales del PaaS, ADR-0009) |
-| 2026-12-14 | Almacén de los PDF en la demo | Disco local (volumen de Docker) detrás del puerto `FileStorage`; S3-compatible al desplegar (ADR-0009) | C4 contenedores, F4-T05 | Al desplegar en la nube |
+| 2026-12-14 | Almacén de los PDF en la demo | Disco local (volumen de Docker) detrás del puerto `PdfStore` (antes llamado `FileStorage` en los diagramas); S3-compatible al desplegar (ADR-0009, proveedor en D-035) | C4 contenedores, F4-T05 | Al desplegar en la nube |
 | 2026-12-14 | Herramientas del MVP (se confirman en F3-T01) | Monorepo con **npm workspaces** (pnpm descartado: Node 26 ya no trae corepack), Node 26 ejecutando TypeScript sin compilar (`erasableSyntaxOnly`), TypeScript 6, ESLint 10 + typescript-eslint, Prettier, Vitest, Drizzle ORM, Tailwind + shadcn/ui, unpdf para leer PDF | F3-T01, F5-T03, F6-T01 | Si alguna bloquea el avance del MVP |
 | 2026-12-14 | Ubicación del conjunto dorado real (privado) | Carpeta local fuera del repo + copia en el almacenamiento S3-compatible | [ADR-0021](adr/0021-repo-publico-evals-privadas.md) | F5-T01 |
 | 2026-12-14 | Valores por defecto del SRS del MVP | Ventana de ingesta 60 días; 20 resultados por página, orden por cierre; PDF ≤ 30 MB y ≤ 300 páginas; umbral de PDF sin texto; fragmento de cita ≥ 20 caracteres; 1 reintento por salida inválida; 5 reintentos a SODA; intentos fallidos cuentan para el límite; metas de desempeño (búsqueda 1 s, ficha 2 s, análisis 5 min, ingesta 10 min); meta de exactitud ≥ 80 %; cobertura ≥ 80 % en compatibilidad; navegadores; dependency-cruiser; empresa de ejemplo sintética persona jurídica; palabras clave de TI | [SRS.md](../requisitos/SRS.md) (marcas 🟡) | F5-T09 y primera corrida del mini conjunto dorado (F5-T08) |
@@ -165,6 +192,7 @@ Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuan
 | 2026-12-28 | Regla de alcance de las historias | `@mvp` si un RF/RNF del SRS corto la exige o la construye una tarea del bloque MVP; `@post-mvp` en otro caso, aunque esté construida | `docs/requisitos/historias.md` §1.3 | Al resolver D-034 o en F1-T09 |
 | 2026-12-28 | Prioridad de las historias candidatas | Could y Won't solo como propuesta, sin efecto de alcance | `docs/requisitos/historias.md` §1.3 | F1-T09 |
 | 2026-12-28 | El operador como actor de historias | HU-008, HU-009, HU-010, HU-070 y HU-074 se escriben para el operador | `docs/requisitos/historias.md` §1.2, §14.2 | F1-T09 |
+| 2026-12-28 | Exposición de la API al desplegar | Solo la web es pública; la API queda en la red privada del PaaS y la web la llama por esa red (arc42 §7.2) | `docs/arquitectura/arc42.md` §7.2 | Al crear el staging (F3-T07) |
 
 ## Resueltas
 
