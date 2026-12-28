@@ -154,3 +154,4 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 | 2026-12-15 | F5-T02 se adelanta sin esperar F2-T03 | El esquema de extracción describe solo el pliego; D-026 (cuentas con varias empresas) no lo afecta. El diagrama de clases de F2-T03 deberá reflejarlo |
 | 2026-12-15 | El formato de anotación del conjunto dorado usa el mismo esquema que la extracción (bloque `extraction`) | Una sola validación y comparación directa en el runner (F5-T08) |
 | 2026-12-18 | F4-T02 y la cadena de procesos (F4-T04 a F6-T04) no esperan F2-T03 | Los procesos de SECOP son datos públicos compartidos; D-026 solo afecta cuentas y empresas. F2-T03 sigue bloqueada para el diagrama de clases de cuentas |
+| 2026-12-28 | Filtros de fecha de la búsqueda web como texto `AAAA-MM-DD`, no `type=date` | Conserva el valor inválido junto a su error y coincide con el mensaje de la API (DV-03, rama `fix/desviaciones-web`) |
