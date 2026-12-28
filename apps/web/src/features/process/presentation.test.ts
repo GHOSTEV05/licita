@@ -6,7 +6,9 @@ import {
   citationVerifier,
   documentKeyLabel,
   documentKindLabel,
+  ESTIMATION_NOTICE,
   formatFileSize,
+  INDIVIDUAL_BIDDER_NOTICE,
   metadataDiscrepancies,
   safeSecopUrl,
   verdictBadge,
@@ -33,6 +35,20 @@ describe("veredicto → estado visual", () => {
     });
     expect(verdictBadge("no-determinable")).toEqual({ status: "no-determinable" });
     expect(verdictBadge("no-aplica")).toEqual({ status: "no-aplica" });
+  });
+});
+
+describe("avisos de la compatibilidad", () => {
+  it("dice que es una estimación, no asesoría jurídica ni garantía, y que prevalece el pliego (RNF-040)", () => {
+    expect(ESTIMATION_NOTICE).toContain("es una estimación");
+    expect(ESTIMATION_NOTICE).toContain("no es asesoría jurídica ni garantía de habilitación");
+    expect(ESTIMATION_NOTICE).toMatch(/fuente oficial es el pliego.*prevalece el pliego/);
+  });
+
+  it("dice que el cálculo es de proponente individual y que la simulación llegará después (ADR-0014)", () => {
+    expect(INDIVIDUAL_BIDDER_NOTICE).toContain("proponente individual");
+    expect(INDIVIDUAL_BIDDER_NOTICE).toContain("no simula consorcios ni uniones temporales");
+    expect(INDIVIDUAL_BIDDER_NOTICE).toContain("llegará en una versión posterior");
   });
 });
 

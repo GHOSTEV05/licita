@@ -147,6 +147,8 @@ export const SEARCH_KEYS = [
   "regime",
   "analyzable",
   "open",
+  "publishedFrom",
+  "publishedTo",
   "closingFrom",
   "closingTo",
   "page",
