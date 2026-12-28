@@ -39,6 +39,7 @@ Decisiones 🔴 **BLOQUEANTES** que solo Santiago puede tomar. Para responder: e
 | D-031 | Ejecución asíncrona del análisis al desplegar | B — Cola en PostgreSQL con trabajador separado | F3-T07, F2-T11 | ✅ [ADR-0032](adr/0032-cola-postgresql-con-trabajador.md) |
 | D-032 | Entrevistas de validación de las personas | Recomendación: A — notas anonimizadas sin grabación, con consentimiento verbal | Validación de S-P-01 a S-P-19 (insumo de F1-T07 y F1-T09) | ⏳ |
 | D-033 | Licencia del repositorio y del contrato de la API | Recomendación: A — Todos los derechos reservados, explícito | F9-T02, F8-T03 | ⏳ Pendiente |
+| D-034 | Historias candidatas en el alcance y su orden | Recomendación: B — Formalizar lo construido y añadir HU-042 y HU-054 | F1-T09 | ⏳ Pendiente |
 
 ---
 
@@ -102,6 +103,31 @@ El repositorio es público para el portafolio (ADR-0021), pero no tiene archivo 
 
 ---
 
+### D-034 — Qué historias candidatas entran en el alcance y en qué orden
+
+- **Estado:** ⏳ Pendiente
+- **Fecha:** 2026-12-28
+- **Categoría:** negocio
+- **Bloquea:** F1-T09
+
+**Contexto**
+F1-T07 dejó 76 historias en [historias.md](../requisitos/historias.md). Hay 23 sin requisito en el SRS corto: 5 ya están construidas (HU-006, HU-010, HU-031 parcial, HU-060 y HU-061) y 18 son candidatas, pendientes o parciales ([historias.md §16.2](../requisitos/historias.md)). El SRS no describe todo lo que el producto ya hace (por ejemplo, el flujo de adendas figura como «fuera del MVP» en el SRS §5 y en el BPMN), y F1-T09 necesita saber qué candidatas entran y en qué orden. Es una decisión de alcance del producto. Si no se toma, F1-T09 no puede priorizar y el SRS sigue desalineado con el código. Las personas siguen como supuesto hasta D-032.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | Ninguna en el MVP del 10-ene; en F1-T09 se priorizan por valor para la analista (persona A) | Protege la fecha de la demo | El SRS sigue sin describir lo ya construido; la demo no muestra confianza medida | Sin costo; reversible |
+| B | Para el MVP, formalizar en el SRS lo ya construido (HU-006, HU-010, HU-031, HU-060, HU-061) y añadir dos de costo mínimo que refuerzan ADR-0025: el origen del análisis (HU-042) y el criterio de mínima cuantía (HU-054). El resto, en F1-T09 | El SRS describe el producto real; la demo gana credibilidad con poco trabajo | Suma trabajo antes del 10-ene | Poco trabajo; reversible |
+| C | Priorizar en F1-T09 la épica de la consultora (EC), por si se hace el giro de ADR-0025 opción C | Segmento con planes de pago en el mercado | Sin validación (D-032); depende de F3-T06 (cuentas y empresas) | Trabajo alto; reversible |
+
+**Recomendación de Claude:** B, porque alinea el SRS con lo que ya existe y las dos historias nuevas son pequeñas y apoyan el posicionamiento de calidad verificable (ADR-0025). Riesgo: el trabajo extra antes del 10-ene; se mitiga dejando todo lo demás para F1-T09.
+
+**Decisión de Santiago:**
+<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+
+---
+
 ## Provisionales 🟡
 
 Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuando quieras.
@@ -135,6 +161,10 @@ Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuan
 | 2026-12-14 | Ubicación del conjunto dorado real (privado) | Carpeta local fuera del repo + copia en el almacenamiento S3-compatible | [ADR-0021](adr/0021-repo-publico-evals-privadas.md) | F5-T01 |
 | 2026-12-14 | Valores por defecto del SRS del MVP | Ventana de ingesta 60 días; 20 resultados por página, orden por cierre; PDF ≤ 30 MB y ≤ 300 páginas; umbral de PDF sin texto; fragmento de cita ≥ 20 caracteres; 1 reintento por salida inválida; 5 reintentos a SODA; intentos fallidos cuentan para el límite; metas de desempeño (búsqueda 1 s, ficha 2 s, análisis 5 min, ingesta 10 min); meta de exactitud ≥ 80 %; cobertura ≥ 80 % en compatibilidad; navegadores; dependency-cruiser; empresa de ejemplo sintética persona jurídica; palabras clave de TI | [SRS.md](../requisitos/SRS.md) (marcas 🟡) | F5-T09 y primera corrida del mini conjunto dorado (F5-T08) |
 | 2026-12-20 | Versión del contrato de la API | `info.version: 0.0.0`, la de `apps/api/package.json`, sin política de versionado | `docs/api/openapi.yaml` | Con F3-T06 o el primer despliegue |
+| 2026-12-28 | Criterio del estado de las historias | «Hecha» = en el código integrado y con prueba automatizada; corte en `bb13d9c` | `docs/requisitos/historias.md` §1.4 | Al actualizar el documento (F1-T09, F6-T06) |
+| 2026-12-28 | Regla de alcance de las historias | `@mvp` si un RF/RNF del SRS corto la exige o la construye una tarea del bloque MVP; `@post-mvp` en otro caso, aunque esté construida | `docs/requisitos/historias.md` §1.3 | Al resolver D-034 o en F1-T09 |
+| 2026-12-28 | Prioridad de las historias candidatas | Could y Won't solo como propuesta, sin efecto de alcance | `docs/requisitos/historias.md` §1.3 | F1-T09 |
+| 2026-12-28 | El operador como actor de historias | HU-008, HU-009, HU-010, HU-070 y HU-074 se escriben para el operador | `docs/requisitos/historias.md` §1.2, §14.2 | F1-T09 |
 
 ## Resueltas
 
