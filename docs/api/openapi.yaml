@@ -1,0 +1,2345 @@
+openapi: 3.1.0
+jsonSchemaDialect: https://spec.openapis.org/oas/3.1/dialect/base
+info:
+  title: API de Licita (MVP)
+  version: 0.0.0
+  summary: Búsqueda de procesos de SECOP II, carga de pliegos, análisis con citas y compatibilidad con el perfil de la empresa.
+  description: |
+    Contrato de la API interna de Licita (tarea F2-T10). Describe **lo que hace el código integrado al
+    2026-12-19** (`apps/api/src/app.ts` y `apps/api/src/http/*.ts`); no describe funciones futuras. Cómo se
+    mantiene y las diferencias encontradas están en [README.md](README.md).
+
+    ## Quién la llama
+
+    Solo el **servidor** de la aplicación web (`apps/web/src/server/licita-api.ts`). El navegador nunca llama a la
+    API: la API escucha en loopback (`HOST` solo admite `127.0.0.1`, `localhost` o `::1`) y no habilita CORS
+    (AM-05, AM-20).
+
+    ## Autenticación
+
+    **No hay autenticación en el MVP.** Por eso cada operación declara `security: []`. La autenticación y el
+    aislamiento por empresa llegan con **F3-T06** (y la pantalla de inicio de sesión con F6-T07; ADR-0027,
+    ADR-0031); el esquema de seguridad se agregará a este contrato en esa tarea. Mientras tanto, la API solo lee
+    o modifica la **empresa de ejemplo** (`is_sample = true`); cualquier otra empresa se trata como inexistente.
+
+    ## Defensas comunes a todas las rutas (`http/request-guards.ts`)
+
+    Se aplican en el *hook* `onRequest`, antes de leer el cuerpo y antes de la ruta, en este orden:
+
+    1. **Lista blanca de `Host`** (contra *DNS rebinding*): si el nombre de host no es `127.0.0.1`, `localhost`
+       o `[::1]`, responde **421** `MISDIRECTED_REQUEST`.
+    2. **`Sec-Fetch-Site`**: si el navegador la envía con un valor distinto de `same-origin` o `none`, responde
+       **403** `CROSS_SITE`.
+    3. **Tipo del cuerpo en POST, PUT, PATCH y DELETE**: exige `application/json`; la única excepción es
+       `POST /processes/{portfolioId}/pliegos`, que también acepta `application/pdf`. Si no, responde **415**
+       `UNSUPPORTED_MEDIA_TYPE`. El parser `text/plain` está eliminado.
+
+    Después, Fastify lee el cuerpo: si supera el límite de la ruta responde **413**
+    `FST_ERR_CTP_BODY_TOO_LARGE`, y si el JSON está vacío o mal formado responde **400**
+    (`FST_ERR_CTP_EMPTY_JSON_BODY`, `FST_ERR_CTP_INVALID_JSON_BODY`). Los límites de cada ruta están en la
+    extensión `x-licita-body-limit-bytes`.
+
+    ## Errores
+
+    Todo error de las rutas tiene la forma `Problem`: `{ "error": "<CÓDIGO>", "message": "<texto>" }`, con
+    `fieldErrors` en los errores de validación y `reason` en los rechazos del PDF. Los mensajes de la API están en
+    español; los de Fastify (`FST_ERR_*`) están en inglés (diferencia API-04). Los **5xx** nunca dan detalles:
+    siempre `500 { "error": "INTERNAL", "message": "Ocurrió un error interno. Intente de nuevo." }` (ASVS
+    V7.4.1), y el log solo recibe el tipo y los códigos del error (RNF-042).
+
+    Los identificadores mal formados en la ruta (portafolio que no es `CO1.BDOS.<n>`, UUID inválido) responden
+    **404**, no 400: no se distingue «mal formado» de «no existe». Las rutas o métodos no registrados responden el
+    404 por defecto de Fastify, con otra forma (`{ "message", "error": "Not Found", "statusCode": 404 }`;
+    diferencia API-05).
+
+    ## Caché y datos
+
+    - Las lecturas de datos (búsqueda, ficha, pliegos, análisis y perfil) envían `Cache-Control: no-store`
+      (ASVS V8.2.1).
+    - Ninguna ruta devuelve el binario de un PDF (RNF-023); solo metadatos y la huella SHA-256.
+    - Los procesos y documentos son datos públicos de SECOP II. El perfil es de la empresa (persona jurídica) y no
+      contiene datos de personas naturales (LEG-07, Ley 1581 de 2012); nunca se envía al LLM ni se escribe en los
+      logs.
+  contact:
+    name: Equipo de Licita
+servers:
+  - url: http://127.0.0.1:3001
+    description: API local de la demo (valor por defecto de HOST y PORT).
+tags:
+  - name: Salud
+    description: Prueba de vida del servicio.
+  - name: Procesos
+    description: Búsqueda y ficha de procesos de contratación de SECOP II (RF-008 a RF-016).
+  - name: Pliegos
+    description: Carga manual del PDF del pliego y de sus adendas (RF-017 a RF-020; ADR-0029).
+  - name: Análisis
+    description: Análisis asíncrono del pliego con citas verificadas y compatibilidad determinista (RF-022 a RF-033, RF-039 a RF-048).
+  - name: Perfil
+    description: Perfil RUP de la empresa de ejemplo (CU-06; RF-034 a RF-037).
+
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      tags: [Salud]
+      summary: Prueba de vida
+      description: 'Responde siempre `{ "status": "ok" }` si el proceso está en pie. No consulta la base de datos ni servicios externos.'
+      security: []
+      responses:
+        '200':
+          description: El servicio está en pie.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              examples:
+                ok:
+                  value:
+                    status: ok
+        '403':
+          $ref: '#/components/responses/CrossSite'
+        '421':
+          $ref: '#/components/responses/MisdirectedRequest'
+
+  /processes:
+    get:
+      operationId: searchProcesses
+      tags: [Procesos]
+      summary: Buscar procesos
+      description: |
+        Busca procesos del sector TI guardados por la ingesta (solo `is_it_sector = true`), con filtros
+        combinables (RF-008, RF-009). Devuelve 20 por página, por fecha de cierre ascendente (los sin cierre al
+        final) y con desempate estable por `portfolioId` (RF-010).
+
+        - El texto libre (`q`) busca en el nombre y la descripción sin distinguir mayúsculas ni tildes.
+        - Los filtros de fecha se interpretan en hora de Colombia (UTC−5): desde las 00:00 del día inicial hasta
+          las 23:59:59.999 del día final.
+        - Los textos se recortan (`trim`); un texto vacío equivale a no enviar el filtro.
+        - **No se admiten parámetros desconocidos**: cualquier otra clave responde 400.
+
+        Fuente: `processes/process-search.ts` (`searchQuerySchema`, `searchProcesses`).
+      security: []
+      parameters:
+        - name: q
+          in: query
+          description: Texto libre (nombre y descripción). Máximo 200 caracteres después de recortar.
+          schema:
+            type: string
+            maxLength: 200
+          example: sistema de información
+        - name: unspsc
+          in: query
+          description: Prefijo UNSPSC de 2, 4, 6 u 8 dígitos (segmento, familia, clase o producto). Coincide con el código principal o con alguno de los adicionales.
+          schema:
+            type: string
+            pattern: '^\d{2}(?:\d{2}){0,3}$'
+          example: '8111'
+        - name: minBudget
+          in: query
+          description: Presupuesto mínimo en COP. No puede ser mayor que `maxBudget`.
+          schema:
+            type: number
+            minimum: 0
+            maximum: 1000000000000000
+          example: 100000000
+        - name: maxBudget
+          in: query
+          description: Presupuesto máximo en COP.
+          schema:
+            type: number
+            minimum: 0
+            maximum: 1000000000000000
+          example: 800000000
+        - name: department
+          in: query
+          description: Departamento, sin distinguir mayúsculas (coincidencia exacta del texto, no parcial).
+          schema:
+            type: string
+            maxLength: 80
+          example: Antioquia
+        - name: city
+          in: query
+          description: Ciudad, sin distinguir mayúsculas (coincidencia exacta del texto, no parcial).
+          schema:
+            type: string
+            maxLength: 80
+          example: Medellín
+        - name: modality
+          in: query
+          description: Valor exacto de la modalidad tal como viene de SECOP II (`modalidad_de_contratacion`).
+          schema:
+            type: string
+            maxLength: 120
+          example: Licitación pública
+        - name: regime
+          in: query
+          description: Régimen de contratación (ADR-0016).
+          schema:
+            type: string
+            enum: [general, especial]
+        - name: analyzable
+          in: query
+          description: Solo procesos cuya modalidad se analiza (`true`) o no se analiza (`false`) en el MVP (ADR-0012).
+          schema:
+            type: string
+            enum: ['true', 'false']
+        - name: open
+          in: query
+          description: Con `true`, solo procesos con cierre desde el momento de la consulta. `false` no filtra.
+          schema:
+            type: string
+            enum: ['true', 'false']
+        - name: publishedFrom
+          in: query
+          description: Fecha inicial de publicación (AAAA-MM-DD, fecha de calendario real). No puede ser posterior a `publishedTo`.
+          schema:
+            type: string
+            format: date
+          example: '2026-11-01'
+        - name: publishedTo
+          in: query
+          description: Fecha final de publicación (AAAA-MM-DD).
+          schema:
+            type: string
+            format: date
+          example: '2026-12-19'
+        - name: closingFrom
+          in: query
+          description: Fecha inicial de cierre (AAAA-MM-DD). No puede ser posterior a `closingTo`.
+          schema:
+            type: string
+            format: date
+          example: '2026-12-20'
+        - name: closingTo
+          in: query
+          description: Fecha final de cierre (AAAA-MM-DD).
+          schema:
+            type: string
+            format: date
+          example: '2027-01-31'
+        - name: page
+          in: query
+          description: Página, desde 1. El tamaño de página es fijo (20).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 1
+      responses:
+        '200':
+          description: Página de resultados.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControlNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchPage'
+              examples:
+                pagina:
+                  $ref: '#/components/examples/SearchPage'
+        '400':
+          description: |
+            Algún filtro es inválido, hay una clave desconocida o un rango está invertido. Cada error trae la ruta
+            del campo (`path`; vacía para las claves desconocidas) y el mensaje. Los mensajes de los rangos y de
+            las fechas están en español; los demás son los de Zod, en inglés (diferencia API-04).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationProblem'
+              examples:
+                rangoInvertido:
+                  summary: Presupuesto mínimo mayor que el máximo
+                  value:
+                    error: VALIDATION
+                    message: Revise los filtros.
+                    fieldErrors:
+                      - path: maxBudget
+                        message: El presupuesto mínimo no puede ser mayor que el máximo.
+                fechaInvalida:
+                  summary: Fecha que no existe
+                  value:
+                    error: VALIDATION
+                    message: Revise los filtros.
+                    fieldErrors:
+                      - path: closingTo
+                        message: Use una fecha válida (AAAA-MM-DD).
+        '403':
+          $ref: '#/components/responses/CrossSite'
+        '421':
+          $ref: '#/components/responses/MisdirectedRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /processes/{portfolioId}:
+    get:
+      operationId: getProcessDetail
+      tags: [Procesos]
+      summary: Ver la ficha de un proceso
+      description: |
+        Ficha del proceso (RF-012, RF-013): datos de SECOP II, documentos publicados (sin duplicados por nombre y
+        tamaño, del más reciente al más antiguo), pliegos cargados, documentos nuevos y último análisis.
+
+        **Sincronización bajo demanda con SODA** (F4-T04, SEC-106): si la lista de documentos nunca se
+        sincronizó, o el último intento tiene más de 10 minutos y no hay documentos, o más de 6 horas y sí los
+        hay (🟡 valores provisionales), la API consulta SODA antes de responder. Hay como mucho una
+        sincronización a la vez por proceso. Si SODA falla, la ficha se devuelve igual, con los documentos que
+        ya había. Por eso esta operación puede tardar varios segundos (la web espera hasta 15 s).
+
+        **Documentos nuevos** (F4-T06, ADR-0029): `newDocuments` lista las adendas y pliegos definitivos que
+        Licita vio en SECOP **después** de la primera carga de un pliego del proceso y que todavía no se han
+        cargado. Licita no los descarga: la persona los baja de SECOP y los carga.
+
+        Fuente: `http/process-routes.ts`, `processes/process-search.ts` (`getProcessDetail`),
+        `processes/new-documents.ts`.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/PortfolioId'
+      responses:
+        '200':
+          description: Ficha del proceso.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControlNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessDetail'
+              examples:
+                conAdendaNueva:
+                  $ref: '#/components/examples/ProcessDetail'
+        '403':
+          $ref: '#/components/responses/CrossSite'
+        '404':
+          $ref: '#/components/responses/ProcessNotFound'
+        '421':
+          $ref: '#/components/responses/MisdirectedRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /processes/{portfolioId}/pliegos:
+    get:
+      operationId: listPliegos
+      tags: [Pliegos]
+      summary: Listar los pliegos cargados
+      description: |
+        Lista los PDF cargados del proceso (pliego y adendas), ordenados por `documentKey`. Nunca devuelve el
+        binario (RNF-023). Fuente: `http/pliego-routes.ts`, `documents/pliego-upload.ts` (`list`).
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/PortfolioId'
+      responses:
+        '200':
+          description: Pliegos cargados (puede ser una lista vacía).
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControlNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PliegoList'
+              examples:
+                pliegoYAdenda:
+                  value:
+                    files:
+                      - id: 0d6f1a7e-8b3c-4e2d-a5f4-1c9b8e7d6a50
+                        documentKey: adenda-1
+                        sha256: a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4a1b2c3d4
+                        pageCount: 4
+                        needsOcr: false
+                        sectionCount: 3
+                        processDocumentId: 2f3e4d5c-6b7a-4891-a2b3-c4d5e6f7a8b9
+                      - id: 5b0e8f3c-2d4a-4c1e-9f6b-7a8d9e0f1a2b
+                        documentKey: pliego
+                        sha256: 3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b
+                        pageCount: 64
+                        needsOcr: false
+                        sectionCount: 42
+                        processDocumentId: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+        '403':
+          $ref: '#/components/responses/CrossSite'
+        '404':
+          $ref: '#/components/responses/ProcessNotFound'
+        '421':
+          $ref: '#/components/responses/MisdirectedRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: uploadPliego
+      tags: [Pliegos]
+      summary: Cargar el PDF de un pliego o de una adenda
+      description: |
+        Carga manual del PDF (RF-017 a RF-020; ADR-0029). El cuerpo es el **PDF crudo** con
+        `Content-Type: application/pdf` (no es `multipart/form-data`).
+
+        Pasos, en orden (`http/pliego-routes.ts`, `documents/pliego-upload.ts`):
+
+        1. Valida `role` y `documentId` (400 `INVALID_REQUEST`) y que el cuerpo no esté vacío (400 `EMPTY_BODY`).
+        2. Busca el proceso (404) y, si se envió `documentId`, comprueba que el documento sea de ese proceso
+           (400 `INVALID_DOCUMENT`).
+        3. Calcula la huella SHA-256. Si el proceso ya tiene un PDF con esa huella, responde **200** con
+           `duplicate: true` sin volver a leerlo (RF-019).
+        4. Lee el PDF con límites: firma `%PDF-`, tamaño, páginas (`PDF_MAX_PAGES`, 300 por defecto 🟡),
+           cifrado, tiempo y memoria (AM-06). Si lo rechaza: **422** `PDF_REJECTED` con `reason`. Si la cola de
+           lecturas está llena: **503** `PDF_READER_BUSY` con `Retry-After: 60` (SEC-108).
+        5. Guarda el archivo con nombre generado y el texto por página. Con `role=pliego` **reemplaza** al pliego
+           anterior del proceso (clave `pliego`); con `role=adenda` agrega `adenda-1`, `adenda-2`… Responde
+           **201**.
+
+        Si el cuerpo llega como `application/json` (la guarda lo admite), la ruta responde 400 `EMPTY_BODY` o el
+        400 de JSON mal formado. La API acepta la carga aunque la modalidad no se analice; solo la web la oculta
+        (diferencia UML-10 de `uml-notas.md`).
+      security: []
+      x-licita-body-limit-bytes: 31457280
+      parameters:
+        - $ref: '#/components/parameters/PortfolioId'
+        - name: role
+          in: query
+          required: false
+          description: Rol del archivo. Si se omite, `pliego`. Cualquier otro valor responde 400 `INVALID_REQUEST`.
+          schema:
+            type: string
+            enum: [pliego, adenda]
+            default: pliego
+        - name: documentId
+          in: query
+          required: false
+          description: Id del documento de la lista de SECOP (`documents[].id` de la ficha) al que corresponde el archivo. Si no aparece en la lista, se omite (RF-017).
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        description: |
+          El PDF tal como se descargó de SECOP II. Tamaño máximo: `PDF_MAX_BYTES` (31 457 280 bytes = 30 MiB por
+          defecto, 🟡 configurable); por encima, 413.
+        content:
+          application/pdf:
+            schema:
+              type: string
+              contentMediaType: application/pdf
+      responses:
+        '201':
+          description: PDF nuevo guardado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadedPliego'
+              examples:
+                pliego:
+                  value:
+                    id: 5b0e8f3c-2d4a-4c1e-9f6b-7a8d9e0f1a2b
+                    documentKey: pliego
+                    sha256: 3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b
+                    pageCount: 64
+                    needsOcr: false
+                    sectionCount: 42
+                    processDocumentId: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+        '200':
+          description: El proceso ya tenía un PDF con la misma huella; se devuelve ese registro (RF-019).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DuplicatePliego'
+              examples:
+                duplicado:
+                  value:
+                    id: 5b0e8f3c-2d4a-4c1e-9f6b-7a8d9e0f1a2b
+                    documentKey: pliego
+                    sha256: 3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b
+                    pageCount: 64
+                    needsOcr: false
+                    sectionCount: 42
+                    processDocumentId: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+                    duplicate: true
+        '400':
+          description: Parámetros inválidos, cuerpo vacío, documento de otro proceso o cuerpo mal formado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                parametros:
+                  value:
+                    error: INVALID_REQUEST
+                    message: Parámetros de carga inválidos.
+                vacio:
+                  value:
+                    error: EMPTY_BODY
+                    message: Adjunte el PDF del pliego.
+                documentoAjeno:
+                  value:
+                    error: INVALID_DOCUMENT
+                    message: El documento no pertenece a este proceso.
+        '403':
+          $ref: '#/components/responses/CrossSite'
+        '404':
+          $ref: '#/components/responses/ProcessNotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '421':
+          $ref: '#/components/responses/MisdirectedRequest'
+        '422':
+          description: El lector rechazó el PDF. `reason` dice por qué y `message` qué hacer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PdfRejectedProblem'
+              examples:
+                noEsPdf:
+                  value:
+                    error: PDF_REJECTED
+                    reason: not-pdf
+                    message: El archivo no es un PDF. Descargue el pliego desde SECOP II y cárguelo tal cual.
+                cifrado:
+                  value:
+                    error: PDF_REJECTED
+                    reason: encrypted
+                    message: El PDF está protegido con contraseña o cifrado. Cargue una versión sin protección.
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          description: |
+            Hay demasiadas lecturas de PDF en curso o en espera (SEC-108). El archivo no tiene nada malo: reintente
+            después de los segundos que indica `Retry-After`.
+          headers:
+            Retry-After:
+              $ref: '#/components/headers/RetryAfter'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PdfBusyProblem'
+              examples:
+                ocupado:
+                  value:
+                    error: PDF_READER_BUSY
+                    reason: busy
+                    message: Licita está leyendo otros PDF en este momento. Vuelva a cargar el archivo en un minuto.
+
+  /processes/{portfolioId}/analyses:
+    post:
+      operationId: startAnalysis
+      tags: [Análisis]
+      summary: Iniciar el análisis del pliego
+      description: |
+        Inicia el análisis asíncrono de los PDF cargados del proceso (pliego y adendas; RF-022). La ejecución
+        ocurre en segundo plano dentro del proceso de la API (🟡 sin cola externa en el MVP; ADR-0032 la define
+        para el despliegue). Consulte el resultado con `GET /analyses/{id}`.
+
+        - **202**: se creó un análisis `en-cola`, o ya había uno en curso para el proceso (se devuelve ese, con
+          su estado `en-cola` o `en-proceso`).
+        - **200** con `reused: true`: ya existe un análisis `completado` con las mismas huellas de PDF y la misma
+          versión del prompt; se devuelve ese y no se gasta otra llamada (SEC-109).
+        - **429**: se alcanzó el límite de análisis de las últimas 24 horas (ventana móvil; solo cuentan los que
+          llamaron al proveedor). Con una sola empresa, el límite efectivo es el menor entre
+          `ANALYSIS_LIMIT_PER_COMPANY_PER_DAY` (10 🟡) y `ANALYSIS_LIMIT_GLOBAL_PER_DAY` (100 🟡). No envía
+          `Retry-After` (diferencia API-07).
+
+        El cuerpo se ignora, pero debe ser JSON (la guarda exige `application/json`): envíe `{}`.
+      security: []
+      x-licita-body-limit-bytes: 1024
+      parameters:
+        - $ref: '#/components/parameters/PortfolioId'
+      requestBody:
+        $ref: '#/components/requestBodies/IgnoredJsonBody'
+      responses:
+        '202':
+          description: Análisis creado o ya en curso.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisAccepted'
+              examples:
+                enCola:
+                  value:
+                    id: 7c4e2b19-5a3d-4f8e-b6c1-2d9e0a4f7b35
+                    status: en-cola
+        '200':
+          description: Se reutiliza un análisis completado de los mismos PDF y la misma versión del prompt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisReused'
+              examples:
+                reutilizado:
+                  value:
+                    id: 7c4e2b19-5a3d-4f8e-b6c1-2d9e0a4f7b35
+                    status: completado
+                    reused: true
+        '400':
+          $ref: '#/components/responses/InvalidJsonBody'
+        '403':
+          $ref: '#/components/responses/CrossSite'
+        '404':
+          $ref: '#/components/responses/ProcessNotFound'
+        '409':
+          description: La modalidad del proceso no se analiza en el MVP (ADR-0012) o el proceso no tiene pliego cargado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                noAnalizable:
+                  value:
+                    error: NOT_ANALYZABLE
+                    message: La modalidad de este proceso no se analiza en la demo (ADR-0012).
+                sinPliego:
+                  value:
+                    error: NO_PLIEGO
+                    message: Cargue primero el pliego del proceso.
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '421':
+          $ref: '#/components/responses/MisdirectedRequest'
+        '429':
+          description: Se alcanzó el límite de análisis de las últimas 24 horas (RNF-008, AM-14).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                limite:
+                  value:
+                    error: LIMIT_REACHED
+                    message: Se alcanzó el límite diario de análisis. Intente de nuevo mañana.
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /analyses/{id}:
+    get:
+      operationId: getAnalysis
+      tags: [Análisis]
+      summary: Consultar un análisis
+      description: |
+        Estado del análisis y, si está `completado`, la extracción, la verificación de cada elemento y la
+        compatibilidad con el perfil **actual** de la empresa de ejemplo (RF-022, RF-032, RF-039 a RF-045).
+
+        - La compatibilidad **no se guarda**: se calcula en cada lectura, sin LLM (RF-040, RF-045). Es `null` si
+          no hay extracción o si el perfil guardado no es válido.
+        - `stale: true` si los PDF del proceso cambiaron después del análisis (pliego reemplazado o adenda nueva);
+          en ese caso el primer aviso de `warnings` lo dice.
+        - Si el análisis falló, `failureReason` trae el código y `message` el texto para la persona.
+
+        La web consulta esta operación cada 3 s mientras el estado sea `en-cola` o `en-proceso` (🟡).
+        Fuente: `http/analysis-routes.ts`, `analysis/analysis-service.ts` (`get`).
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/AnalysisId'
+      responses:
+        '200':
+          description: Estado y resultado del análisis.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/CacheControlNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisView'
+              examples:
+                completado:
+                  $ref: '#/components/examples/AnalysisCompleted'
+                fallido:
+                  $ref: '#/components/examples/AnalysisFailed'
+        '403':
+          $ref: '#/components/responses/CrossSite'
+        '404':
+          description: No existe un análisis con ese id (o el id no es un UUID).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                noExiste:
+                  value:
+                    error: NOT_FOUND
+                    message: No existe ese análisis.
+        '421':
+          $ref: '#/components/responses/MisdirectedRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /companies/{companyId}/profile:
+    get:
+      operationId: getCompanyProfile
+      tags: [Perfil]
+      summary: Leer el perfil de la empresa
+      description: |
+        Devuelve el perfil RUP validado de la empresa de ejemplo (RF-034) con su versión en `ETag`. Solo responde
+        para empresas de ejemplo; cualquier otro id responde 404. Si el perfil guardado no cumple el esquema
+        actual, responde 409 `STORED_PROFILE_INVALID` y se puede restaurar con `POST …/profile/restore`.
+        Fuente: `http/profile-routes.ts`, `companies/profile-service.ts`.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/CompanyId'
+      responses:
+        '200':
+          $ref: '#/components/responses/CompanyProfileOk'
+        '403':
+          $ref: '#/components/responses/CrossSite'
+        '404':
+          $ref: '#/components/responses/CompanyNotFound'
+        '409':
+          description: El perfil guardado no cumple el formato actual.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                formatoAnterior:
+                  value:
+                    error: STORED_PROFILE_INVALID
+                    message: El perfil guardado no cumple el formato actual. Restaure los valores de ejemplo.
+        '421':
+          $ref: '#/components/responses/MisdirectedRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      operationId: updateCompanyProfile
+      tags: [Perfil]
+      summary: Guardar el perfil de la empresa
+      description: |
+        Reemplaza el perfil completo (RF-034, RF-035) y aumenta la versión en 1. Con `If-Match`, solo guarda si la
+        versión actual es la indicada (control optimista, SEC-007); si otra edición guardó antes, responde 409
+        `VERSION_CONFLICT`. Sin `If-Match`, guarda siempre. Al guardar, los análisis completados recalculan la
+        compatibilidad en su próxima lectura sin volver a llamar al LLM (RF-045).
+
+        Orden de las comprobaciones: id (404), `If-Match` (400 `INVALID_IF_MATCH`), validación del perfil (400
+        `VALIDATION` con errores por campo en español) y versión (409).
+      security: []
+      x-licita-body-limit-bytes: 65536
+      parameters:
+        - $ref: '#/components/parameters/CompanyId'
+        - name: If-Match
+          in: header
+          required: false
+          description: Versión esperada del perfil, tal como llegó en `ETag` (`"3"`) o sin comillas (`3`); de 1 a 9 dígitos. No admite `*` ni ETag débiles (`W/"3"`).
+          schema:
+            type: string
+            pattern: '^\s*"?\d{1,9}"?\s*$'
+          example: '"3"'
+      requestBody:
+        required: true
+        description: Perfil completo. Máximo 65 536 bytes (64 KiB, ASVS V13.1.3).
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompanyProfile'
+            examples:
+              ejemplo:
+                $ref: '#/components/examples/SampleProfile'
+      responses:
+        '200':
+          $ref: '#/components/responses/CompanyProfileOk'
+        '400':
+          description: Perfil inválido, `If-Match` inválido o JSON vacío o mal formado.
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/ValidationProblem'
+                  - $ref: '#/components/schemas/Problem'
+              examples:
+                validacion:
+                  value:
+                    error: VALIDATION
+                    message: Revise los campos marcados.
+                    fieldErrors:
+                      - path: financial.liquidityIndex
+                        message: El índice de liquidez no puede ser negativo.
+                      - path: experience.0.unspscClasses.0
+                        message: Use la clase UNSPSC de 8 dígitos terminada en 00 (p. ej. 43233200).
+                ifMatch:
+                  value:
+                    error: INVALID_IF_MATCH
+                    message: If-Match debe ser la versión del perfil.
+                jsonMalFormado:
+                  value:
+                    error: FST_ERR_CTP_INVALID_JSON_BODY
+                    message: Body is not valid JSON but content-type is set to 'application/json'
+        '403':
+          $ref: '#/components/responses/CrossSite'
+        '404':
+          $ref: '#/components/responses/CompanyNotFound'
+        '409':
+          description: Otra edición guardó cambios después de la versión indicada en `If-Match`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                conflicto:
+                  value:
+                    error: VERSION_CONFLICT
+                    message: Otra edición guardó cambios en el perfil. Recargue para ver la versión actual.
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '421':
+          $ref: '#/components/responses/MisdirectedRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /companies/{companyId}/profile/restore:
+    post:
+      operationId: restoreSampleProfile
+      tags: [Perfil]
+      summary: Restaurar los valores de ejemplo
+      description: |
+        Reemplaza el perfil por los valores de ejemplo (RF-037). Cuenta como un guardado: aumenta la versión. No
+        usa `If-Match`. El cuerpo se ignora, pero debe ser JSON: envíe `{}`.
+      security: []
+      x-licita-body-limit-bytes: 1024
+      parameters:
+        - $ref: '#/components/parameters/CompanyId'
+      requestBody:
+        $ref: '#/components/requestBodies/IgnoredJsonBody'
+      responses:
+        '200':
+          $ref: '#/components/responses/CompanyProfileOk'
+        '400':
+          $ref: '#/components/responses/InvalidJsonBody'
+        '403':
+          $ref: '#/components/responses/CrossSite'
+        '404':
+          $ref: '#/components/responses/CompanyNotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '421':
+          $ref: '#/components/responses/MisdirectedRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+components:
+  parameters:
+    PortfolioId:
+      name: portfolioId
+      in: path
+      required: true
+      description: |
+        Id del portafolio de SECOP II (`id_del_portafolio`, `CO1.BDOS.<dígitos>`), con esas mayúsculas. Si no
+        cumple el patrón, la API responde 404 (no 400). Fastify limita cada parámetro de ruta a 100 caracteres
+        (`maxParamLength` por defecto); por encima responde su 404 por defecto (diferencia API-05).
+      schema:
+        type: string
+        pattern: '^CO1\.BDOS\.\d+$'
+        maxLength: 100
+      example: CO1.BDOS.0000001
+    AnalysisId:
+      name: id
+      in: path
+      required: true
+      description: Id del análisis (UUID, sin distinguir mayúsculas). Si no es un UUID, la API responde 404.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+      example: 7c4e2b19-5a3d-4f8e-b6c1-2d9e0a4f7b35
+    CompanyId:
+      name: companyId
+      in: path
+      required: true
+      description: Id de la empresa (UUID). En el MVP solo existe la empresa de ejemplo (`SAMPLE_COMPANY_ID`). Si no es un UUID o no es una empresa de ejemplo, la API responde 404.
+      schema:
+        $ref: '#/components/schemas/Uuid'
+      example: 00000000-0000-4000-8000-000000000001
+
+  headers:
+    CacheControlNoStore:
+      description: La respuesta no se guarda en ninguna caché (ASVS V8.2.1).
+      schema:
+        type: string
+        const: no-store
+    ETag:
+      description: Versión del perfil entre comillas. Se devuelve tal cual en `If-Match` al guardar.
+      schema:
+        type: string
+        pattern: '^"\d+"$'
+      example: '"3"'
+    RetryAfter:
+      description: Segundos que conviene esperar antes de reintentar (hoy siempre 60).
+      schema:
+        type: string
+        pattern: '^\d+$'
+      example: '60'
+
+  requestBodies:
+    IgnoredJsonBody:
+      required: true
+      description: |
+        Cuerpo que la ruta ignora, pero que debe existir y ser JSON válido: la guarda exige `application/json` en
+        toda petición que modifica datos (AM-20), y Fastify rechaza un cuerpo JSON vacío. Envíe `{}`. Máximo 1 024
+        bytes.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/IgnoredJsonBody'
+          examples:
+            vacio:
+              value: {}
+
+  responses:
+    MisdirectedRequest:
+      description: La cabecera `Host` no es de loopback (`127.0.0.1`, `localhost` o `[::1]`); defensa contra DNS rebinding (AM-20, SEC-004).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            host:
+              value:
+                error: MISDIRECTED_REQUEST
+                message: Host no permitido.
+    CrossSite:
+      description: El navegador declaró `Sec-Fetch-Site` distinto de `same-origin` o `none` (AM-20, SEC-001).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            otroSitio:
+              value:
+                error: CROSS_SITE
+                message: Petición de otro sitio rechazada.
+    UnsupportedMediaType:
+      description: |
+        Petición que modifica datos sin `Content-Type: application/json` (o `application/pdf` en la carga del
+        pliego). Defensa contra CSRF: un sitio ajeno no puede enviar esos tipos sin *preflight* de CORS (AM-20).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            tipo:
+              value:
+                error: UNSUPPORTED_MEDIA_TYPE
+                message: Envíe el cuerpo como application/json.
+    PayloadTooLarge:
+      description: El cuerpo supera el límite de la ruta (`x-licita-body-limit-bytes`). Error de Fastify, con mensaje en inglés.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            grande:
+              value:
+                error: FST_ERR_CTP_BODY_TOO_LARGE
+                message: Request body is too large
+    InvalidJsonBody:
+      description: El cuerpo JSON está vacío o mal formado (errores de Fastify, con mensaje en inglés).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            vacio:
+              value:
+                error: FST_ERR_CTP_EMPTY_JSON_BODY
+                message: Body cannot be empty when content-type is set to 'application/json'
+            malFormado:
+              value:
+                error: FST_ERR_CTP_INVALID_JSON_BODY
+                message: Body is not valid JSON but content-type is set to 'application/json'
+    InternalError:
+      description: Error no controlado. Nunca trae detalles internos (ASVS V7.4.1); el log solo guarda el tipo y los códigos del error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            interno:
+              value:
+                error: INTERNAL
+                message: Ocurrió un error interno. Intente de nuevo.
+    ProcessNotFound:
+      description: No existe un proceso con ese id de portafolio (o el id no cumple el patrón).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            noExiste:
+              value:
+                error: NOT_FOUND
+                message: No existe ese proceso.
+    CompanyNotFound:
+      description: No existe una empresa de ejemplo con ese id (o el id no es un UUID).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          examples:
+            noExiste:
+              value:
+                error: NOT_FOUND
+                message: No existe una empresa de ejemplo con ese identificador.
+    CompanyProfileOk:
+      description: Perfil validado de la empresa de ejemplo.
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+        Cache-Control:
+          $ref: '#/components/headers/CacheControlNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CompanyProfileView'
+          examples:
+            ejemplo:
+              $ref: '#/components/examples/SampleProfileView'
+
+  schemas:
+    # ---------------------------------------------------------------- Tipos básicos
+    Uuid:
+      type: string
+      format: uuid
+      pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+      description: UUID en formato 8-4-4-4-12, sin distinguir mayúsculas (la API no exige versión ni variante).
+    Sha256:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+      description: Huella SHA-256 del PDF en hexadecimal (minúsculas).
+    DocumentKey:
+      type: string
+      pattern: '^(pliego|adenda-\d+)$'
+      description: Clave del PDF cargado dentro del proceso; es el `document` de las citas del análisis.
+    DocumentKind:
+      type: string
+      enum: [pliego_definitivo, proyecto_pliego, adenda, estudio_previo, aviso, otro]
+      description: Tipo de documento de SECOP, inferido por el nombre del archivo (`documentKind` del dominio).
+
+    # ---------------------------------------------------------------- Errores
+    Problem:
+      type: object
+      required: [error, message]
+      description: |
+        Error de la API. `error` es un código estable para programas; `message`, un texto para la persona.
+        Códigos que produce el código hoy: `NOT_FOUND`, `VALIDATION`, `INVALID_IF_MATCH`, `VERSION_CONFLICT`,
+        `STORED_PROFILE_INVALID`, `INVALID_REQUEST`, `EMPTY_BODY`, `INVALID_DOCUMENT`, `PDF_REJECTED`,
+        `PDF_READER_BUSY`, `NOT_ANALYZABLE`, `NO_PLIEGO`, `LIMIT_REACHED`, `MISDIRECTED_REQUEST`, `CROSS_SITE`,
+        `UNSUPPORTED_MEDIA_TYPE`, `INTERNAL` y los de Fastify `FST_ERR_*` (cuerpo demasiado grande, JSON vacío o
+        mal formado, `Content-Length` que no coincide).
+      properties:
+        error:
+          type: string
+          description: Código del error.
+          examples: [NOT_FOUND]
+        message:
+          type: string
+          description: Mensaje para la persona (en español, salvo los errores `FST_ERR_*` de Fastify).
+          examples: [No existe ese proceso.]
+    FieldError:
+      type: object
+      additionalProperties: false
+      required: [path, message]
+      properties:
+        path:
+          type: string
+          description: Ruta del campo en notación de puntos (`experience.0.valueSmmlv`); vacía si el error es del objeto (p. ej. claves desconocidas).
+        message:
+          type: string
+    ValidationProblem:
+      description: Error de validación con un elemento por campo (RF-035, RNF-021).
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [fieldErrors]
+          properties:
+            error:
+              const: VALIDATION
+            fieldErrors:
+              type: array
+              items:
+                $ref: '#/components/schemas/FieldError'
+    PdfRejectedProblem:
+      description: |
+        PDF rechazado por el lector (`documents/pdf-reader.ts`, `PDF_REJECTION_MESSAGES`). `too-large` existe en
+        el lector, pero en la práctica el límite de Fastify responde antes con 413 (diferencia API-08).
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [reason]
+          properties:
+            error:
+              const: PDF_REJECTED
+            reason:
+              type: string
+              enum: [not-pdf, too-large, too-many-pages, encrypted, too-slow, too-heavy, unreadable]
+    PdfBusyProblem:
+      description: Cola de lecturas de PDF llena (SEC-108).
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [reason]
+          properties:
+            error:
+              const: PDF_READER_BUSY
+            reason:
+              const: busy
+
+    # ---------------------------------------------------------------- Salud
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          const: ok
+
+    # ---------------------------------------------------------------- Procesos
+    AnalysisStatus:
+      type: string
+      enum: [en-cola, en-proceso, completado, fallido]
+      description: |
+        Estado persistido del análisis (RF-022). «Interrumpido» no es un estado: es `fallido` con
+        `failureReason = interrupted`. «Desactualizado» tampoco: es `completado` con `stale: true`.
+    ProcessAnalysisStatus:
+      type: string
+      enum: [sin-analizar, en-cola, en-proceso, completado, fallido]
+      description: Estado del último análisis del proceso, o `sin-analizar` si no tiene (RF-010).
+    ProcessSummary:
+      type: object
+      additionalProperties: false
+      required: [portfolioId, title, entityName, modality, basePriceCop, closingAt, isSpecialRegime, isAnalyzable, department, city, analysisStatus]
+      properties:
+        portfolioId:
+          type: string
+          pattern: '^CO1\.BDOS\.\d+$'
+        title:
+          type: string
+        entityName:
+          type: string
+        modality:
+          type: string
+          description: Valor original de `modalidad_de_contratacion`.
+        basePriceCop:
+          type: [number, 'null']
+          description: Presupuesto oficial en COP.
+        closingAt:
+          type: [string, 'null']
+          format: date-time
+          description: Cierre de la recepción de ofertas (UTC, ISO 8601).
+        isSpecialRegime:
+          type: boolean
+          description: Proceso de régimen especial (ADR-0016).
+        isAnalyzable:
+          type: boolean
+          description: La modalidad se analiza en el MVP (ADR-0012).
+        department:
+          type: [string, 'null']
+        city:
+          type: [string, 'null']
+        analysisStatus:
+          $ref: '#/components/schemas/ProcessAnalysisStatus'
+    SearchPage:
+      type: object
+      additionalProperties: false
+      required: [page, pageSize, total, items]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+          maximum: 500
+        pageSize:
+          type: integer
+          const: 20
+        total:
+          type: integer
+          minimum: 0
+          description: Total de procesos que cumplen los filtros (todas las páginas).
+        items:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/ProcessSummary'
+    ProcessDocument:
+      type: object
+      additionalProperties: false
+      required: [id, fileName, kind, sizeBytes, uploadedAt, downloadUrl]
+      description: Documento publicado en SECOP II. Solo metadatos y el enlace; Licita no lo descarga.
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        fileName:
+          type: string
+        kind:
+          $ref: '#/components/schemas/DocumentKind'
+        sizeBytes:
+          type: [integer, 'null']
+          minimum: 0
+        uploadedAt:
+          type: [string, 'null']
+          format: date-time
+        downloadUrl:
+          type: [string, 'null']
+          description: Enlace de descarga en SECOP II, tal como lo publica SODA.
+    NewProcessDocument:
+      type: object
+      additionalProperties: false
+      required: [id, fileName, kind, uploadedAt, downloadUrl]
+      description: Adenda o pliego definitivo que apareció en SECOP después de la primera carga y que aún no se ha cargado (F4-T06).
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        fileName:
+          type: string
+        kind:
+          type: string
+          enum: [adenda, pliego_definitivo]
+        uploadedAt:
+          type: [string, 'null']
+          format: date-time
+        downloadUrl:
+          type: [string, 'null']
+    ProcessDetailPliego:
+      type: object
+      additionalProperties: false
+      required: [id, documentKey, sha256, pageCount, needsOcr, processDocumentId]
+      description: PDF cargado, tal como aparece en la ficha (sin `sectionCount`; diferencia API-09).
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        documentKey:
+          $ref: '#/components/schemas/DocumentKey'
+        sha256:
+          $ref: '#/components/schemas/Sha256'
+        pageCount:
+          type: integer
+          minimum: 0
+        needsOcr:
+          type: boolean
+          description: El PDF no tiene capa de texto suficiente (RF-020); el MVP no hace OCR.
+        processDocumentId:
+          anyOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+    LatestAnalysis:
+      type: object
+      additionalProperties: false
+      required: [id, status, completedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        status:
+          $ref: '#/components/schemas/AnalysisStatus'
+        completedAt:
+          type: [string, 'null']
+          format: date-time
+    ProcessDetail:
+      type: object
+      additionalProperties: false
+      required: [portfolioId, secopProcessId, reference, title, description, entityName, department, city, modality, isSpecialRegime, isAnalyzable, unspscMain, unspscAdditional, basePriceCop, status, publishedAt, closingAt, secopUrl, documentsSyncedAt, documents, pliegos, newDocuments, latestAnalysis]
+      properties:
+        portfolioId:
+          type: string
+          pattern: '^CO1\.BDOS\.\d+$'
+        secopProcessId:
+          type: string
+          description: '`id_del_proceso` (CO1.REQ.<n>).'
+        reference:
+          type: [string, 'null']
+        title:
+          type: string
+        description:
+          type: [string, 'null']
+        entityName:
+          type: string
+        department:
+          type: [string, 'null']
+        city:
+          type: [string, 'null']
+        modality:
+          type: string
+        isSpecialRegime:
+          type: boolean
+        isAnalyzable:
+          type: boolean
+        unspscMain:
+          type: [string, 'null']
+          description: Código UNSPSC principal.
+        unspscAdditional:
+          type: array
+          items:
+            type: string
+        basePriceCop:
+          type: [number, 'null']
+        status:
+          type: [string, 'null']
+          description: Estado del proceso en SECOP, como texto sin interpretar.
+        publishedAt:
+          type: [string, 'null']
+          format: date-time
+        closingAt:
+          type: [string, 'null']
+          format: date-time
+        secopUrl:
+          type: [string, 'null']
+          description: Enlace «Ver en SECOP» (`urlproceso`).
+        documentsSyncedAt:
+          type: [string, 'null']
+          format: date-time
+          description: Último intento de sincronizar los documentos con SODA (también si falló; SEC-106).
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProcessDocument'
+        pliegos:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProcessDetailPliego'
+        newDocuments:
+          type: array
+          description: Vacía si el proceso no tiene pliegos cargados.
+          items:
+            $ref: '#/components/schemas/NewProcessDocument'
+        latestAnalysis:
+          description: Último análisis del proceso, o `null` si no tiene.
+          anyOf:
+            - $ref: '#/components/schemas/LatestAnalysis'
+            - type: 'null'
+
+    # ---------------------------------------------------------------- Pliegos
+    UploadedPliego:
+      type: object
+      additionalProperties: false
+      required: [id, documentKey, sha256, pageCount, needsOcr, sectionCount, processDocumentId]
+      description: PDF cargado (respuesta de la carga y elemento de la lista). Nunca incluye el binario (RNF-023).
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        documentKey:
+          $ref: '#/components/schemas/DocumentKey'
+        sha256:
+          $ref: '#/components/schemas/Sha256'
+        pageCount:
+          type: integer
+          minimum: 0
+          description: Páginas del PDF (como mucho `PDF_MAX_PAGES`).
+        needsOcr:
+          type: boolean
+        sectionCount:
+          type: integer
+          minimum: 0
+          description: Secciones numeradas detectadas en el texto.
+        processDocumentId:
+          description: Documento de la lista de SECOP al que se asoció, o `null`.
+          anyOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+    DuplicatePliego:
+      type: object
+      additionalProperties: false
+      required: [id, documentKey, sha256, pageCount, needsOcr, sectionCount, processDocumentId, duplicate]
+      description: PDF que el proceso ya tenía (misma huella). Mismos campos que `UploadedPliego` más `duplicate`.
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        documentKey:
+          $ref: '#/components/schemas/DocumentKey'
+        sha256:
+          $ref: '#/components/schemas/Sha256'
+        pageCount:
+          type: integer
+          minimum: 0
+        needsOcr:
+          type: boolean
+        sectionCount:
+          type: integer
+          minimum: 0
+        processDocumentId:
+          anyOf:
+            - $ref: '#/components/schemas/Uuid'
+            - type: 'null'
+        duplicate:
+          const: true
+    PliegoList:
+      type: object
+      additionalProperties: false
+      required: [files]
+      properties:
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/UploadedPliego'
+
+    # ---------------------------------------------------------------- Análisis
+    IgnoredJsonBody:
+      description: Cualquier valor JSON; la ruta lo ignora. Se recomienda `{}`.
+    AnalysisAccepted:
+      type: object
+      additionalProperties: false
+      required: [id, status]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        status:
+          type: string
+          enum: [en-cola, en-proceso]
+    AnalysisReused:
+      type: object
+      additionalProperties: false
+      required: [id, status, reused]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        status:
+          const: completado
+        reused:
+          const: true
+    AnalysisFailureReason:
+      type: string
+      enum: [ai-disabled, needs-ocr, too-many-documents, invalid-output, refused, truncated, provider-error, interrupted]
+      description: |
+        Motivo del fallo (`analysis-service.ts`, `pliego-analyzer.ts`). `ai-disabled`: el proveedor configurado
+        es el falso (`LLM_PROVIDER=fake`, valor por defecto); `interrupted`: la API se reinició o un PDF del
+        análisis se reemplazó mientras corría.
+    Citation:
+      type: object
+      additionalProperties: false
+      required: [document, page, quote]
+      description: Cita al pliego (RF-026). Se verifica contra el texto del PDF; el LLM no decide si es válida (RF-027).
+      properties:
+        document:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: Clave del documento analizado (`pliego`, `adenda-1`…).
+        page:
+          type: integer
+          minimum: 1
+          maximum: 5000
+          description: Página física del PDF, desde 1.
+        section:
+          type: string
+          maxLength: 40
+          description: Numeración de la sección, si el pliego la muestra.
+        quote:
+          type: string
+          minLength: 20
+          maxLength: 400
+          description: Fragmento literal del pliego (mínimo 20 caracteres, 🟡).
+    CitationCheck:
+      type: object
+      additionalProperties: false
+      required: [verified, citation]
+      description: Resultado determinista de verificar una cita (`PreparedDocuments.check`).
+      properties:
+        verified:
+          type: boolean
+        reason:
+          type: string
+          enum: [unknown-document, page-out-of-range, quote-too-short, quote-too-fragmented, quote-not-found]
+          description: Por qué no se verificó (solo si `verified` es `false`).
+        foundOnPage:
+          type: integer
+          minimum: 1
+          description: Página donde sí aparece el fragmento. En producción no se busca (solo en evals).
+        citation:
+          $ref: '#/components/schemas/Citation'
+      if:
+        properties:
+          verified:
+            const: false
+        required: [verified]
+      then:
+        required: [reason]
+    ElementCheck:
+      type: object
+      additionalProperties: false
+      required: [path, verified, status, citations, problems]
+      description: |
+        Verificación de un elemento extraído (`pliego-analyzer.ts`, `ElementCheck`). Solo los elementos
+        `verified` cuentan para la compatibilidad.
+      properties:
+        path:
+          type: string
+          pattern: '^(budget|totalPoints|pluralBidders|(schedule|requirements|scoringFactors)\.\d+)$'
+          description: Ruta del elemento dentro de `extraction`.
+        verified:
+          type: boolean
+          description: Igual a `status == verified`.
+        status:
+          type: string
+          enum: [verified, citation-only, unverified]
+          description: '`verified`: cita verificada y valores anclados. `citation-only`: la cita está en el PDF pero algún valor no está en ella. `unverified`: ninguna cita se verificó.'
+        citations:
+          type: array
+          items:
+            $ref: '#/components/schemas/CitationCheck'
+        problems:
+          type: array
+          description: Mensajes de anclaje (valor que no aparece en una cita verificada).
+          items:
+            type: string
+    Citations:
+      type: array
+      minItems: 1
+      maxItems: 5
+      items:
+        $ref: '#/components/schemas/Citation'
+    BudgetLot:
+      type: object
+      additionalProperties: false
+      required: [lot, amountCop]
+      properties:
+        lot:
+          type: string
+          maxLength: 20
+        amountCop:
+          type: number
+          minimum: 0
+          maximum: 1000000000000000
+    Budget:
+      type: object
+      additionalProperties: false
+      required: [totalCop, citations]
+      properties:
+        totalCop:
+          type: number
+          minimum: 0
+          maximum: 1000000000000000
+        lots:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/BudgetLot'
+        citations:
+          $ref: '#/components/schemas/Citations'
+    ScheduleEntry:
+      type: object
+      additionalProperties: false
+      required: [kind, value, citations]
+      properties:
+        kind:
+          type: string
+          enum: [cierre, pliego-definitivo, observaciones, audiencia, evaluacion, adjudicacion, otro]
+        value:
+          type: string
+          format: date-time
+          description: Fecha y hora con zona (p. ej. `2026-12-30T10:00:00-05:00`).
+        citations:
+          $ref: '#/components/schemas/Citations'
+    RequirementType:
+      type: string
+      enum: [juridico, financiero, organizacional, tecnico, experiencia]
+    IndicatorRule:
+      type: object
+      additionalProperties: false
+      required: [indicator, comparator, threshold, unit]
+      properties:
+        indicator:
+          type: string
+          enum: [liquidityIndex, debtRatio, interestCoverage, returnOnEquity, returnOnAssets, workingCapital, other]
+        comparator:
+          type: string
+          enum: ['>=', '>', '<=', '<']
+        threshold:
+          type: number
+          description: Umbral en decimal (0,6, no 60 %); para capital de trabajo, en pesos o en fracción del presupuesto según `unit`.
+        unit:
+          type: string
+          enum: [ratio, cop, percent-budget]
+          description: Siempre presente en la respuesta (el esquema aplica `ratio` por defecto).
+        undeterminedPasses:
+          type: boolean
+          description: Regla del pliego para la cobertura de intereses indeterminada, si la trae.
+    ExperienceRule:
+      type: object
+      additionalProperties: false
+      required: [unspscClasses, classMatch, minValue, valueBasis]
+      properties:
+        unspscClasses:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            pattern: '^\d{6}00$'
+        classMatch:
+          type: string
+          enum: [any, all]
+          description: '`any`: cada contrato en al menos una clase; `all`: entre todos cubren todas las clases.'
+        minValue:
+          type: number
+          minimum: 0
+          description: Valor mínimo acumulado, en SMMLV o como fracción del presupuesto (1 = 100 %).
+        valueBasis:
+          type: string
+          enum: [smmlv, percent-budget]
+        maxContracts:
+          type: integer
+          minimum: 1
+          maximum: 100
+    Requirement:
+      type: object
+      additionalProperties: false
+      required: [id, type, description, citations]
+      description: Requisito habilitante extraído. Un requisito de `experiencia` siempre trae `experience`.
+      properties:
+        id:
+          type: string
+          pattern: '^R-\d{2,3}$'
+        type:
+          $ref: '#/components/schemas/RequirementType'
+        description:
+          type: string
+          minLength: 3
+          maxLength: 400
+        rule:
+          $ref: '#/components/schemas/IndicatorRule'
+        experience:
+          $ref: '#/components/schemas/ExperienceRule'
+        appliesTo:
+          type: string
+          enum: [todos, mipyme]
+          description: '`mipyme` si es un umbral diferencial para mipymes (RF-048); si falta, aplica a todos.'
+        lots:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            maxLength: 20
+        ambiguous:
+          type: boolean
+        notes:
+          type: string
+          maxLength: 400
+        citations:
+          $ref: '#/components/schemas/Citations'
+      if:
+        properties:
+          type:
+            const: experiencia
+        required: [type]
+      then:
+        required: [experience]
+    ScoringFactorType:
+      type: string
+      enum: [precio, calidad, industria-nacional, mujeres, mipyme, discapacidad, otro]
+    ScoringFactor:
+      type: object
+      additionalProperties: false
+      required: [id, type, maxPoints, citations]
+      properties:
+        id:
+          type: string
+          pattern: '^F-\d{2,3}$'
+        type:
+          $ref: '#/components/schemas/ScoringFactorType'
+        description:
+          type: string
+          minLength: 3
+          maxLength: 300
+        maxPoints:
+          type: number
+          minimum: 0
+          maximum: 10000
+        citations:
+          $ref: '#/components/schemas/Citations'
+    TotalPoints:
+      type: object
+      additionalProperties: false
+      required: [value, citations]
+      properties:
+        value:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 10000
+        citations:
+          $ref: '#/components/schemas/Citations'
+    PluralBidders:
+      type: object
+      additionalProperties: false
+      required: [summary, citations]
+      description: Regla de proponentes plurales, solo informativa (RF-030; ADR-0014).
+      properties:
+        summary:
+          type: string
+          maxLength: 400
+        citations:
+          $ref: '#/components/schemas/Citations'
+    PliegoExtraction:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, budget, schedule, requirements, scoringFactors, totalPoints, pluralBidders, warnings]
+      description: |
+        Salida estructurada del análisis (`packages/domain/src/extraction.ts`, `pliegoExtractionSchema`). Los
+        textos libres del modelo (`description`, `notes`, `summary`, `warnings`) llegan sin URL, correos ni
+        teléfonos: se reemplazan por «[omitido]» (SEC-113). Los límites de longitud son los del esquema antes de
+        ese reemplazo.
+      properties:
+        schemaVersion:
+          const: 1
+        budget:
+          anyOf:
+            - $ref: '#/components/schemas/Budget'
+            - type: 'null'
+        schedule:
+          type: array
+          maxItems: 30
+          items:
+            $ref: '#/components/schemas/ScheduleEntry'
+        requirements:
+          type: array
+          maxItems: 150
+          items:
+            $ref: '#/components/schemas/Requirement'
+        scoringFactors:
+          type: array
+          maxItems: 40
+          items:
+            $ref: '#/components/schemas/ScoringFactor'
+        totalPoints:
+          anyOf:
+            - $ref: '#/components/schemas/TotalPoints'
+            - type: 'null'
+        pluralBidders:
+          anyOf:
+            - $ref: '#/components/schemas/PluralBidders'
+            - type: 'null'
+        warnings:
+          type: array
+          maxItems: 20
+          description: Avisos del modelo (p. ej. texto del pliego que intenta dar instrucciones, AM-02). Se muestran como dato.
+          items:
+            type: string
+            maxLength: 300
+    RequirementVerdict:
+      type: object
+      additionalProperties: false
+      required: [id, type, description, verdict, explanation]
+      properties:
+        id:
+          type: string
+        type:
+          $ref: '#/components/schemas/RequirementType'
+        description:
+          type: string
+        verdict:
+          type: string
+          enum: [cumple, no-cumple, requiere-documento, no-determinable, no-aplica]
+          description: '`no-aplica`: el pliego no se lo exige a esta empresa (umbral diferencial mipyme); no cuenta para la habilitación.'
+        explanation:
+          type: string
+        profileData:
+          type: string
+          description: Dato del perfil usado (RF-039).
+        gap:
+          type: string
+          description: Brecha cuantificada, si es numérica (RF-044).
+        citation:
+          $ref: '#/components/schemas/Citation'
+    LegalFactorScore:
+      type: object
+      additionalProperties: false
+      required: [id, type, maxPoints, obtained, explanation, norm]
+      properties:
+        id:
+          type: string
+        type:
+          $ref: '#/components/schemas/ScoringFactorType'
+        maxPoints:
+          type: number
+        obtained:
+          type: number
+        explanation:
+          type: string
+        norm:
+          type: string
+          description: Norma que fija el factor (p. ej. «Ley 816 de 2003»).
+        citation:
+          $ref: '#/components/schemas/Citation'
+    MissingItem:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text:
+          type: string
+        citation:
+          $ref: '#/components/schemas/Citation'
+    CompatibilityResult:
+      type: object
+      additionalProperties: false
+      required: [eligibility, legalScore, missing, warnings]
+      description: |
+        Compatibilidad determinista, sin LLM (`packages/domain/src/compatibility.ts`; RF-039 a RF-048). La
+        habilitación va separada del puntaje legal estimado (RF-042), que es parcial (RF-043).
+      properties:
+        eligibility:
+          type: object
+          additionalProperties: false
+          required: [status, requirements]
+          properties:
+            status:
+              type: string
+              enum: [habilitado, no-habilitado, por-confirmar]
+            requirements:
+              type: array
+              items:
+                $ref: '#/components/schemas/RequirementVerdict'
+        legalScore:
+          type: object
+          additionalProperties: false
+          required: [label, obtained, max, deduction, factors]
+          properties:
+            label:
+              const: 'Parcial: no incluye precio ni calidad'
+            obtained:
+              type: number
+              description: Puntos legales obtenidos menos la resta por multas.
+            max:
+              type: number
+            deduction:
+              type: number
+              minimum: 0
+              description: Resta del 2 % por multas o cláusulas penales en el último año (Ley 2195, art. 58).
+            factors:
+              type: array
+              items:
+                $ref: '#/components/schemas/LegalFactorScore'
+        missing:
+          type: array
+          description: «Qué te falta», en orden (RF-044).
+          items:
+            $ref: '#/components/schemas/MissingItem'
+        warnings:
+          type: array
+          items:
+            type: string
+    AnalysisView:
+      type: object
+      additionalProperties: false
+      required: [id, portfolioId, status, failureReason, message, promptVersion, model, pdfSha256s, createdAt, completedAt, extraction, elements, warnings, stale, compatibility]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        portfolioId:
+          type: string
+          pattern: '^CO1\.BDOS\.\d+$'
+        status:
+          $ref: '#/components/schemas/AnalysisStatus'
+        failureReason:
+          anyOf:
+            - $ref: '#/components/schemas/AnalysisFailureReason'
+            - type: 'null'
+        message:
+          type: [string, 'null']
+          description: Texto para la persona según `failureReason`; `null` si no falló.
+        promptVersion:
+          type: [string, 'null']
+          description: Versión del prompt con resumen del contenido (`extraccion-pliego@v1#3f2a9c1b`; RF-033).
+        model:
+          type: [string, 'null']
+          description: Modelo que produjo la extracción (RF-033).
+        pdfSha256s:
+          type: array
+          description: Huellas de los PDF analizados; primero el pliego y luego las adendas (RF-033).
+          items:
+            $ref: '#/components/schemas/Sha256'
+        createdAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: [string, 'null']
+          format: date-time
+        extraction:
+          anyOf:
+            - $ref: '#/components/schemas/PliegoExtraction'
+            - type: 'null'
+        elements:
+          type: array
+          description: Verificación de cada elemento; vacía si el análisis no se completó.
+          items:
+            $ref: '#/components/schemas/ElementCheck'
+        warnings:
+          type: array
+          description: Avisos para la persona (desactualizado, avisos del modelo, topes legales, documentos omitidos).
+          items:
+            type: string
+        stale:
+          type: boolean
+          description: Los PDF del proceso cambiaron después de este análisis.
+        compatibility:
+          anyOf:
+            - $ref: '#/components/schemas/CompatibilityResult'
+            - type: 'null'
+
+    # ---------------------------------------------------------------- Perfil
+    UnspscClass:
+      type: string
+      pattern: '^\d{6}00$'
+      description: Clase UNSPSC de 8 dígitos terminada en 00 (p. ej. 43233200). La API recorta espacios antes de validar.
+    ProfileDate:
+      type: string
+      format: date
+      pattern: '^(19[5-9]\d|20\d{2})-\d{2}-\d{2}$'
+      description: Fecha de calendario real entre 1950 y 2099 (AAAA-MM-DD).
+    ProfileText:
+      type: string
+      minLength: 1
+      maxLength: 300
+      pattern: '^[^\x00-\x1F\x7F-\x9F]*$'
+      description: Texto corto sin caracteres de control (saltos de línea, tabuladores…). La API recorta los espacios de los extremos antes de validar.
+    UnspscClassList:
+      type: array
+      minItems: 1
+      maxItems: 100
+      uniqueItems: true
+      items:
+        $ref: '#/components/schemas/UnspscClass'
+    Rup:
+      type: object
+      additionalProperties: false
+      required: [renewalDate, finalityDate, fiscalYear]
+      description: Datos del RUP. `finalityDate` no puede ser anterior a `renewalDate`.
+      properties:
+        renewalDate:
+          $ref: '#/components/schemas/ProfileDate'
+        finalityDate:
+          $ref: '#/components/schemas/ProfileDate'
+        fiscalYear:
+          type: integer
+          minimum: 2000
+          maximum: 2100
+    Financial:
+      type: object
+      additionalProperties: false
+      required: [liquidityIndex, debtRatio, interestCoverage]
+      properties:
+        liquidityIndex:
+          type: number
+          minimum: 0
+          maximum: 1000
+          description: Activo corriente / pasivo corriente.
+        debtRatio:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: Pasivo total / activo total, en decimal (0,45 = 45 %).
+        interestCoverage:
+          description: Cobertura de intereses, o `undetermined` si los gastos de intereses son cero.
+          oneOf:
+            - type: number
+              minimum: 0
+              maximum: 10000000
+            - const: undetermined
+    Organizational:
+      type: object
+      additionalProperties: false
+      required: [returnOnEquity, returnOnAssets]
+      description: Rentabilidades en decimal (0,12 = 12 %); pueden ser negativas.
+      properties:
+        returnOnEquity:
+          type: number
+          minimum: -100
+          maximum: 100
+        returnOnAssets:
+          type: number
+          minimum: -100
+          maximum: 100
+    ExperienceEntry:
+      type: object
+      additionalProperties: false
+      required: [contractingParty, object, endDate, valueSmmlv, unspscClasses]
+      description: Contrato acreditado en el RUP. El contratante es una persona jurídica (LEG-07).
+      properties:
+        contractingParty:
+          $ref: '#/components/schemas/ProfileText'
+        object:
+          $ref: '#/components/schemas/ProfileText'
+        endDate:
+          $ref: '#/components/schemas/ProfileDate'
+        valueSmmlv:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 10000000
+        unspscClasses:
+          $ref: '#/components/schemas/UnspscClassList'
+    ScoringAttributes:
+      type: object
+      additionalProperties: false
+      required: [womenEnterprise, disabilityEnterprise, finesLastYear, nationalOriginServices]
+      description: Atributos de factores legales, sí/no a nivel de empresa (ADR-0013, LEG-07).
+      properties:
+        womenEnterprise:
+          type: boolean
+        disabilityEnterprise:
+          type: boolean
+        finesLastYear:
+          type: boolean
+        nationalOriginServices:
+          type: boolean
+    CompanyProfile:
+      type: object
+      additionalProperties: false
+      required: [size, rup, financial, organizational, unspscClasses, experience, scoringAttributes]
+      description: |
+        Perfil RUP de la empresa (`packages/domain/src/company-profile.ts`, `companyProfileSchema`). No incluye
+        razón social ni NIT y no contiene datos de personas naturales (RNF-027, RNF-036). La validación completa
+        (fechas de calendario, comparaciones entre campos, mensajes en español) está en el dominio; este esquema
+        la refleja hasta donde JSON Schema lo permite.
+      properties:
+        size:
+          type: string
+          enum: [micro, pequeña, mediana, grande]
+        rup:
+          $ref: '#/components/schemas/Rup'
+        financial:
+          $ref: '#/components/schemas/Financial'
+        organizational:
+          $ref: '#/components/schemas/Organizational'
+        unspscClasses:
+          $ref: '#/components/schemas/UnspscClassList'
+        experience:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/ExperienceEntry'
+        scoringAttributes:
+          $ref: '#/components/schemas/ScoringAttributes'
+    CompanyProfileView:
+      type: object
+      additionalProperties: false
+      required: [companyId, companyName, isSample, version, updatedAt, profile]
+      properties:
+        companyId:
+          $ref: '#/components/schemas/Uuid'
+        companyName:
+          type: string
+        isSample:
+          type: boolean
+          description: Siempre `true` en el MVP.
+        version:
+          type: integer
+          minimum: 1
+          description: Aumenta en 1 en cada guardado; es el valor de `ETag`.
+        updatedAt:
+          type: string
+          format: date-time
+        profile:
+          $ref: '#/components/schemas/CompanyProfile'
+
+  examples:
+    SearchPage:
+      summary: Primera página con un resultado
+      value:
+        page: 1
+        pageSize: 20
+        total: 1
+        items:
+          - portfolioId: CO1.BDOS.0000001
+            title: Desarrollo y soporte del sistema de información misional
+            entityName: Entidad territorial de ejemplo
+            modality: Licitación pública
+            basePriceCop: 480000000
+            closingAt: '2026-12-30T15:00:00.000Z'
+            isSpecialRegime: false
+            isAnalyzable: true
+            department: Antioquia
+            city: Medellín
+            analysisStatus: completado
+    ProcessDetail:
+      summary: Proceso con pliego cargado y una adenda nueva en SECOP
+      value:
+        portfolioId: CO1.BDOS.0000001
+        secopProcessId: CO1.REQ.0000001
+        reference: LP-001-2026
+        title: Desarrollo y soporte del sistema de información misional
+        description: Contratar el desarrollo evolutivo y el soporte del sistema de información misional de la entidad.
+        entityName: Entidad territorial de ejemplo
+        department: Antioquia
+        city: Medellín
+        modality: Licitación pública
+        isSpecialRegime: false
+        isAnalyzable: true
+        unspscMain: '81111500'
+        unspscAdditional: ['81111800']
+        basePriceCop: 480000000
+        status: Publicado
+        publishedAt: '2026-12-01T14:00:00.000Z'
+        closingAt: '2026-12-30T15:00:00.000Z'
+        secopUrl: https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.0000001
+        documentsSyncedAt: '2026-12-19T13:00:00.000Z'
+        documents:
+          - id: 2f3e4d5c-6b7a-4891-a2b3-c4d5e6f7a8b9
+            fileName: Adenda No. 1.pdf
+            kind: adenda
+            sizeBytes: 182340
+            uploadedAt: '2026-12-15T21:10:00.000Z'
+            downloadUrl: https://community.secop.gov.co/Public/Archive/RetrieveFile/Index?DocumentId=0000002
+          - id: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+            fileName: Pliego de condiciones definitivo.pdf
+            kind: pliego_definitivo
+            sizeBytes: 2457600
+            uploadedAt: '2026-12-05T16:00:00.000Z'
+            downloadUrl: https://community.secop.gov.co/Public/Archive/RetrieveFile/Index?DocumentId=0000001
+        pliegos:
+          - id: 5b0e8f3c-2d4a-4c1e-9f6b-7a8d9e0f1a2b
+            documentKey: pliego
+            sha256: 3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b
+            pageCount: 64
+            needsOcr: false
+            processDocumentId: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+        newDocuments:
+          - id: 2f3e4d5c-6b7a-4891-a2b3-c4d5e6f7a8b9
+            fileName: Adenda No. 1.pdf
+            kind: adenda
+            uploadedAt: '2026-12-15T21:10:00.000Z'
+            downloadUrl: https://community.secop.gov.co/Public/Archive/RetrieveFile/Index?DocumentId=0000002
+        latestAnalysis:
+          id: 7c4e2b19-5a3d-4f8e-b6c1-2d9e0a4f7b35
+          status: completado
+          completedAt: '2026-12-10T14:02:10.000Z'
+    AnalysisCompleted:
+      summary: Análisis completado, con una cita no verificada
+      value:
+        id: 7c4e2b19-5a3d-4f8e-b6c1-2d9e0a4f7b35
+        portfolioId: CO1.BDOS.0000001
+        status: completado
+        failureReason: null
+        message: null
+        promptVersion: 'extraccion-pliego@v1#3f2a9c1b'
+        model: modelo-de-ejemplo
+        pdfSha256s:
+          - 3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b
+        createdAt: '2026-12-10T14:00:00.000Z'
+        completedAt: '2026-12-10T14:02:10.000Z'
+        extraction:
+          schemaVersion: 1
+          budget:
+            totalCop: 480000000
+            citations:
+              - document: pliego
+                page: 3
+                section: '1.4'
+                quote: El presupuesto oficial del proceso es de $480.000.000 incluido IVA
+          schedule:
+            - kind: cierre
+              value: '2026-12-30T10:00:00-05:00'
+              citations:
+                - document: pliego
+                  page: 5
+                  quote: 'Cierre del proceso y plazo para presentar ofertas: 30 de diciembre de 2026 a las 10:00 a. m.'
+          requirements:
+            - id: R-01
+              type: financiero
+              description: Índice de liquidez mayor o igual a 1,5
+              rule:
+                indicator: liquidityIndex
+                comparator: '>='
+                threshold: 1.5
+                unit: ratio
+              citations:
+                - document: pliego
+                  page: 18
+                  section: 4.2.1
+                  quote: 'Índice de liquidez: mayor o igual a 1,5 veces'
+            - id: R-02
+              type: experiencia
+              description: Experiencia en las clases 811115 u 811118 por al menos el 100 % del presupuesto
+              experience:
+                unspscClasses: ['81111500', '81111800']
+                classMatch: any
+                minValue: 1
+                valueBasis: percent-budget
+                maxContracts: 3
+              citations:
+                - document: pliego
+                  page: 21
+                  section: '4.3'
+                  quote: El proponente deberá acreditar máximo tres (3) contratos cuya sumatoria sea igual o superior al 100 % del presupuesto oficial
+            - id: R-03
+              type: juridico
+              description: Certificado de existencia y representación legal
+              citations:
+                - document: pliego
+                  page: 15
+                  quote: Certificado de existencia y representación legal expedido por la Cámara de Comercio
+          scoringFactors:
+            - id: F-01
+              type: industria-nacional
+              description: Apoyo a la industria nacional
+              maxPoints: 10
+              citations:
+                - document: pliego
+                  page: 25
+                  quote: 'Apoyo a la industria nacional: hasta diez (10) puntos'
+          totalPoints:
+            value: 100
+            citations:
+              - document: pliego
+                page: 24
+                quote: El puntaje máximo de la evaluación será de cien (100) puntos
+          pluralBidders: null
+          warnings: []
+        elements:
+          - path: budget
+            verified: true
+            status: verified
+            citations:
+              - verified: true
+                citation:
+                  document: pliego
+                  page: 3
+                  section: '1.4'
+                  quote: El presupuesto oficial del proceso es de $480.000.000 incluido IVA
+            problems: []
+          - path: requirements.2
+            verified: false
+            status: unverified
+            citations:
+              - verified: false
+                reason: quote-not-found
+                citation:
+                  document: pliego
+                  page: 15
+                  quote: Certificado de existencia y representación legal expedido por la Cámara de Comercio
+            problems: []
+        warnings:
+          - La suma de los factores (10) no coincide con el puntaje total del pliego (100).
+        stale: false
+        compatibility:
+          eligibility:
+            status: por-confirmar
+            requirements:
+              - id: R-01
+                type: financiero
+                description: Índice de liquidez mayor o igual a 1,5
+                verdict: cumple
+                explanation: Su liquidez es 2,1; el pliego exige mínimo 1,5.
+                profileData: 'liquidez: 2,1'
+                citation:
+                  document: pliego
+                  page: 18
+                  section: 4.2.1
+                  quote: 'Índice de liquidez: mayor o igual a 1,5 veces'
+              - id: R-02
+                type: experiencia
+                description: Experiencia en las clases 811115 u 811118 por al menos el 100 % del presupuesto
+                verdict: cumple
+                explanation: Suma 1.450 SMMLV en 1 contrato(s); se exigen 274,14 SMMLV (100 % del presupuesto).
+                profileData: contrato 1 (811115, 811118, 1.450 SMMLV)
+                citation:
+                  document: pliego
+                  page: 21
+                  section: '4.3'
+                  quote: El proponente deberá acreditar máximo tres (3) contratos cuya sumatoria sea igual o superior al 100 % del presupuesto oficial
+              - id: R-03
+                type: juridico
+                description: Certificado de existencia y representación legal
+                verdict: no-determinable
+                explanation: La cita del pliego no se pudo verificar; revise el requisito en el documento.
+                citation:
+                  document: pliego
+                  page: 15
+                  quote: Certificado de existencia y representación legal expedido por la Cámara de Comercio
+          legalScore:
+            label: 'Parcial: no incluye precio ni calidad'
+            obtained: 10
+            max: 10
+            deduction: 0
+            factors:
+              - id: F-01
+                type: industria-nacional
+                maxPoints: 10
+                obtained: 10
+                explanation: Ofrece servicios de origen nacional.
+                norm: Ley 816 de 2003
+                citation:
+                  document: pliego
+                  page: 25
+                  quote: 'Apoyo a la industria nacional: hasta diez (10) puntos'
+          missing:
+            - text: 'No determinable: Certificado de existencia y representación legal.'
+              citation:
+                document: pliego
+                page: 15
+                quote: Certificado de existencia y representación legal expedido por la Cámara de Comercio
+          warnings: []
+    AnalysisFailed:
+      summary: Análisis fallido porque el proveedor de IA no está configurado
+      value:
+        id: 7c4e2b19-5a3d-4f8e-b6c1-2d9e0a4f7b35
+        portfolioId: CO1.BDOS.0000001
+        status: fallido
+        failureReason: ai-disabled
+        message: 'El análisis con IA no está activo en esta instalación: falta configurar el proveedor (decisión D-027 pendiente).'
+        promptVersion: null
+        model: null
+        pdfSha256s:
+          - 3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b3f2a9c1b
+        createdAt: '2026-12-10T14:00:00.000Z'
+        completedAt: '2026-12-10T14:00:01.000Z'
+        extraction: null
+        elements: []
+        warnings: []
+        stale: false
+        compatibility: null
+    SampleProfile:
+      summary: Perfil de la empresa de ejemplo (ficticia)
+      value:
+        size: pequeña
+        rup:
+          renewalDate: '2026-04-03'
+          finalityDate: '2026-04-21'
+          fiscalYear: 2025
+        financial:
+          liquidityIndex: 2.1
+          debtRatio: 0.45
+          interestCoverage: 8.5
+        organizational:
+          returnOnEquity: 0.12
+          returnOnAssets: 0.07
+        unspscClasses: ['43233200', '43232200', '81111500', '81112100', '81112200', '81111800']
+        experience:
+          - contractingParty: Entidad territorial de ejemplo
+            object: Desarrollo y soporte de un sistema de información misional
+            endDate: '2024-11-30'
+            valueSmmlv: 1450
+            unspscClasses: ['81111500', '81111800']
+          - contractingParty: Establecimiento público de ejemplo
+            object: Servicio de mesa de ayuda y mantenimiento de infraestructura tecnológica
+            endDate: '2023-12-15'
+            valueSmmlv: 980
+            unspscClasses: ['81112100', '81112200']
+        scoringAttributes:
+          womenEnterprise: false
+          disabilityEnterprise: false
+          finesLastYear: false
+          nationalOriginServices: true
+    SampleProfileView:
+      summary: Perfil de la empresa de ejemplo (ficticia), versión 3
+      value:
+        companyId: 00000000-0000-4000-8000-000000000001
+        companyName: Andina Digital Demo S.A.S. (empresa ficticia)
+        isSample: true
+        version: 3
+        updatedAt: '2026-12-19T13:45:00.000Z'
+        profile:
+          size: pequeña
+          rup:
+            renewalDate: '2026-04-03'
+            finalityDate: '2026-04-21'
+            fiscalYear: 2025
+          financial:
+            liquidityIndex: 2.1
+            debtRatio: 0.45
+            interestCoverage: 8.5
+          organizational:
+            returnOnEquity: 0.12
+            returnOnAssets: 0.07
+          unspscClasses: ['43233200', '43232200', '81111500', '81112100', '81112200', '81111800']
+          experience:
+            - contractingParty: Entidad territorial de ejemplo
+              object: Desarrollo y soporte de un sistema de información misional
+              endDate: '2024-11-30'
+              valueSmmlv: 1450
+              unspscClasses: ['81111500', '81111800']
+          scoringAttributes:
+            womenEnterprise: false
+            disabilityEnterprise: false
+            finesLastYear: false
+            nationalOriginServices: true

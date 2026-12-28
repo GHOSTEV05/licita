@@ -30,7 +30,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 - [x] **F4-T01** *(15 dic — riesgo principal)* Investigación de fuentes: conjuntos de datos de SECOP II en datos.gov.co (API Socrata/SODA), publicación OCDS, límites, frecuencia y licencias, y **cómo obtener legalmente el PDF del pliego** (si no se puede, se confirma el respaldo de carga manual), en `docs/datos/fuentes-secop.md`. CA: ejemplos reales de respuesta guardados como fixtures **redactados** (ADR-0021); campo que distingue el régimen especial (ADR-0016). ✅ 2026-12-14 — metadatos por API SODA; el PDF está detrás de un firewall antibots, así que el MVP usa carga manual (D-028 para después del MVP).
 - [x] **F1-T08** *(15–16 dic)* **SRS corto** ISO/IEC/IEEE 29148 del MVP en `docs/requisitos/SRS.md`. CA: RF/RNF con ID, verificables y con prioridad (Must/Should) según el alcance del MVP; RNF mapeados a ISO 25010; casos de uso como trazabilidad (las historias son post-MVP). dep: F1-T01 ✅ 2026-12-14 — 52 RF, 42 RNF, 7 CU.
 - [x] **F2-T02** *(16 dic)* C4 nivel 1 (contexto) y nivel 2 (contenedores) con las tecnologías elegidas (ADR-0002 a ADR-0005) en `docs/arquitectura/diagramas/`. dep: F1-T08 ✅ 2026-12-14 — índice en `docs/arquitectura/README.md`.
-- [ ] **F2-T03** *(16–17 dic)* **4 diagramas UML** en PlantUML: casos de uso, clases del dominio, secuencia del análisis de pliego y estados del proceso. dep: F1-T08
+- [x] **F2-T03** *(16–17 dic)* **4 diagramas UML** en PlantUML: casos de uso, clases del dominio, secuencia del análisis de pliego y estados del proceso. dep: F1-T08 *(2026-12-19: 5 SVG en `docs/arquitectura/diagramas/uml-*`; diferencias con el código en `uml-notas.md`, UML-01 a UML-11)*
 - [x] **F2-T05** *(17 dic)* Modelo de amenazas **STRIDE básico** con diagrama de flujo de datos en `docs/seguridad/modelo-amenazas.md`. CA: incluye la inyección de instrucciones dentro de los pliegos (prompt injection indirecta) y sus controles. dep: F2-T02 ✅ 2026-12-14 — 19 amenazas (AM-01 a AM-19), 4 de prompt injection.
 - [x] **F3-T01** *(18 dic — se empieza a programar)* Estructura del repositorio, gestor de paquetes, TypeScript estricto, lint y formato. dep: F2-T02 ✅ 2026-12-14 — npm workspaces (`apps/api`, `packages/domain`), TS estricto, ESLint y Prettier; `npm run check`.
 - [x] **F3-T02** *(18 dic)* Framework de pruebas y primeras pruebas de humo. dep: F3-T01 ✅ 2026-12-14 — Vitest 5, 14 pruebas, red externa bloqueada en las pruebas.
@@ -64,7 +64,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 - [x] **F6-T03** Búsqueda y listado de procesos. dep: F6-T01, F4-T07 *(2026-12-18: buscador en el inicio, formulario GET con filtros, 7 datos por proceso, paginación y estado vacío)*
 - [x] **F6-T04** Detalle del proceso con requisitos, fechas, presupuesto, compatibilidad, «qué te falta» y citas (fragmento + página + enlace al PDF en SECOP, ADR-0020). dep: F6-T03, F5-T07 *(2026-12-18: ficha con datos, documentos, carga del pliego, análisis con estado, habilitación, puntaje legal parcial, «qué te falta» y citas; rama feat/f6-t04-ficha, hecha por un agente y verificada integrada con las correcciones de la auditoría)*
 - [x] **F6-T06** Pruebas e2e y de accesibilidad automatizadas **básicas** de los flujos de la demo. dep: F6-T04 *(2026-12-18: 64 pruebas Playwright en escritorio y móvil, con axe WCAG 2.2 AA en cada pantalla, 320 px y cabeceras; `apps/web/e2e/demo.spec.ts` añade el recorrido completo búsqueda → ficha → carga → análisis → resultado → perfil y su versión solo con teclado, WCAG 2.1.1; corren en el CI)*
-- [ ] **F9-T02** README con capturas, diagrama C4, cómo ejecutar la demo y resultados del mini conjunto dorado. dep: F6-T04
+- [ ] **F9-T02** README con capturas, diagrama C4, cómo ejecutar la demo y resultados del mini conjunto dorado. dep: F6-T04 [BLOQUEADA por D-033]
 - [ ] **F9-T03** *(8–9 ene)* Guion de demo y video corto. dep: F6-T04
 - 10 de enero: margen para imprevistos.
 
@@ -90,7 +90,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 - [x] **F2-T07** OWASP Top 10 for LLM completo: riesgos y controles (prompt injection indirecta en pliegos, aislamiento de tenants) en `docs/seguridad/owasp-llm-top10.md`. dep: F2-T05 *(2026-12-18)*
 - [x] **F2-T08** Gestión de riesgos de IA (referencia ISO/IEC 42001 + NIST AI RMF: gobernar, mapear, medir, gestionar) en `docs/ia/gestion-riesgos-ia.md`. dep: F2-T07 *(2026-12-19: funciones GOBERNAR, MAPEAR, MEDIR y GESTIONAR; registro RIA-01 a RIA-12; métricas con umbrales; respuesta a incidentes; correspondencia con el Anexo A de ISO/IEC 42001)*
 - [x] **F2-T09** Estrategia de pruebas ISO/IEC/IEEE 29119 en `docs/calidad/estrategia-pruebas.md`. dep: F2-T04 *(2026-12-19: riesgos de producto RP-01 a RP-10, niveles, técnicas de 29119-4, entornos y datos, criterios de salida, métricas, protocolo de evals y brechas)*
-- [ ] **F2-T10** Contrato API OpenAPI 3.1 en `docs/api/openapi.yaml` (puede generarse desde los esquemas de Fastify). dep: F2-T03
+- [x] **F2-T10** Contrato API OpenAPI 3.1 en `docs/api/openapi.yaml` (puede generarse desde los esquemas de Fastify). dep: F2-T03 *(2026-12-20: escrito a mano, porque las rutas validan con Zod y no declaran esquemas de Fastify; `redocly lint` sin errores; diferencias API-01 a API-15 en `docs/api/README.md`)*
 - [ ] **F2-T11** arc42 secciones 6-12, C4 nivel 3 y diagrama de despliegue. dep: F2-T02
 
 ## Infraestructura e ingesta
@@ -124,7 +124,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 
 - [ ] **F8-T01** Observabilidad de la app (logs estructurados, métricas, trazas). dep: F3-T07
 - [ ] **F8-T02** Observabilidad LLM con Langfuse (ADR-0010, ADR-0018). dep: F5-T06
-- [ ] **F8-T03** Despliegue a producción con CD, backups y recuperación. dep: F3-T07, F7-T06
+- [ ] **F8-T03** Despliegue a producción con CD, backups y recuperación. dep: F3-T07, F7-T06 [BLOQUEADA por D-033]
 - [ ] **F8-T04** Pruebas de carga y de seguridad (DAST) + cierre de la matriz ASVS L2. dep: F8-T03
 - [ ] **F8-T05** Runbooks y gestión de incidentes en `docs/operacion/`. dep: F8-T03
 - [ ] **F8-T06** Programa de cumplimiento Ley 1581: manual interno, inventario de bases de datos y encargados, contratos de transmisión, evaluación de RNBD y revisión anual (LEG-12, LEG-15, LEG-16). dep: F7-T05

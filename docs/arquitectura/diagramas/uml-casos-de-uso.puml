@@ -1,0 +1,162 @@
+@startuml uml-casos-de-uso
+' UML 2.5.1 — Diagrama de casos de uso de Licita (F2-T03).
+' Fecha: 2026-12-19. Fuente: SRS §4 (CU-01 a CU-07, actores) y §3.1 (RF), código integrado de apps/api/src y
+' apps/web/src (rutas, servicios y server actions), ADR-0012, ADR-0022, ADR-0027, ADR-0031 y PLAN.md (tareas post-MVP).
+' Los casos con el estereotipo «futuro» son diseño aceptado o planeado sin código todavía (ver uml-notas.md).
+' Descrito en docs/arquitectura/diagramas/uml-notas.md.
+
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+skinparam actorStyle default
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #1F3A5F
+  FontColor #1F3A5F
+  BackgroundColor<<futuro>> #F2F2F2
+  BorderColor<<futuro>> #8A8A8A
+  FontColor<<futuro>> #555555
+}
+skinparam actor {
+  BorderColor #1F3A5F
+  BackgroundColor #FFFFFF
+  BorderColor<<futuro>> #8A8A8A
+}
+skinparam note {
+  BackgroundColor #FFFBE6
+  BorderColor #B8A14A
+}
+
+title Licita — Casos de uso (UML 2.5.1, MVP 10-ene y post-MVP)
+
+actor "Usuario\n(gerente o analista comercial\nde una pyme)" as usuario
+actor "Consultor de licitaciones" as consultor
+actor "Operador\n(Santiago)" as operador
+
+actor "API SODA\n(datos.gov.co)" as soda <<sistema>>
+actor "LLM\n(vía LlmClient;\nFakeLlmClient por defecto)" as llm <<sistema>>
+actor "Portal SECOP II\n(solo enlaces que abre\nel navegador)" as portal <<sistema>>
+actor "Servicio de correo\ntransaccional [ADR-0022]" as correo <<futuro>>
+actor "Pasarela de pagos\n[ADR-0008]" as pasarela <<futuro>>
+
+consultor --|> usuario
+
+rectangle "Licita" {
+
+  usecase "CU-01 Actualizar procesos\n(RF-001 a RF-007, RF-049)" as CU01
+  usecase "CU-02 Buscar procesos\n(RF-008 a RF-011)" as CU02
+
+  usecase CU03 as "CU-03 Consultar la ficha
+(RF-012 a RF-016)
+--
+puntos de extensión:
+sincronización vencida"
+
+  usecase "Sincronizar la lista de\ndocumentos del proceso\n(RF-013; syncProcessDocuments)" as UCSYNC
+
+  usecase "CU-04 Cargar el pliego\no una adenda\n(RF-017 a RF-021)" as CU04
+  usecase "Validar el PDF y extraer\nel texto por página\n(RF-018, RF-020; PdfReader)" as UCREAD
+
+  usecase CU05 as "CU-05 Analizar el pliego
+(RF-022 a RF-033, RF-050)
+--
+puntos de extensión:
+análisis igual ya completado"
+
+  usecase "Reutilizar el análisis\nexistente (RNF-010, SEC-109)" as UCREUSE
+  usecase "Validar la salida con el\nesquema, con un reintento\n(RF-028)" as UCSCHEMA
+  usecase "Verificar citas y anclar\nvalores en el pliego\n(RF-027; verifyCitation,\ngroundingIssues)" as UCCITE
+
+  usecase CU06 as "CU-06 Editar el perfil
+de la empresa de ejemplo
+(RF-034 a RF-038)
+--
+puntos de extensión:
+restaurar"
+
+  usecase "Restaurar los valores\nde ejemplo (RF-037)" as UCRESTORE
+
+  usecase "CU-07 Ver compatibilidad\ny «qué te falta»\n(RF-039 a RF-048)" as CU07
+  usecase "Calcular la compatibilidad\ndeterminista con el perfil actual\n(RF-040, RF-045;\ncomputeCompatibility)" as UCCOMPAT
+
+  rectangle "Post-MVP (diseño aceptado o planeado, sin código)" {
+    usecase "Registrarse e iniciar sesión\n(F3-T06, F6-T07)" as F01 <<futuro>>
+    usecase "Gestionar las empresas\ny los miembros de la cuenta\n(ADR-0027, F7-T01)" as F02 <<futuro>>
+    usecase "Configurar y recibir alertas\nde oportunidades\n(F5-T10, F6-T05)" as F03 <<futuro>>
+    usecase "Suscribirse a un plan\n(F7-T01, F7-T02)" as F04 <<futuro>>
+  }
+}
+
+' --- Actores principales
+operador -- CU01
+usuario -- CU02
+usuario -- CU03
+usuario -- CU04
+usuario -- CU05
+usuario -- CU06
+usuario -- CU07
+
+' --- Actores secundarios
+CU01 -- soda
+UCSYNC -- soda
+CU05 -- llm
+CU03 -- portal
+CU07 -- portal
+
+' --- Inclusiones (comportamiento obligatorio del caso base)
+CU04 ..> UCREAD : <<include>>
+CU05 ..> UCSCHEMA : <<include>>
+CU05 ..> UCCITE : <<include>>
+CU07 ..> UCCOMPAT : <<include>>
+
+' --- Extensiones (comportamiento condicional en un punto de extensión)
+UCSYNC ..> CU03 : <<extend>>
+UCREUSE ..> CU05 : <<extend>>
+UCRESTORE ..> CU06 : <<extend>>
+
+' --- Post-MVP
+usuario -- F01
+consultor -- F02
+usuario -- F03
+F03 -- correo
+usuario -- F04
+F04 -- pasarela
+
+note right of UCSYNC
+  Condición del «extend»: la sincronización
+  está vencida (documentsSyncedAt): nunca se
+  intentó, o el último intento tiene más de
+  10 min sin documentos o más de 6 h con
+  documentos (para ver adendas nuevas).
+  Una sola a la vez por proceso (SEC-106).
+end note
+
+note right of UCREUSE
+  Condición del «extend»: existe un análisis
+  «completado» del proceso con las mismas
+  huellas SHA-256 y la misma versión del
+  prompt. Responde 200 con «reused».
+end note
+
+note bottom of CU05
+  Precondiciones: hay un pliego cargado (CU-04)
+  y la modalidad es analizable (ADR-0012).
+  Rechazos: límite diario (429) o análisis
+  ya en curso (202 con el mismo id).
+end note
+
+note bottom of UCCOMPAT
+  Determinista y sin LLM. Solo cuentan los
+  elementos «verified». Se calcula en cada
+  lectura del análisis: editar el perfil (CU-06)
+  cambia el resultado sin volver a extraer.
+end note
+
+note top of usuario
+  MVP: sin inicio de sesión, en localhost,
+  con una sola empresa de ejemplo
+  (SRS S-01 y S-04; ADR-0027).
+end note
+
+@enduml
