@@ -282,7 +282,7 @@ Contrato provisional hasta el OpenAPI 3.1 de F2-T10. Todas las rutas pasan por l
 
 | Tabla | Contenido | Ámbito | Fuente |
 |---|---|---|---|
-| `processes` | Proceso normalizado de SECOP, marcas `is_special_regime`, `is_analyzable`, `is_it_sector`, `raw` con solo columnas de la lista blanca | Público compartido | [ocds-mapeo.md §2](../datos/ocds-mapeo.md#2-procesos-conjunto-p6dx-8zbt--tabla-processes) |
+| `processes` | Proceso normalizado de SECOP, marcas `is_special_regime`, `is_analyzable`, `is_it_sector`, `possibly_out_of_sector` (RF-006), `raw` con solo columnas de la lista blanca | Público compartido | [ocds-mapeo.md §2](../datos/ocds-mapeo.md#2-procesos-conjunto-p6dx-8zbt--tabla-processes) |
 | `process_documents` | Documentos listados en SECOP con tipo inferido y URL de descarga (solo para enlazar) | Público compartido | [ocds-mapeo.md §3](../datos/ocds-mapeo.md) |
 | `companies` | Empresa y perfil (JSONB validado con `companyProfileSchema`), `profile_version`, `is_sample` | Cliente (hoy solo la de ejemplo) | `infra/db/schema.ts` |
 | `pliego_files` | Huella, tamaño, páginas, `needs_ocr`, **texto por página** y secciones; único por (proceso, huella) y (proceso, clave) | Por proceso (SA-02) | `infra/db/schema.ts` |
@@ -334,6 +334,7 @@ Sin E/S, sin reloj implícito y sin SDK: cada función recibe todo lo que necesi
 | `compatibility.ts` | Veredicto por requisito, habilitación separada del puntaje legal parcial, resta por multas, «qué te falta» ordenado, avisos (régimen especial, firmeza del RUP); solo usa elementos `verified` | `computeCompatibility(CompatibilityInput) → CompatibilityResult`, `SMMLV_BY_YEAR` | `AnalysisService.get` |
 | `secop-process.ts` | Normalización de registros SODA: centinelas a nulo, fechas en hora de Colombia, presupuesto, régimen especial, modalidad analizable, tipo de documento por nombre | `normalizeSecopProcess`, `normalizeSecopDocument`, `isAnalyzableModality`, `isSpecialRegimeModality`, `documentKind` | Ingesta |
 | `unspsc.ts` | Código UNSPSC de 8 dígitos y filtro del sector TI (segmento 43 y familias 8111 y 8116, 🟡) | `parseUnspscCode`, `isItSector`, `IT_SEGMENTS`, `IT_FAMILIES_81` | Normalización, consultas SODA |
+| `sector-keywords.ts` | Revisión del objeto por palabras clave de TI (RF-006, 🟡 lista inicial): marca «posiblemente fuera del sector» | `isPossiblyOutOfSector`, `mentionsItKeyword`, `IT_KEYWORD_STEMS`, `IT_SHORT_WORDS` | Normalización |
 | `pliego-text.ts` | Tipos de página y sección; detección de PDF sin capa de texto | `needsOcr`, `detectSections`, `OCR_THRESHOLDS` | `PdfjsReader`, `PliegoAnalyzer` |
 | `demo.ts` | Identificador fijo de la empresa de ejemplo | `SAMPLE_COMPANY_ID` | Servidor de la API, web |
 
@@ -382,7 +383,7 @@ Se dejan anotadas para corregirlas en una tarea aparte. No se editan aquí porqu
 | SA-02 | Hoy los pliegos cargados y sus análisis se asocian al **proceso**, no a la empresa que los cargó. Con varias cuentas, un PDF subido por un cliente podría alimentar el análisis que ve otro, y un PDF alterado contaminaría a todos (riesgo de integridad, AM-01 y AM-17). Compartir ahorra costo; aislar protege. **Es una decisión de diseño multi-tenant que se debe registrar** junto con 🔴 D-026 antes de F3-T06 | Modelo de datos de `pliego_files` y `analyses`; caché compartida o por tenant | Santiago, al registrar la decisión |
 | SA-03 | El texto por página del pliego se guarda en la base (`pliego_files.pages`) para verificar citas sin releer el PDF; puede contener nombres de funcionarios | Retención y Ley 1581 (ADR-0019, LEG-20) | Revisión legal (F7-T06) |
 | SA-04 | La caché de análisis en memoria se pierde al reiniciar; el resultado sí queda en `analyses`, pero volver a analizar el mismo pliego tras un reinicio vuelve a llamar al LLM | Costo con la API real | F5-T09 o la tarea que active D-027 |
-| SA-05 | El límite diario se calcula como **ventana móvil de 24 horas** y el límite por empresa y el global se aplican al mismo total (hay una sola empresa). RNF-008 pide el día calendario en `America/Bogota` y límites separados | Diferencia con RNF-008 | Ajustar en F5-T09 o actualizar el RNF |
+| SA-05 | ✅ Resuelto (DV-04): el límite diario se cuenta por día de calendario en `America/Bogota`, y el de la empresa (`analyses.company_id`, 🟡 sin llave foránea hasta F3-T06) y el global tienen cada uno su conteo | — | — |
 | SA-06 | RNF-009 (costo estimado por análisis con tabla de precios configurable) aún no está: se guarda el uso de tokens, no el costo | Medición de costo | F5-T09 |
 | SA-07 | ✅ Resuelto por [ADR-0032](../decisiones/adr/0032-cola-postgresql-con-trabajador.md): cola en PostgreSQL con trabajador separado (graphile-worker 🟡, implementado en F3-T07). Falta su servicio en la vista de despliegue (F2-T11) y en los contenedores (F3-T07) | Escalabilidad y recuperación ante reinicios | Santiago, en F2-T11 |
 | SA-08 | La ingesta trae por defecto los **últimos 30 días** (`cli/ingest.ts`), mientras RF-001 fija una ventana 🟡 de 60 días | Diferencia con el SRS; se puede pasar `--since` | Alinear el valor por defecto o el RF |

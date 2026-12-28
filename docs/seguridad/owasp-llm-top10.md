@@ -104,7 +104,7 @@ PDF del pliego (no confiable) ──► pdf.js en worker ──► texto por pá
 | SDK oficial `@anthropic-ai/sdk` y `pdfjs-dist` fijados por el lockfile; `npm ci`, `npm audit --audit-level=high` y Dependabot semanal | `apps/api/package.json`, `.github/workflows/ci.yml`, `.github/dependabot.yml` |
 | Proveedor encapsulado en `LlmClient`: cambiar de modelo o proveedor no toca el dominio | `apps/api/src/ai/llm-client.ts`, `create-llm-client.ts` |
 | Ningún nombre de modelo en el código: `LLM_MODEL_ANALYSIS` es obligatoria con el proveedor real | `apps/api/src/config.ts` |
-| Se guarda el modelo que **respondió** (`response.model`) con cada análisis, para trazabilidad | `claude-llm-client.ts`, columna `model` en `apps/api/src/infra/db/schema.ts` |
+| Se guarda el modelo que **respondió** (`response.model`) con cada análisis, para trazabilidad, y el **configurado** al pedirlo, que es el que decide si se reutiliza (SEC-117) | `claude-llm-client.ts`, columnas `model` y `requested_model` en `apps/api/src/infra/db/schema.ts` |
 | pdf.js aislado en un worker con plazo y límites de memoria (AM-06) | `apps/api/src/infra/pdf/pdfjs-reader.ts` |
 | Conjunto dorado real en almacenamiento privado; fixtures redactados y verificados en el CI | ADR-0021, `npm run verify:fixtures` |
 

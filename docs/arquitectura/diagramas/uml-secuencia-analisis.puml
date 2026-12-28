@@ -107,7 +107,7 @@ alt el proceso no existe, no es analizable (ADR-0012) o no tiene pliego
   svc --> rutas : not-found | not-analyzable | no-pliego
   rutas --> web : 404 o 409
 else hay pliego
-  svc -> db : SELECT análisis completado del proceso con las\nmismas huellas y la misma promptVersion
+  svc -> db : SELECT análisis completado del proceso con las\nmismas huellas, la misma promptVersion y el mismo\nrequestedModel (el configurado, SEC-117)
   alt ya existe (SEC-109)
     svc --> rutas : {kind: existing, id, status: completado}
     rutas --> web : 200 {reused: true}
@@ -117,7 +117,7 @@ else hay pliego
     alt ya hay uno en curso
       svc --> rutas : {kind: already-running, id, status}
       rutas --> web : 202 con el mismo id
-    else límite diario alcanzado (ventana móvil de 24 h; no cuentan los servidos desde la caché)
+    else límite diario de la empresa o global alcanzado (día de calendario en America/Bogota; no cuentan los servidos desde la caché)
       svc --> rutas : {kind: limit-reached}
       rutas --> web : 429 LIMIT_REACHED
     else se puede iniciar
@@ -203,7 +203,7 @@ else salida válida
   end
   analyzer -> dominio : legalFactorWarnings(extraction, modality) (RF-029)
   analyzer --> svc : {status: completed, extraction, elements, warnings,\nmodel, promptVersion, schemaVersion, usage, fromCache}
-  svc -> db : UPDATE completado, extraction, elements, warnings,\nmodel, promptVersion, usage, fromCache, completedAt
+  svc -> db : UPDATE completado, extraction, elements, warnings,\nrequestedModel, model, promptVersion, usage, fromCache, completedAt
 end
 
 note over svc, db

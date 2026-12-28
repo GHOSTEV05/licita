@@ -11,13 +11,18 @@ export class FakeLlmClient implements LlmClient {
   readonly model: string;
   readonly calls: StructuredRequest<unknown>[] = [];
   readonly #responder: FakeResponder;
+  readonly #respondedModel: string;
 
   /**
    * @param responder función que recibe la petición y devuelve la salida (sin validar); o una lista de
    *   salidas que se entregan en orden.
+   * @param model modelo configurado.
+   * @param respondedModel modelo que «devuelve la API»; por defecto el configurado. Sirve para probar un alias,
+   *   que el proveedor responde con otro id (SEC-117).
    */
-  constructor(responder: FakeResponder | unknown[], model = "fake-model") {
+  constructor(responder: FakeResponder | unknown[], model = "fake-model", respondedModel = model) {
     this.model = model;
+    this.#respondedModel = respondedModel;
     if (Array.isArray(responder)) {
       const queue = [...responder];
       this.#responder = () => {
@@ -40,7 +45,7 @@ export class FakeLlmClient implements LlmClient {
         cacheReadInputTokens: 0,
         cacheCreationInputTokens: 0,
       };
-      return Promise.resolve({ output: parsed.data, model: this.model, usage });
+      return Promise.resolve({ output: parsed.data, model: this.#respondedModel, usage });
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)));
     }

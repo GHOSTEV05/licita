@@ -15,11 +15,16 @@ import { processDocuments, processes } from "../db/schema.ts";
 import { documentsOfProcess, itProcessesSince } from "./secop-datasets.ts";
 import type { SodaClient } from "./soda-client.ts";
 
+/** Resumen de la ingesta (RF-007): leídos, nuevos, actualizados, descartados y errores. */
 export interface IngestionReport {
-  /** Filas recibidas de SODA. */
+  /** Filas recibidas (leídas) de SODA. */
   readonly received: number;
-  /** Procesos de TI guardados o actualizados. */
+  /** Procesos de TI guardados: nuevos más actualizados. */
   readonly saved: number;
+  /** Procesos que no estaban guardados. */
+  readonly inserted: number;
+  /** Procesos que ya estaban y se actualizaron. */
+  readonly updated: number;
   /** Filas descartadas: incompletas o fuera del sector TI. */
   readonly discarded: number;
   /** Filas que fallaron al guardarse; no detienen la ingesta (SEC-105). */
@@ -43,6 +48,7 @@ function processFields(p: NormalizedProcess, raw: Readonly<Record<string, unknow
     unspscMain: p.unspscMain,
     unspscAdditional: [...p.unspscAdditional],
     isItSector: p.isItSector,
+    possiblyOutOfSector: p.possiblyOutOfSector,
     basePriceCop: p.basePriceCop === null ? null : String(p.basePriceCop),
     phase: p.phase,
     status: p.status,
@@ -55,12 +61,15 @@ function processFields(p: NormalizedProcess, raw: Readonly<Record<string, unknow
   };
 }
 
-/** Guarda o actualiza un proceso normalizado. Devuelve `true` si escribió (la fila no era más vieja). */
+/** Resultado de un *upsert*: fila nueva, fila actualizada o fila ignorada por ser más vieja que la guardada. */
+export type UpsertOutcome = "inserted" | "updated" | "stale";
+
+/** Guarda o actualiza un proceso normalizado. */
 export async function upsertProcess(
   db: Database,
   process: NormalizedProcess,
   raw: Readonly<Record<string, unknown>>,
-): Promise<boolean> {
+): Promise<UpsertOutcome> {
   const updatable = processFields(process, raw);
   const values = { portfolioId: process.portfolioId, ...updatable };
   const rows = await db
@@ -71,8 +80,11 @@ export async function upsertProcess(
       set: { ...updatable, updatedAt: new Date() },
       setWhere: sql`${processes.lastPublishedAt} is null or excluded.last_published_at is null or excluded.last_published_at >= ${processes.lastPublishedAt}`,
     })
-    .returning({ id: processes.id });
-  return rows.length > 0;
+    // `xmax = 0` solo en la versión de fila recién insertada: distingue nuevo de actualizado (RF-007).
+    .returning({ inserted: sql<boolean>`(xmax = 0)` });
+  const [row] = rows;
+  if (!row) return "stale";
+  return row.inserted ? "inserted" : "updated";
 }
 
 /** Ingesta los procesos de TI publicados o actualizados desde `since`. */
@@ -87,7 +99,8 @@ export async function ingestProcesses(
   },
 ): Promise<IngestionReport> {
   let received = 0;
-  let saved = 0;
+  let inserted = 0;
+  let updated = 0;
   let discarded = 0;
   let failed = 0;
   for await (const row of itProcessesSince(client, options.since, options.maxRows)) {
@@ -99,13 +112,15 @@ export async function ingestProcesses(
     }
     // Una fila que la base rechaza no debe bloquear la ingesta de todas las siguientes (SEC-105).
     try {
-      if (await upsertProcess(db, process, row)) saved++;
+      const outcome = await upsertProcess(db, process, row);
+      if (outcome === "inserted") inserted++;
+      else if (outcome === "updated") updated++;
     } catch (error) {
       failed++;
       options.onRowError?.(process.portfolioId, error);
     }
   }
-  return { received, saved, discarded, failed };
+  return { received, saved: inserted + updated, inserted, updated, discarded, failed };
 }
 
 /** Sincroniza la lista de documentos de un proceso desde SODA. Devuelve cuántos documentos quedaron guardados. */
