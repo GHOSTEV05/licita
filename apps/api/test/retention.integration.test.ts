@@ -3,12 +3,17 @@
  * aceptación: al vencer el tope se borran el PDF, sus filas y el archivo del almacén). Solo corre con
  * TEST_DATABASE_URL «_test».
  */
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { LocalPdfStore } from "../src/documents/pdf-store.ts";
+import { InMemoryAnalysisCache } from "../src/ai/analysis-cache.ts";
+import { FakeLlmClient } from "../src/ai/fake-llm-client.ts";
+import { PliegoAnalyzer } from "../src/ai/pliego-analyzer.ts";
+import { AnalysisService } from "../src/analysis/analysis-service.ts";
+import { buildApp } from "../src/app.ts";
+import { LocalPdfStore, PdfStoreUnavailableError } from "../src/documents/pdf-store.ts";
 import { openDatabase } from "../src/infra/db/client.ts";
 import type { DatabaseHandle } from "../src/infra/db/client.ts";
 import { runMigrations } from "../src/infra/db/migrate.ts";
@@ -26,6 +31,10 @@ const CURRENT = sha("d");
 const ACTIVE = sha("e");
 const NO_CLOSING = sha("f");
 const MISSING = sha("9");
+const ORPHAN_OLD = sha("1");
+const ORPHAN_RECENT = sha("2");
+const POLICY = { pliegoRetentionMonths: 12, staleAnalysisRetentionDays: 30, orphanGraceHours: 24 };
+const HOUR_MS = 3_600_000;
 
 describe.skipIf(!isTestDatabase)("retención de pliegos y análisis (integración, F8-T07)", () => {
   let handle: DatabaseHandle;
@@ -42,7 +51,7 @@ describe.skipIf(!isTestDatabase)("retención de pliegos y análisis (integració
     service = new RetentionService({
       db: handle.db,
       store,
-      policy: { pliegoRetentionMonths: 12, staleAnalysisRetentionDays: 30 },
+      policy: POLICY,
       now: () => NOW,
     });
   });
@@ -168,6 +177,9 @@ describe.skipIf(!isTestDatabase)("retención de pliegos y análisis (integració
       expiredAnalyses: 1,
       staleAnalyses: 1,
       storedPdfsRemoved: 0,
+      storedPdfsAbsent: 0,
+      orphanPdfsRemoved: 0,
+      storedPdfErrors: 0,
     });
     expect(await filesOf(expired)).toHaveLength(2);
     expect(await analysesOf(withStale)).toHaveLength(3);
@@ -183,8 +195,11 @@ describe.skipIf(!isTestDatabase)("retención de pliegos y análisis (integració
       pliegoFiles: 3,
       expiredAnalyses: 1,
       staleAnalyses: 1,
-      // NO_CLOSING borrado y MISSING, que ya no estaba; SHARED lo usa otro proceso.
-      storedPdfsRemoved: 2,
+      // NO_CLOSING borrado y MISSING, que ya no estaba (RET-04: se cuentan aparte); SHARED lo usa otro proceso.
+      storedPdfsRemoved: 1,
+      storedPdfsAbsent: 1,
+      orphanPdfsRemoved: 0,
+      storedPdfErrors: 0,
     });
 
     // Proceso vencido: sin PDF, texto por página ni análisis; quedan el proceso y la lista de SECOP.
@@ -220,6 +235,8 @@ describe.skipIf(!isTestDatabase)("retención de pliegos y análisis (integració
       pliegoFiles: 0,
       staleAnalyses: 0,
       storedPdfsRemoved: 0,
+      storedPdfsAbsent: 0,
+      orphanPdfsRemoved: 0,
     });
   });
 
@@ -227,5 +244,120 @@ describe.skipIf(!isTestDatabase)("retención de pliegos y análisis (integració
     await handle.db.delete(pliegoFiles).where(eq(pliegoFiles.processId, sharing));
     await service.run();
     expect(stored(SHARED)).toBe(false);
+  });
+
+  const touch = (sha256: string, ageMs: number) => {
+    const time = new Date(NOW.getTime() - ageMs);
+    utimesSync(store.pathFor(sha256), time, time);
+  };
+
+  it("concilia los huérfanos: borra el viejo sin fila, no el reciente ni el que tiene fila (RET-01)", async () => {
+    await store.save(ORPHAN_OLD, new Uint8Array([5]));
+    await store.save(ORPHAN_RECENT, new Uint8Array([6]));
+    touch(ORPHAN_OLD, 25 * HOUR_MS);
+    touch(ORPHAN_RECENT, 23 * HOUR_MS);
+    touch(CURRENT, 1000 * HOUR_MS);
+    // Un nombre que no es una huella no se toca.
+    writeFileSync(join(storeDir, "notas.txt"), "x");
+
+    expect((await service.run({ dryRun: true })).orphanPdfsRemoved).toBe(0);
+    expect(stored(ORPHAN_OLD)).toBe(true);
+
+    const report = await service.run();
+    expect(report).toMatchObject({ orphanPdfsRemoved: 1, storedPdfErrors: 0 });
+    expect(stored(ORPHAN_OLD)).toBe(false);
+    expect(stored(ORPHAN_RECENT)).toBe(true);
+    expect(stored(CURRENT)).toBe(true);
+    expect(existsSync(join(storeDir, "notas.txt"))).toBe(true);
+  });
+
+  it("libera los archivos de cada proceso tras su commit; un error se cuenta y lo recoge la conciliación (RET-01)", async () => {
+    const failing = new RetentionService({
+      db: handle.db,
+      store: {
+        save: (sha256, bytes) => store.save(sha256, bytes),
+        assertWritable: () => store.assertWritable(),
+        list: () => store.list(),
+        remove: (sha256) =>
+          sha256 === NO_CLOSING ? Promise.reject(new Error("disco")) : store.remove(sha256),
+      },
+      policy: POLICY,
+      now: () => NOW,
+    });
+    // El archivo es «viejo» respecto de NOW: la conciliación lo puede borrar.
+    touch(NO_CLOSING, 1000 * HOUR_MS);
+    const report = await failing.run();
+    // Las filas se borraron igual y la pasada siguió con los demás procesos.
+    expect(report).toMatchObject({ expiredProcesses: 2, storedPdfErrors: 2, storedPdfsAbsent: 1 });
+    expect(await filesOf(noClosing)).toEqual([]);
+    expect(stored(NO_CLOSING)).toBe(true);
+
+    // La siguiente pasada, con el almacén sano, lo borra como huérfano.
+    expect(await service.run()).toMatchObject({ orphanPdfsRemoved: 1, storedPdfErrors: 0 });
+    expect(stored(NO_CLOSING)).toBe(false);
+  });
+
+  it("aborta sin borrar filas si el almacén no existe o no se puede escribir (RET-04)", async () => {
+    const broken = new RetentionService({
+      db: handle.db,
+      store: new LocalPdfStore(join(storeDir, "no-existe")),
+      policy: POLICY,
+      now: () => NOW,
+    });
+    await expect(broken.run()).rejects.toBeInstanceOf(PdfStoreUnavailableError);
+    expect(await filesOf(expired)).toHaveLength(2);
+    expect(await filesOf(noClosing)).toHaveLength(1);
+    // La simulación no necesita escribir.
+    expect((await broken.run({ dryRun: true })).expiredProcesses).toBe(2);
+  });
+
+  it("aplica el tope absoluto a un proceso con cierre en el futuro lejano (RET-03)", async () => {
+    const farFuture = await addProcess(6, "2099-01-01T00:00:00Z");
+    // Última actividad hace más de 24 meses: vence aunque el cierre sea en 2099.
+    await addFile(farFuture, "pliego", ORPHAN_OLD, "2025-05-31T00:00:00Z");
+    const recent = await addProcess(7, "2099-01-01T00:00:00Z");
+    await addFile(recent, "pliego", ORPHAN_RECENT, "2025-06-02T00:00:00Z");
+    await service.run();
+    expect(await filesOf(farFuture)).toEqual([]);
+    expect(await filesOf(recent)).toHaveLength(1);
+  });
+
+  it("no inicia el análisis de un proceso que cerró antes del tope de retención (RET-02)", async () => {
+    const analysisService = new AnalysisService({
+      db: handle.db,
+      analyzer: new PliegoAnalyzer({ llm: new FakeLlmClient([]), cache: new InMemoryAnalysisCache() }),
+      aiEnabled: false,
+      limits: { perCompanyPerDay: 10, globalPerDay: 100 },
+      pliegoRetentionMonths: 12,
+      now: () => NOW,
+      profile: () => Promise.resolve(null),
+    });
+    const app = buildApp({ analysisService });
+    try {
+      // El proceso 1 cerró el 2026-05-01: más de 12 meses antes de NOW.
+      const response = await app.inject({
+        method: "POST",
+        url: "/processes/CO1.BDOS.7770001/analyses",
+        headers: { "content-type": "application/json" },
+        payload: {},
+      });
+      expect(response.statusCode).toBe(409);
+      expect(response.json()).toMatchObject({ error: "RETENTION_EXPIRED" });
+      expect(await analysesOf(expired)).toHaveLength(1);
+      // Un proceso vigente sí se analiza (aquí falla enseguida porque la IA está apagada).
+      expect(
+        (
+          await app.inject({
+            method: "POST",
+            url: "/processes/CO1.BDOS.7770003/analyses",
+            headers: { "content-type": "application/json" },
+            payload: {},
+          })
+        ).statusCode,
+      ).toBe(202);
+      await Promise.all(analysisService.running.values());
+    } finally {
+      await app.close();
+    }
   });
 });

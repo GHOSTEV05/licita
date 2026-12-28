@@ -15,6 +15,10 @@ const LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "::1"];
 const HOSTNAME =
   /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
 
+// Cinco campos separados por espacios o tabuladores en una sola línea (RET-08: `\s` aceptaba saltos de línea, que
+// graphile-worker leería como otra línea del crontab).
+const CRONTAB_5_FIELDS = /^(\S+[ \t]+){4}\S+$/;
+
 const intFromEnv = (min: number) => z.coerce.number().int().min(min);
 // Vacío cuenta como ausente: `.env.example` y docker-compose.yml dejan estas variables en blanco.
 const optionalText = z
@@ -72,6 +76,10 @@ const EnvSchema = z
     // Ejecución del análisis (ADR-0032). 🟡 PROVISIONAL: «in-process» por defecto para la demo local (un solo
     // proceso); «queue» encola en PostgreSQL y lo ejecuta el trabajador (`npm run worker`).
     ANALYSIS_EXECUTION: z.enum(["in-process", "queue"]).default("in-process"),
+    // 🟡 PROVISIONAL: plazo de un análisis en minutos (SEC-118). Al vencer se aborta la llamada al LLM y el análisis
+    // falla con `provider-error`. Máximo 40: debe quedar por debajo de los 45 min tras los que la recuperación da
+    // por perdido un análisis «en-proceso» (`DEFAULT_STUCK_AFTER_MS`), para no marcar uno que aún corre.
+    ANALYSIS_TIMEOUT_MINUTES: intFromEnv(1).max(40).default(20),
     // 🟡 PROVISIONAL: trabajos simultáneos del trabajador (bajo: limita costo y carga sobre PostgreSQL).
     WORKER_CONCURRENCY: intFromEnv(1).max(8).default(2),
     // 🟡 PROVISIONAL: ingesta incremental cada 6 horas (formato crontab de 5 campos); «off» la desactiva.
@@ -79,7 +87,7 @@ const EnvSchema = z
       .string()
       .trim()
       .default("0 */6 * * *")
-      .refine((value) => value === "off" || /^(\S+\s+){4}\S+$/.test(value), {
+      .refine((value) => value === "off" || CRONTAB_5_FIELDS.test(value), {
         error: "debe ser una expresión crontab de 5 campos o «off»",
       }),
 
@@ -89,7 +97,7 @@ const EnvSchema = z
       .string()
       .trim()
       .default("0 8 * * *")
-      .refine((value) => value === "off" || /^(\S+\s+){4}\S+$/.test(value), {
+      .refine((value) => value === "off" || CRONTAB_5_FIELDS.test(value), {
         error: "debe ser una expresión crontab de 5 campos o «off»",
       }),
 
@@ -98,6 +106,12 @@ const EnvSchema = z
     // texto y sus análisis, y días que se guarda un análisis desactualizado.
     PLIEGO_RETENTION_MONTHS: intFromEnv(1).max(120).default(12),
     STALE_ANALYSIS_RETENTION_DAYS: intFromEnv(1).max(3650).default(30),
+    // 🟡 PROVISIONAL (RET-01): horas desde la última modificación antes de borrar un PDF del almacén que ya no tiene
+    // fila (huérfano); cubre de sobra una carga en curso.
+    RETENTION_ORPHAN_GRACE_HOURS: intFromEnv(1).max(720).default(24),
+    // 🟡 PROVISIONAL (RET-05): días que vive una entrada de la caché del análisis en memoria; menor que el tope de
+    // retención para que la caché no conserve extracciones de un pliego ya borrado.
+    ANALYSIS_CACHE_TTL_DAYS: intFromEnv(1).max(365).default(7),
 
     // Pliegos (SRS: valores 🟡 PROVISIONALES).
     PDF_MAX_BYTES: intFromEnv(1).default(30 * 1024 * 1024),
@@ -161,13 +175,22 @@ export interface AppConfig {
   readonly limits: { readonly analysesPerCompanyPerDay: number; readonly analysesGlobalPerDay: number };
   readonly pdf: { readonly maxBytes: number; readonly maxPages: number; readonly storeDir: string };
   readonly secop: { readonly sodaBaseUrl: string; readonly appToken: string | undefined };
-  readonly analysis: { readonly execution: "in-process" | "queue" };
+  readonly analysis: {
+    readonly execution: "in-process" | "queue";
+    /** Plazo de cada análisis (ANALYSIS_TIMEOUT_MINUTES), en milisegundos. */
+    readonly timeoutMs: number;
+    readonly cacheTtlDays: number;
+  };
   readonly worker: {
     readonly concurrency: number;
     readonly ingestionSchedule: string | null;
     readonly retentionSchedule: string | null;
   };
-  readonly retention: { readonly pliegoRetentionMonths: number; readonly staleAnalysisRetentionDays: number };
+  readonly retention: {
+    readonly pliegoRetentionMonths: number;
+    readonly staleAnalysisRetentionDays: number;
+    readonly orphanGraceHours: number;
+  };
 }
 
 export class ConfigError extends Error {
@@ -210,7 +233,11 @@ export function loadConfig(source: Readonly<Record<string, string | undefined>>)
     },
     pdf: { maxBytes: e.PDF_MAX_BYTES, maxPages: e.PDF_MAX_PAGES, storeDir: e.PDF_STORE_DIR },
     secop: { sodaBaseUrl: e.SECOP_SODA_BASE_URL, appToken: e.SECOP_SODA_APP_TOKEN },
-    analysis: { execution: e.ANALYSIS_EXECUTION },
+    analysis: {
+      execution: e.ANALYSIS_EXECUTION,
+      timeoutMs: e.ANALYSIS_TIMEOUT_MINUTES * 60_000,
+      cacheTtlDays: e.ANALYSIS_CACHE_TTL_DAYS,
+    },
     worker: {
       concurrency: e.WORKER_CONCURRENCY,
       ingestionSchedule: e.INGESTION_SCHEDULE === "off" ? null : e.INGESTION_SCHEDULE,
@@ -219,6 +246,7 @@ export function loadConfig(source: Readonly<Record<string, string | undefined>>)
     retention: {
       pliegoRetentionMonths: e.PLIEGO_RETENTION_MONTHS,
       staleAnalysisRetentionDays: e.STALE_ANALYSIS_RETENTION_DAYS,
+      orphanGraceHours: e.RETENTION_ORPHAN_GRACE_HOURS,
     },
   });
 }

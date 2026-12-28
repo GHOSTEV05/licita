@@ -24,7 +24,7 @@ const report = {
 function setup(
   ingest: (handlers: IngestionErrorHandlers) => Promise<typeof report>,
   options: {
-    analyze?: (id: string) => Promise<void>;
+    analyze?: (id: string, signal?: AbortSignal) => Promise<void>;
     recover?: () => Promise<number>;
     retention?: () => Promise<RetentionReport>;
   } = {},
@@ -32,9 +32,9 @@ function setup(
   const analyzed: string[] = [];
   const logs: Record<string, string | number>[] = [];
   const tasks = workerTasks({
-    analyze: (id) => {
+    analyze: (id, signal) => {
       analyzed.push(id);
-      return options.analyze?.(id) ?? Promise.resolve();
+      return options.analyze?.(id, signal) ?? Promise.resolve();
     },
     ingest,
     ...(options.recover ? { recover: options.recover } : {}),
@@ -121,6 +121,19 @@ describe("tareas del trabajador (ADR-0032)", () => {
     await expect(running).rejects.toBeInstanceOf(WorkerShutdownError);
   });
 
+  it("pasa la señal del trabajador al análisis para que llegue al cliente del LLM (SEC-118)", async () => {
+    const controller = new AbortController();
+    let received: AbortSignal | undefined;
+    const { tasks } = setup(() => Promise.resolve(report), {
+      analyze: (_id, signal) => {
+        received = signal;
+        return Promise.resolve();
+      },
+    });
+    await tasks[ANALYZE_TASK]?.({ analysisId: ID }, { abortSignal: controller.signal } as never);
+    expect(received).toBe(controller.signal);
+  });
+
   it("un análisis que termina antes del apagado no deja oyentes en la señal del grupo", async () => {
     const controller = new AbortController();
     const removed: string[] = [];
@@ -167,6 +180,9 @@ describe("tareas del trabajador (ADR-0032)", () => {
       expiredAnalyses: 1,
       staleAnalyses: 3,
       storedPdfsRemoved: 2,
+      storedPdfsAbsent: 1,
+      orphanPdfsRemoved: 1,
+      storedPdfErrors: 0,
     };
     const withService = setup(() => Promise.resolve(report), {
       retention: () => Promise.resolve(retentionReport),
@@ -181,6 +197,9 @@ describe("tareas del trabajador (ADR-0032)", () => {
         expiredAnalyses: 1,
         staleAnalyses: 3,
         storedPdfsRemoved: 2,
+        storedPdfsAbsent: 1,
+        orphanPdfsRemoved: 1,
+        storedPdfErrors: 0,
       },
     ]);
 

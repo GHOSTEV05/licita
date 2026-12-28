@@ -23,6 +23,7 @@ import type { AnalysisQueue } from "./analysis-queue.ts";
 import { safeErrorFields } from "../app.ts";
 import type { Database } from "../infra/db/client.ts";
 import { analyses, pliegoFiles, processes } from "../infra/db/schema.ts";
+import { isPastRetention } from "../retention/retention-cutoff.ts";
 
 export type AnalysisState = "en-cola" | "en-proceso" | "completado" | "fallido";
 
@@ -67,6 +68,7 @@ export type StartResult =
     }
   | { readonly kind: "not-found" }
   | { readonly kind: "not-analyzable" }
+  | { readonly kind: "retention-expired" }
   | { readonly kind: "no-pliego" }
   | { readonly kind: "limit-reached" };
 
@@ -103,16 +105,21 @@ const FAILURE_MESSAGES: Record<string, string> = {
 
 /**
  * 🟡 PROVISIONAL: un análisis «en-proceso» desde hace más de esto se da por perdido (el trabajador murió de golpe y
- * graphile-worker no libera su trabajo hasta 4 h después). Cubre el plazo del cliente del LLM (10 min) con sus
- * dos reintentos.
+ * graphile-worker no libera su trabajo hasta 4 h después). Supera el plazo de cada análisis (como mucho 40 min,
+ * ANALYSIS_TIMEOUT_MINUTES), así que nunca marca uno que aún corre.
  */
 export const DEFAULT_STUCK_AFTER_MS = 45 * 60_000;
+
+/** 🟡 PROVISIONAL: plazo por defecto de un análisis (SEC-118; ANALYSIS_TIMEOUT_MINUTES lo cambia). */
+export const DEFAULT_ANALYSIS_TIMEOUT_MS = 20 * 60_000;
 
 export interface AnalysisServiceOptions {
   readonly db: Database;
   readonly analyzer: PliegoAnalyzer;
   /** `false` con el proveedor falso: el análisis falla de inmediato con un mensaje claro, sin datos inventados. */
   readonly aiEnabled: boolean;
+  /** Tope de retención (PLIEGO_RETENTION_MONTHS): sin él no se comprueba al iniciar (RET-02). */
+  readonly pliegoRetentionMonths?: number;
   readonly limits: AnalysisLimits;
   /**
    * Empresa que pide los análisis (la de ejemplo en el MVP; con F3-T06 vendrá de la sesión). Sin ella, el límite por
@@ -126,6 +133,11 @@ export interface AnalysisServiceOptions {
   readonly logError?: (fields: Record<string, string>) => void;
   /** Cola de ADR-0032. Sin cola, el análisis corre dentro de este proceso. */
   readonly queue?: AnalysisQueue;
+  /**
+   * Plazo de cada ejecución (SEC-118): al vencer se aborta la llamada al LLM y el análisis falla con
+   * `provider-error`. Por defecto `DEFAULT_ANALYSIS_TIMEOUT_MS`.
+   */
+  readonly timeoutMs?: number;
 }
 
 export class AnalysisService {
@@ -140,12 +152,24 @@ export class AnalysisService {
   async start(portfolioId: string): Promise<StartResult> {
     const { db } = this.#options;
     const [process] = await db
-      .select({ id: processes.id, isAnalyzable: processes.isAnalyzable, modality: processes.modality })
+      .select({
+        id: processes.id,
+        isAnalyzable: processes.isAnalyzable,
+        modality: processes.modality,
+        closingAt: processes.closingAt,
+      })
       .from(processes)
       .where(eq(processes.portfolioId, portfolioId))
       .limit(1);
     if (!process) return { kind: "not-found" };
     if (!process.isAnalyzable) return { kind: "not-analyzable" };
+    // RET-02: la retención borraría el análisis en la próxima pasada (F8-T07).
+    const { pliegoRetentionMonths } = this.#options;
+    if (
+      pliegoRetentionMonths !== undefined &&
+      isPastRetention(process.closingAt, this.#now(), pliegoRetentionMonths)
+    )
+      return { kind: "retention-expired" };
 
     const files = await db
       .select({ key: pliegoFiles.documentKey, sha256: pliegoFiles.sha256 })
@@ -283,14 +307,21 @@ export class AnalysisService {
 
   /**
    * Ejecuta un análisis encolado (lo llama el trabajador). Es idempotente: si el análisis ya terminó o no
-   * existe, no hace nada; si quedó «en-proceso» porque el trabajador se cayó, lo repite desde el principio.
+   * existe, no hace nada; si quedó «en-proceso» porque el trabajador se cayó, lo repite desde el principio,
+   * salvo que el intento anterior ya hubiera llamado al LLM: entonces queda «interrumpido» sin volver a llamar,
+   * para que cada análisis del cupo diario gaste como mucho un intento (SEC-118).
+   *
+   * `signal` es la del trabajador (se aborta al apagarse): corta la llamada al LLM. Si el intento aún no había
+   * llamado, el análisis se deja «en-proceso» para que el reintento lo retome; si ya había llamado, queda
+   * «interrumpido».
    */
-  async execute(id: string): Promise<void> {
+  async execute(id: string, signal?: AbortSignal): Promise<void> {
     const [row] = await this.#options.db
       .select({
         status: analyses.status,
         processId: analyses.processId,
         pdfSha256s: analyses.pdfSha256s,
+        llmCalledAt: analyses.llmCalledAt,
         modality: processes.modality,
       })
       .from(analyses)
@@ -298,7 +329,19 @@ export class AnalysisService {
       .where(eq(analyses.id, id))
       .limit(1);
     if (!row || (row.status !== "en-cola" && row.status !== "en-proceso")) return;
-    await this.#run(id, row.processId, row.modality, row.pdfSha256s);
+    if (row.llmCalledAt !== null) {
+      await this.#options.db
+        .update(analyses)
+        .set({
+          status: "fallido",
+          failureReason: "interrupted",
+          completedAt: this.#now(),
+          updatedAt: this.#now(),
+        })
+        .where(and(eq(analyses.id, id), inArray(analyses.status, ["en-cola", "en-proceso"])));
+      return;
+    }
+    await this.#run(id, row.processId, row.modality, row.pdfSha256s, signal);
   }
 
   /**
@@ -365,6 +408,8 @@ export class AnalysisService {
    * Límites del día de calendario en Colombia (RNF-008), cada uno con su conteo: el global, con los análisis de
    * todas las empresas, y el de la empresa, con los suyos. Solo cuentan los que llamaron al proveedor (o
    * pueden llamarlo): los de caché y los que fallaron antes de llamar no gastan; los fallidos después de llamar sí.
+   * Contar filas basta aunque la cola reintente: un reintento nunca vuelve a llamar al LLM si otro intento del
+   * mismo análisis ya lo llamó (`llm_called_at`, SEC-118).
    */
   async #limitReached(db: Pick<Database, "select">): Promise<boolean> {
     const { limits, companyId } = this.#options;
@@ -387,13 +432,40 @@ export class AnalysisService {
     return global >= limits.globalPerDay || company >= limits.perCompanyPerDay;
   }
 
-  async #run(id: string, processId: string, modality: string, shas: readonly string[]): Promise<void> {
+  async #run(
+    id: string,
+    processId: string,
+    modality: string,
+    shas: readonly string[],
+    shutdown?: AbortSignal,
+  ): Promise<void> {
     const { db, analyzer } = this.#options;
     const finish = (values: Partial<typeof analyses.$inferInsert>) =>
       db
         .update(analyses)
         .set({ ...values, completedAt: this.#now(), updatedAt: this.#now() })
         .where(eq(analyses.id, id));
+    // Plazo del trabajo y apagado del trabajador en una sola señal, que llega hasta el cliente del LLM (SEC-118).
+    const deadline = AbortSignal.timeout(this.#options.timeoutMs ?? DEFAULT_ANALYSIS_TIMEOUT_MS);
+    const signal = shutdown ? AbortSignal.any([deadline, shutdown]) : deadline;
+    let llmCalled = false;
+    const beforeLlmCall = async () => {
+      if (llmCalled) return;
+      // Constancia antes de gastar: si el proceso muere en medio, el reintento lo verá y no volverá a llamar.
+      await db.update(analyses).set({ llmCalledAt: this.#now() }).where(eq(analyses.id, id));
+      llmCalled = true;
+    };
+    /**
+     * Cómo termina un intento abortado: por apagado, «en-proceso» para que el reintento lo retome si aún no llamó
+     * al LLM, o «interrumpido» si ya llamó; por plazo, `provider-error` (el proveedor no respondió a tiempo).
+     */
+    const finishAborted = async () => {
+      if (shutdown?.aborted) {
+        if (llmCalled) await finish({ status: "fallido", failureReason: "interrupted" });
+        return;
+      }
+      await finish({ status: "fallido", failureReason: "provider-error" });
+    };
     try {
       await db
         .update(analyses)
@@ -420,7 +492,11 @@ export class AnalysisService {
 
       // El modelo configurado al empezar: si cambia la configuración en medio, el análisis queda con el que se usó.
       const requestedModel = analyzer.model;
-      const outcome = await analyzer.analyze(documents, modality);
+      const outcome = await analyzer.analyze(documents, modality, { signal, beforeLlmCall });
+      if (outcome.status === "failed" && signal.aborted) {
+        await finishAborted();
+        return;
+      }
       if (outcome.status === "failed") {
         await finish({
           status: "fallido",
@@ -444,7 +520,9 @@ export class AnalysisService {
       });
     } catch (error) {
       this.#options.logError?.({ analysisId: id, ...safeErrorFields(error) });
-      await finish({ status: "fallido", failureReason: "provider-error" }).catch(() => undefined);
+      await (
+        signal.aborted ? finishAborted() : finish({ status: "fallido", failureReason: "provider-error" })
+      ).catch(() => undefined);
     }
   }
 }

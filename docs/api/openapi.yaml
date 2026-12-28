@@ -375,8 +375,10 @@ paths:
         Pasos, en orden (`http/pliego-routes.ts`, `documents/pliego-upload.ts`):
 
         1. Valida `role` y `documentId` (400 `INVALID_REQUEST`) y que el cuerpo no esté vacío (400 `EMPTY_BODY`).
-        2. Busca el proceso (404) y, si se envió `documentId`, comprueba que el documento sea de ese proceso
-           (400 `INVALID_DOCUMENT`).
+        2. Busca el proceso (404). Responde **409** `NOT_ANALYZABLE` si su modalidad no se analiza (RF-015) y
+           **409** `RETENTION_EXPIRED` si cerró (`closing_at`) hace más de `PLIEGO_RETENTION_MONTHS` (12 🟡): la
+           retención diaria lo borraría enseguida (F8-T07, RET-02). Si se envió `documentId`, comprueba que el
+           documento sea de ese proceso (400 `INVALID_DOCUMENT`).
         3. Calcula la huella SHA-256. Si el proceso ya tiene un PDF con esa huella, responde **200** con
            `duplicate: true` sin volver a leerlo (RF-019).
         4. Lee el PDF con límites: firma `%PDF-`, tamaño, páginas (`PDF_MAX_PAGES`, 300 por defecto 🟡),
@@ -387,8 +389,7 @@ paths:
            **201**.
 
         Si el cuerpo llega como `application/json` (la guarda lo admite), la ruta responde 400 `EMPTY_BODY` o el
-        400 de JSON mal formado. La API acepta la carga aunque la modalidad no se analice; solo la web la oculta
-        (diferencia UML-10 de `uml-notas.md`).
+        400 de JSON mal formado.
       security: []
       x-licita-body-limit-bytes: 31457280
       parameters:
@@ -474,6 +475,21 @@ paths:
           $ref: '#/components/responses/CrossSite'
         '404':
           $ref: '#/components/responses/ProcessNotFound'
+        '409':
+          description: La modalidad del proceso no se analiza (RF-015) o el proceso ya pasó el tope de retención (RET-02).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                noAnalizable:
+                  value:
+                    error: NOT_ANALYZABLE
+                    message: "La modalidad de este proceso no se analiza en esta versión de Licita: no se carga el pliego."
+                retencionVencida:
+                  value:
+                    error: RETENTION_EXPIRED
+                    message: "Este proceso cerró hace más tiempo del que Licita conserva los pliegos: no se carga el pliego."
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -575,7 +591,9 @@ paths:
         '404':
           $ref: '#/components/responses/ProcessNotFound'
         '409':
-          description: La modalidad del proceso no se analiza en el MVP (ADR-0012) o el proceso no tiene pliego cargado.
+          description: |
+            La modalidad del proceso no se analiza en el MVP (ADR-0012), el proceso ya pasó el tope de retención
+            (cerró hace más de `PLIEGO_RETENTION_MONTHS`; RET-02) o no tiene pliego cargado.
           content:
             application/json:
               schema:
@@ -585,6 +603,10 @@ paths:
                   value:
                     error: NOT_ANALYZABLE
                     message: La modalidad de este proceso no se analiza en la demo (ADR-0012).
+                retencionVencida:
+                  value:
+                    error: RETENTION_EXPIRED
+                    message: "Este proceso cerró hace más tiempo del que Licita conserva los pliegos y sus análisis: ya no se analiza."
                 sinPliego:
                   value:
                     error: NO_PLIEGO
@@ -1020,7 +1042,7 @@ components:
         Error de la API. `error` es un código estable para programas; `message`, un texto para la persona.
         Códigos que produce el código hoy: `NOT_FOUND`, `VALIDATION`, `INVALID_IF_MATCH`, `VERSION_CONFLICT`,
         `STORED_PROFILE_INVALID`, `INVALID_REQUEST`, `EMPTY_BODY`, `INVALID_DOCUMENT`, `PDF_REJECTED`,
-        `PDF_READER_BUSY`, `NOT_ANALYZABLE`, `NO_PLIEGO`, `LIMIT_REACHED`, `MISDIRECTED_REQUEST`, `CROSS_SITE`,
+        `PDF_READER_BUSY`, `NOT_ANALYZABLE`, `RETENTION_EXPIRED`, `NO_PLIEGO`, `LIMIT_REACHED`, `MISDIRECTED_REQUEST`, `CROSS_SITE`,
         `UNSUPPORTED_MEDIA_TYPE`, `INTERNAL` y los de Fastify `FST_ERR_*` (cuerpo demasiado grande, JSON vacío o
         mal formado, `Content-Length` que no coincide).
       properties:

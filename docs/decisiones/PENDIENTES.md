@@ -197,7 +197,12 @@ Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuan
 | 2026-12-28 | «Cierre del proceso» para la retención | `processes.closing_at` (cierre de recepción de ofertas, actualizado por adendas); sin fecha, la última carga de PDF o el último análisis | `apps/api/src/retention/retention-service.ts` | Si SECOP publica un estado de cierre estable |
 | 2026-12-28 | «Desactualizado desde» | La carga del primer PDF vigente posterior al análisis; si no hay, la fecha del análisis (conserva de más, nunca de menos) | `apps/api/src/retention/retention-service.ts` | F7-T06 |
 | 2026-12-28 | Horario de la retención | `RETENTION_SCHEDULE=0 8 * * *` UTC (03:00 en Colombia); `off` la desactiva | `apps/api/src/config.ts` | Al desplegar (F8-T03) |
-| 2026-12-28 | Caché de extracción fuera de la retención | La caché en memoria (RIE-05) no se limpia al borrar; se pierde al reiniciar | arc42 §6.6, `docs/legal/tratamiento-datos.md` §3.1 | Cuando la caché sea persistente (ADR-0031): la retención debe borrarla |
+| 2026-12-28 | Margen para borrar PDF huérfanos (RET-01) | `RETENTION_ORPHAN_GRACE_HOURS=24`: un `<sha>.pdf` sin fila se borra solo si tiene más de 24 h, para no cruzarse con una carga en curso | `apps/api/src/retention/retention-service.ts` | Al pasar al almacén S3 (D-035) |
+| 2026-12-28 | Tope absoluto de retención (RET-03) | Nada se conserva más de 2 × `PLIEGO_RETENTION_MONTHS` desde la última actividad, aunque `closing_at` esté en el futuro | `apps/api/src/retention/retention-cutoff.ts` | F7-T06 |
+| 2026-12-28 | Cargas y análisis de procesos vencidos (RET-02) | Se rechazan con 409 `RETENTION_EXPIRED` cuando `closing_at` es anterior al plazo de retención | `pliego-upload.ts`, `analysis-service.ts` | F7-T06 |
+| 2026-12-28 | Caché de extracción con vencimiento (RET-05) | `ANALYSIS_CACHE_TTL_DAYS=7`, menor que el plazo de retención (la clave de caché no se puede asociar a una huella) | `apps/api/src/ai/analysis-cache.ts`, `config.ts` | Cuando la caché sea persistente (ADR-0031) |
+| 2026-12-28 | Reintentos del análisis tras llamar al LLM (SEC-118) | No se reintenta: `analyses.llm_called_at` hace que un reintento quede `interrupted`, así cada análisis gasta como mucho un intento del cupo | `apps/api/src/analysis/analysis-service.ts` | Si los cortes a mitad de llamada son frecuentes: contar intentos en el cupo y reintentar si queda |
+| 2026-12-28 | Plazo por análisis | `ANALYSIS_TIMEOUT_MINUTES=20` (máx. 40, por debajo del vigía de 45 min) | `apps/api/src/config.ts`, `.env.example` | Al medir la duración real con la API (F5-T09) |
 
 ## Resueltas
 

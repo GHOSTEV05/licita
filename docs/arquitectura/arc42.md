@@ -475,6 +475,7 @@ Fuente: [uml-secuencia-cola.puml](diagramas/uml-secuencia-cola.puml). Puntos cla
 - La carga útil es solo `{analysisId}` y el trabajador la valida con Zod. El texto del pliego nunca pasa por la cola (SEC-110).
 - `execute(id)` es **idempotente**: si el análisis ya terminó no hace nada, y si quedó `en-proceso` lo repite desde el principio.
 - Un error del análisis (proveedor caído, salida inválida) **no** se reintenta en la cola: `#run` lo guarda como `fallido` con su motivo y el trabajo termina bien. La cola solo reintenta cuando el proceso se apaga o muere a mitad de camino.
+- Un reintento nunca vuelve a llamar al LLM (SEC-118): antes de la primera llamada `#run` guarda `llm_called_at`, y si `execute` la encuentra, marca el análisis `interrupted` sin llamar. Así cada análisis que cuenta en el cupo diario (RNF-008) gasta como mucho un intento de la cola.
 
 **Ejecución del análisis** (`#run`, igual en los dos modos): pasa a `en-proceso`; si `LLM_PROVIDER=fake`, termina `fallido` con `ai-disabled` sin inventar datos; si no, lee el texto por página, llama a `PliegoAnalyzer.analyze` (selección de páginas, delimitación y escape, `LlmClient` con esquema y 1 reintento ante salida inválida, caché por huella, verificación de citas y anclaje) y guarda la extracción, la verificación por elemento, los avisos y el uso de tokens.
 
@@ -494,23 +495,27 @@ Fuente: [uml-secuencia-cola.puml](diagramas/uml-secuencia-cola.puml). Puntos cla
 | Situación | Modo `in-process` | Modo `queue` |
 |---|---|---|
 | Reinicio ordenado de la API | Los análisis en curso se pierden; al arrancar pasan a `fallido`/`interrupted` y el usuario los relanza | No afecta: la API solo encola |
-| SIGTERM al trabajador (despliegue) | — | Deja de tomar trabajos; a los 5 s aborta los análisis en curso (`WorkerShutdownError`), graphile marca el intento fallido y lo reintenta en otro arranque (hasta 3 intentos 🟡) |
+| SIGTERM al trabajador (despliegue) | — | Deja de tomar trabajos; a los 5 s aborta los análisis en curso (`WorkerShutdownError`) y la señal corta la llamada al LLM (SEC-118). Si el intento aún no había llamado al LLM, el análisis sigue `en-proceso` y graphile lo reintenta en otro arranque (hasta 3 intentos 🟡); si ya había llamado (`llm_called_at`), queda `interrupted` y ningún reintento vuelve a llamar |
 | Muerte súbita del trabajador (SIGKILL, OOM) | — | El trabajo queda bloqueado (graphile lo libera a las 4 h). `recuperar-analisis` (cada 5 min 🟡) marca `interrupted` el análisis que lleva más de 45 min (🟡) en `en-proceso` |
 | Trabajo agotado (3 intentos) | — | `recoverOrphaned` marca el análisis `interrupted` porque ya no tiene trabajo vivo, y `pruneFailed` borra el trabajo |
 | SODA o el LLM caídos | La ficha sale sin documentos nuevos; el análisis termina `fallido` con motivo (`provider-error`) | Igual |
+| Plazo del análisis vencido (`ANALYSIS_TIMEOUT_MINUTES`, 🟡 20 min, máximo 40) | Un `AbortSignal` con plazo llega hasta el cliente del LLM (`signal` del SDK), corta la llamada y el análisis termina `fallido`/`provider-error` (SEC-118) | Igual; el plazo queda por debajo de los 45 min del vigía, que no marca un análisis que aún corre |
 
 ### 6.6 Retención de pliegos y análisis (F8-T07)
 
 1. Se dispara desde el crontab del trabajador (`retencion-pliegos`, `RETENTION_SCHEDULE` 🟡 `0 8 * * *` en UTC, 2 intentos; `off` la desactiva) o a mano con `npm run retention -w @licita/api [-- --dry-run]`. Corre en los dos modos de ejecución; necesita el mismo `PDF_STORE_DIR` que la API (en Compose, el volumen `licita-pliegos` está montado en `api` y en `worker`).
-2. `RetentionService` calcula los cortes con el reloj inyectado: hoy menos `PLIEGO_RETENTION_MONTHS` meses de calendario y hoy menos `STALE_ANALYSIS_RETENTION_DAYS` días (plazos 🟡 ⚖ hasta F7-T06, ADR-0019).
-3. Busca los procesos candidatos: los que tienen PDF o análisis y cuya **fecha de cierre** (🟡 `processes.closing_at`, cierre de la recepción de ofertas; si falta, la última carga de PDF o el último análisis) es anterior al corte, y los que tienen un análisis terminado anterior al corte de desactualizados con PDF cambiados después.
+2. `RetentionService` calcula los cortes con el reloj inyectado: hoy menos `PLIEGO_RETENTION_MONTHS` meses de calendario, hoy menos el doble de esos meses (tope absoluto, RET-03) y hoy menos `STALE_ANALYSIS_RETENTION_DAYS` días (plazos 🟡 ⚖ hasta F7-T06, ADR-0019).
+3. Busca los procesos candidatos. Si hay alguno, comprueba que el almacén exista y se pueda escribir; si no, aborta sin borrar nada (`PDF_STORE_UNAVAILABLE`, RET-04). Candidatos: los que tienen PDF o análisis y cuya **fecha de cierre** (🟡 `processes.closing_at`, cierre de la recepción de ofertas; si falta, la última carga de PDF o el último análisis) es anterior al corte, o cuya última actividad es anterior al tope absoluto (🟡 RET-03: un `closing_at` en el futuro lejano no conserva nada más de 2 × plazo desde la última carga o análisis), y los que tienen un análisis terminado anterior al corte de desactualizados con PDF cambiados después.
 4. Por cada proceso abre una transacción, toma el candado del proceso (`licita:pliego:<id>`, el de la carga) y el de inicio de análisis, vuelve a leer y decide con `planProcess` (función pura):
    - **Tope vencido:** borra todas las filas de `pliego_files` (con el texto por página) y todos los análisis (con la extracción y los fragmentos citados). Si hay un análisis `en-cola` o `en-proceso`, salta el proceso y lo reintenta al día siguiente. Quedan el proceso y la lista de documentos de SECOP (datos públicos sin contenido del pliego).
    - **Análisis desactualizado** (sus huellas no son las de los PDF actuales, la misma regla que la ficha): lo borra si lleva más del plazo desactualizado, contado desde la carga más antigua de los PDF actuales posterior al análisis.
-5. Después del commit, por cada huella liberada toma el candado `licita:pdf:<huella>` y borra el archivo del almacén si ninguna fila la usa ya (otro proceso pudo cargar el mismo PDF). Un archivo ausente no es un error.
-6. Registra solo conteos (procesos vencidos y saltados, PDF, análisis vencidos y desactualizados, archivos liberados). Con `--dry-run` solo cuenta.
+5. Justo después del commit de cada proceso (RET-01), por cada huella liberada toma el candado `licita:pdf:<huella>` y borra el archivo del almacén si ninguna fila la usa ya (otro proceso pudo cargar el mismo PDF). Un archivo ausente no es un error y se cuenta aparte; un error con un archivo se cuenta y no detiene la pasada.
+6. Concilia los huérfanos (RET-01): cada `<sha256>.pdf` del almacén sin fila en `pliego_files` y modificado hace más de `RETENTION_ORPHAN_GRACE_HOURS` (🟡 24 h) se borra bajo el mismo candado por huella. Así se recupera un archivo que quedó por una caída o un error en el paso 5.
+7. Registra solo conteos (procesos vencidos y saltados, PDF, análisis vencidos y desactualizados, archivos borrados, ya ausentes, huérfanos y errores). Con `--dry-run` solo cuenta las filas.
 
-Límite conocido: la caché de extracción en memoria (RIE-05) de cada proceso no se invalida al borrar; se pierde al reiniciar. La caché persistente por huella (ADR-0031) deberá borrarse en este mismo paso.
+La carga del pliego y el inicio del análisis rechazan con 409 `RETENTION_EXPIRED` un proceso cuyo `closing_at` ya pasó el tope (RET-02): la pasada siguiente lo borraría.
+
+Límite conocido: la caché de extracción en memoria (RIE-05) no se invalida al borrar; vence a los `ANALYSIS_CACHE_TTL_DAYS` (🟡 7 días, RET-05) y se pierde al reiniciar. La caché persistente por huella (ADR-0031) deberá borrarse en este mismo paso.
 
 ---
 

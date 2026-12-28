@@ -9,6 +9,7 @@ import { runOnce } from "graphile-worker";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { InMemoryAnalysisCache } from "../src/ai/analysis-cache.ts";
 import { FakeLlmClient } from "../src/ai/fake-llm-client.ts";
+import type { FakeResponder } from "../src/ai/fake-llm-client.ts";
 import { PliegoAnalyzer } from "../src/ai/pliego-analyzer.ts";
 import { ANALYZE_TASK, PostgresAnalysisQueue } from "../src/analysis/analysis-queue.ts";
 import { AnalysisService } from "../src/analysis/analysis-service.ts";
@@ -48,17 +49,23 @@ const extraction: PliegoExtraction = {
 describe.skipIf(!isTestDatabase)("cola del análisis (integración, ADR-0032)", () => {
   let handle: DatabaseHandle;
   let llm: FakeLlmClient;
-  const service = (queue = true) => {
-    llm = new FakeLlmClient(() => extraction);
+  const service = (
+    queue = true,
+    options: { responder?: FakeResponder; timeoutMs?: number; perCompanyPerDay?: number } = {},
+  ) => {
+    llm = new FakeLlmClient(options.responder ?? (() => extraction));
     return new AnalysisService({
       db: handle.db,
       analyzer: new PliegoAnalyzer({ llm, cache: new InMemoryAnalysisCache() }),
       aiEnabled: true,
-      limits: { perCompanyPerDay: 10, globalPerDay: 100 },
+      limits: { perCompanyPerDay: options.perCompanyPerDay ?? 10, globalPerDay: 100 },
       profile: () => Promise.resolve(sampleProfile),
+      ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
       ...(queue ? { queue: new PostgresAnalysisQueue(handle.db) } : {}),
     });
   };
+  /** Un LLM que no responde hasta que lo aborten (SEC-118). */
+  const hanging: FakeResponder = () => new Promise(() => undefined);
   const jobs = async () =>
     (
       await handle.db.execute<{ task: string }>(
@@ -267,5 +274,76 @@ describe.skipIf(!isTestDatabase)("cola del análisis (integración, ADR-0032)", 
     );
     expect(await service().recoverOrphaned()).toBe(0);
     expect((await status(started.id))?.status).toBe("en-proceso");
+  });
+
+  describe("plazo, aborto y reintentos que no vuelven a gastar (SEC-118)", () => {
+    it("al vencer el plazo se aborta la llamada al LLM y el análisis falla con provider-error", async () => {
+      const started = await service().start("CO1.BDOS.7101");
+      if (started.kind !== "started") throw new Error("no se encoló");
+      const worker = service(true, { responder: hanging, timeoutMs: 50 });
+      await work(worker);
+      expect(await status(started.id)).toMatchObject({ status: "fallido", failureReason: "provider-error" });
+      expect((await status(started.id))?.llmCalledAt).toBeInstanceOf(Date);
+      expect(llm.calls).toHaveLength(1);
+      expect(await jobs()).toEqual([]);
+    });
+
+    it("al apagarse el trabajador tras llamar al LLM, el análisis queda interrumpido y no se vuelve a llamar", async () => {
+      const started = await service().start("CO1.BDOS.7101");
+      if (started.kind !== "started") throw new Error("no se encoló");
+      const controller = new AbortController();
+      const worker = service(true, {
+        responder: (_request, signal) => {
+          // El apagado llega mientras el LLM «piensa».
+          setTimeout(() => {
+            controller.abort();
+          }, 10);
+          return new Promise((_resolve, reject) => {
+            signal?.addEventListener("abort", () => {
+              reject(new Error("abortado"));
+            });
+          });
+        },
+      });
+      await worker.execute(started.id, controller.signal);
+      expect(llm.calls).toHaveLength(1);
+      expect(await status(started.id)).toMatchObject({ status: "fallido", failureReason: "interrupted" });
+    });
+
+    it("al apagarse antes de llamar al LLM, el análisis queda en proceso y el reintento lo completa", async () => {
+      const started = await service().start("CO1.BDOS.7101");
+      if (started.kind !== "started") throw new Error("no se encoló");
+      const controller = new AbortController();
+      controller.abort();
+      const first = service();
+      await first.execute(started.id, controller.signal);
+      expect(llm.calls).toHaveLength(0);
+      expect(await status(started.id)).toMatchObject({ status: "en-proceso", llmCalledAt: null });
+      const retry = service();
+      await work(retry);
+      expect((await status(started.id))?.status).toBe("completado");
+      expect(llm.calls).toHaveLength(1);
+    });
+
+    it("el reintento de un intento que ya llamó al LLM no vuelve a llamar y el análisis cuenta en el cupo", async () => {
+      const started = await service().start("CO1.BDOS.7101");
+      if (started.kind !== "started") throw new Error("no se encoló");
+      // Primer intento: llama al LLM y el trabajador muere antes de guardar el resultado.
+      await work(service(), async (id) => {
+        await handle.db
+          .update(analyses)
+          .set({ status: "en-proceso", startedAt: new Date(), llmCalledAt: new Date() })
+          .where(eq(analyses.id, id));
+        throw new WorkerShutdownError();
+      });
+      await handle.db.execute(sql`update graphile_worker._private_jobs set run_at = now()`);
+      const retry = service(true, { perCompanyPerDay: 1 });
+      await work(retry);
+      expect(llm.calls).toHaveLength(0);
+      expect(await status(started.id)).toMatchObject({ status: "fallido", failureReason: "interrupted" });
+      expect(await jobs()).toEqual([]);
+      // El intento que gastó cuenta en el cupo diario: con cupo 1, no se puede iniciar otro hoy.
+      expect(await retry.start("CO1.BDOS.7101")).toEqual({ kind: "limit-reached" });
+    });
   });
 });

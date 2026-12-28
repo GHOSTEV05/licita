@@ -20,6 +20,7 @@ const url = process.env["TEST_DATABASE_URL"];
 const isTestDatabase = url !== undefined && new URL(url).pathname.endsWith("_test");
 const PORTFOLIO = "CO1.BDOS.5550001";
 const MAX_BYTES = 2 * 1024 * 1024;
+const NOW = new Date("2027-06-01T12:00:00Z");
 
 async function makePdf(lines: string[]): Promise<Buffer> {
   const pdf = await PDFDocument.create();
@@ -42,10 +43,13 @@ describe.skipIf(!isTestDatabase)("carga del pliego (integración, F4-T05)", () =
     await runMigrations(url);
     handle = openDatabase(url, { maxConnections: 2 });
     storeDir = mkdtempSync(join(tmpdir(), "licita-pliegos-"));
-    const service = new PliegoUploadService(handle.db, new PdfjsReader(), new LocalPdfStore(storeDir), {
-      maxBytes: MAX_BYTES,
-      maxPages: 50,
-    });
+    const service = new PliegoUploadService(
+      handle.db,
+      new PdfjsReader(),
+      new LocalPdfStore(storeDir),
+      { maxBytes: MAX_BYTES, maxPages: 50 },
+      { pliegoRetentionMonths: 12, now: () => NOW },
+    );
     app = buildApp({ pliegos: { service, maxBytes: MAX_BYTES } });
   });
 
@@ -99,6 +103,25 @@ describe.skipIf(!isTestDatabase)("carga del pliego (integración, F4-T05)", () =
     expect(response.statusCode).toBe(409);
     expect(response.json()).toMatchObject({ error: "NOT_ANALYZABLE" });
     expect(readdirSync(storeDir)).toHaveLength(stored);
+  });
+
+  it("rechaza la carga de un proceso que cerró antes del tope de retención (RET-02)", async () => {
+    const pdf = await makePdf(["INVITACION PUBLICA"]);
+    // Cerró hace 12 meses y un día: la retención lo borraría en la próxima pasada.
+    await handle.db.update(processes).set({ closingAt: new Date("2026-05-31T12:00:00Z") });
+    const stored = readdirSync(storeDir).length;
+    const response = await upload(pdf);
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: "RETENTION_EXPIRED" });
+    expect(readdirSync(storeDir)).toHaveLength(stored);
+    expect(await handle.db.select().from(pliegoFiles)).toEqual([]);
+
+    // Justo en el corte todavía se acepta.
+    await handle.db.update(processes).set({ closingAt: new Date("2026-06-01T12:00:00Z") });
+    const before = new Set(readdirSync(storeDir));
+    expect((await upload(pdf)).statusCode).toBe(201);
+    // Las demás pruebas cuentan los archivos del almacén: se quita el que se guardó aquí.
+    for (const name of readdirSync(storeDir)) if (!before.has(name)) rmSync(join(storeDir, name));
   });
 
   it("carga el PDF, extrae las páginas, guarda con la huella como nombre y no duplica (RF-019, RF-020, RNF-022)", async () => {

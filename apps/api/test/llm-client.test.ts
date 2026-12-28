@@ -35,6 +35,28 @@ describe("FakeLlmClient", () => {
     const llm = new FakeLlmClient([{ budgetCop: "mucho", page: 3 }]);
     await expect(llm.generateStructured(request)).rejects.toBeInstanceOf(LlmInvalidOutputError);
   });
+
+  it("con la señal ya abortada no «llama» (SEC-118)", async () => {
+    const llm = new FakeLlmClient([{ budgetCop: 1, page: 3 }]);
+    const controller = new AbortController();
+    controller.abort(new Error("apagado"));
+    await expect(llm.generateStructured(request, { signal: controller.signal })).rejects.toThrow("apagado");
+    expect(llm.calls).toHaveLength(0);
+  });
+
+  it("si la señal se aborta en medio de la llamada, rechaza enseguida (SEC-118)", async () => {
+    const llm = new FakeLlmClient(() => new Promise(() => undefined));
+    const controller = new AbortController();
+    const call = llm.generateStructured(request, { signal: controller.signal });
+    controller.abort(new Error("plazo vencido"));
+    await expect(call).rejects.toThrow("plazo vencido");
+    expect(llm.calls).toHaveLength(1);
+  });
+
+  it("acepta respuestas asíncronas", async () => {
+    const llm = new FakeLlmClient(() => Promise.resolve({ budgetCop: 5, page: 1 }));
+    expect((await llm.generateStructured(request)).output).toEqual({ budgetCop: 5, page: 1 });
+  });
 });
 
 describe("caché de análisis (RNF-010)", () => {
@@ -49,6 +71,31 @@ describe("caché de análisis (RNF-010)", () => {
     expect(analysisCacheKey({ ...base, inputSha256: "0".repeat(64) })).not.toBe(key);
     expect(() => analysisCacheKey({ ...base, inputSha256: "no-es-un-hash" })).toThrow();
     expect(() => analysisCacheKey({ ...base, schemaVersion: 0 })).toThrow();
+  });
+
+  it("avisa antes de cada llamada real, no en un acierto de caché, y no llama con la señal abortada", async () => {
+    const llm = new FakeLlmClient([{ budgetCop: 120_000_000, page: 3 }]);
+    const cache = new InMemoryAnalysisCache();
+    let notices = 0;
+    const beforeLlmCall = () => {
+      notices++;
+      return Promise.resolve();
+    };
+    await generateWithCache(llm, cache, input, request, { beforeLlmCall });
+    await generateWithCache(llm, cache, input, request, { beforeLlmCall });
+    expect(notices).toBe(1);
+
+    const other = new FakeLlmClient([{ budgetCop: 1, page: 1 }]);
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      generateWithCache(other, new InMemoryAnalysisCache(), input, request, {
+        signal: controller.signal,
+        beforeLlmCall,
+      }),
+    ).rejects.toThrow();
+    expect(other.calls).toHaveLength(0);
+    expect(notices).toBe(1);
   });
 
   it("la segunda solicitud del mismo pliego no llama al LLM", async () => {
@@ -81,8 +128,10 @@ describe("caché de análisis (RNF-010)", () => {
 /** `messages.parse` falso con la forma de la respuesta del SDK. */
 function fakeMessages(response: Record<string, unknown>) {
   const calls: Record<string, unknown>[] = [];
-  const parse = (params: Record<string, unknown>) => {
+  const options: unknown[] = [];
+  const parse = (params: Record<string, unknown>, requestOptions?: unknown) => {
     calls.push(params);
+    options.push(requestOptions);
     return Promise.resolve({
       model: "modelo-configurado-20990101",
       stop_reason: "end_turn",
@@ -96,7 +145,7 @@ function fakeMessages(response: Record<string, unknown>) {
       ...response,
     });
   };
-  return { messages: { parse } as unknown as MessagesApi, calls };
+  return { messages: { parse } as unknown as MessagesApi, calls, options };
 }
 
 function claude(response: Record<string, unknown>) {
@@ -107,12 +156,12 @@ function claude(response: Record<string, unknown>) {
     maxOutputTokens: 4000,
     messages: fake.messages,
   });
-  return { client, calls: fake.calls };
+  return { client, calls: fake.calls, options: fake.options };
 }
 
 describe("ClaudeLlmClient (sin red, con el SDK sustituido)", () => {
   it("envía el modelo, el esfuerzo y el límite de la configuración y devuelve la salida validada", async () => {
-    const { client, calls } = claude({ parsed_output: { budgetCop: 120_000_000, page: 3 } });
+    const { client, calls, options } = claude({ parsed_output: { budgetCop: 120_000_000, page: 3 } });
     const result = await client.generateStructured(request);
     expect(result.output.page).toBe(3);
     expect(result.usage).toEqual({
@@ -127,6 +176,15 @@ describe("ClaudeLlmClient (sin red, con el SDK sustituido)", () => {
     expect(params["system"]).toBe(request.system);
     expect(params["output_config"]).toMatchObject({ effort: "medium" });
     expect(params).not.toHaveProperty("thinking");
+    // Sin señal no se pasan opciones de petición al SDK.
+    expect(options[0]).toBeUndefined();
+  });
+
+  it("pasa la señal de aborto al SDK en las opciones de la petición (SEC-118)", async () => {
+    const { client, options } = claude({ parsed_output: { budgetCop: 1, page: 3 } });
+    const controller = new AbortController();
+    await client.generateStructured(request, { signal: controller.signal });
+    expect(options[0]).toEqual({ signal: controller.signal });
   });
 
   it("convierte una negativa en LlmRefusalError", async () => {

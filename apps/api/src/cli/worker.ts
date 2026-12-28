@@ -4,8 +4,9 @@
  * Ejecuta los análisis que la API encola con ANALYSIS_EXECUTION=queue, busca cada 5 min los análisis huérfanos,
  * lanza la ingesta incremental según INGESTION_SCHEDULE y aplica la retención de pliegos y análisis según
  * RETENTION_SCHEDULE (F8-T07; usa el mismo almacén PDF_STORE_DIR que la API). Al arrancar, graphile-worker
- * aplica las migraciones de su esquema. Con SIGINT o SIGTERM deja de tomar trabajos y, 5 s después, aborta los análisis en curso para que
- * se reintenten en el siguiente arranque (`unlessAborted` en `worker/tasks.ts`). Si el proceso muere de golpe, el
+ * aplica las migraciones de su esquema. Con SIGINT o SIGTERM deja de tomar trabajos y, 5 s después, aborta los análisis en curso: la señal corta la llamada
+ * al LLM y el análisis se reintenta en el siguiente arranque si aún no la había hecho, o queda «interrumpido» si ya
+ * la hizo (SEC-118; `unlessAborted` en `worker/tasks.ts`). Si el proceso muere de golpe, el
  * análisis se da por perdido a los 45 min (🟡 `DEFAULT_STUCK_AFTER_MS`).
  */
 import { run } from "graphile-worker";
@@ -54,7 +55,7 @@ const runner = await run({
   // 🟡 PROVISIONAL: sondeo cada 2 s además de LISTEN/NOTIFY (que entrega casi al instante).
   pollInterval: 2000,
   taskList: workerTasks({
-    analyze: (analysisId) => analysisService.execute(analysisId),
+    analyze: (analysisId, signal) => analysisService.execute(analysisId, signal),
     ingest: (handlers) => runIngestion(database.db, soda, handlers),
     ...(recover ? { recover } : {}),
     retention: () => retentionService.run(),

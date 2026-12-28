@@ -54,10 +54,48 @@ describe("loadConfig", () => {
     expect(configError({ INGESTION_SCHEDULE: "cada hora" }).variables).toEqual(["INGESTION_SCHEDULE"]);
   });
 
+  it("rechaza un crontab con un salto de línea entre los campos (RET-08)", () => {
+    // Con `\s` esto pasaba y graphile-worker lo leería como dos líneas del crontab.
+    expect(configError({ INGESTION_SCHEDULE: "0 */6 * *\n*" }).variables).toEqual(["INGESTION_SCHEDULE"]);
+    expect(configError({ RETENTION_SCHEDULE: "0 8 *\r\n* *" }).variables).toEqual(["RETENTION_SCHEDULE"]);
+    expect(loadConfig({ RETENTION_SCHEDULE: "0\t8 * * *" }).worker.retentionSchedule).toBe("0\t8 * * *");
+  });
+
+  it("lee el plazo de cada análisis con su valor 🟡 por defecto y lo deja bajo el vigía de 45 min (SEC-118)", () => {
+    expect(loadConfig({}).analysis.timeoutMs).toBe(20 * 60_000);
+    expect(loadConfig({ ANALYSIS_TIMEOUT_MINUTES: "5" }).analysis.timeoutMs).toBe(5 * 60_000);
+    expect(configError({ ANALYSIS_TIMEOUT_MINUTES: "0" }).variables).toEqual(["ANALYSIS_TIMEOUT_MINUTES"]);
+    expect(configError({ ANALYSIS_TIMEOUT_MINUTES: "45" }).variables).toEqual(["ANALYSIS_TIMEOUT_MINUTES"]);
+    expect(configError({ ANALYSIS_TIMEOUT_MINUTES: "rápido" }).variables).toEqual([
+      "ANALYSIS_TIMEOUT_MINUTES",
+    ]);
+  });
+
   it("lee los plazos de retención con sus valores 🟡 por defecto (F8-T07, tratamiento-datos §3.1)", () => {
-    expect(loadConfig({}).retention).toEqual({ pliegoRetentionMonths: 12, staleAnalysisRetentionDays: 30 });
-    const config = loadConfig({ PLIEGO_RETENTION_MONTHS: "6", STALE_ANALYSIS_RETENTION_DAYS: "7" });
-    expect(config.retention).toEqual({ pliegoRetentionMonths: 6, staleAnalysisRetentionDays: 7 });
+    expect(loadConfig({}).retention).toEqual({
+      pliegoRetentionMonths: 12,
+      staleAnalysisRetentionDays: 30,
+      orphanGraceHours: 24,
+    });
+    expect(loadConfig({}).analysis.cacheTtlDays).toBe(7);
+    const config = loadConfig({
+      PLIEGO_RETENTION_MONTHS: "6",
+      STALE_ANALYSIS_RETENTION_DAYS: "7",
+      RETENTION_ORPHAN_GRACE_HOURS: "48",
+      ANALYSIS_CACHE_TTL_DAYS: "3",
+    });
+    expect(config.retention).toEqual({
+      pliegoRetentionMonths: 6,
+      staleAnalysisRetentionDays: 7,
+      orphanGraceHours: 48,
+    });
+    expect(config.analysis.cacheTtlDays).toBe(3);
+    expect(configError({ RETENTION_ORPHAN_GRACE_HOURS: "0" }).variables).toEqual([
+      "RETENTION_ORPHAN_GRACE_HOURS",
+    ]);
+    expect(configError({ ANALYSIS_CACHE_TTL_DAYS: "una semana" }).variables).toEqual([
+      "ANALYSIS_CACHE_TTL_DAYS",
+    ]);
     expect(configError({ PLIEGO_RETENTION_MONTHS: "0" }).variables).toEqual(["PLIEGO_RETENTION_MONTHS"]);
     expect(configError({ STALE_ANALYSIS_RETENTION_DAYS: "un mes" }).variables).toEqual([
       "STALE_ANALYSIS_RETENTION_DAYS",

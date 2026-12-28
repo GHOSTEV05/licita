@@ -47,6 +47,10 @@ x-app-env: &app-env
   # para que `api` y `worker` tengan siempre el mismo valor: con el trabajador en «queue» y la API en
   # «in-process», recoverOrphaned marcaría como interrumpidos los análisis que ejecuta la API.
   ANALYSIS_EXECUTION: ${DEMO_ANALYSIS_EXECUTION:-queue}
+  # Plazo de retención (F8-T07): lo usan el trabajador (borra) y la API (rechaza cargas y análisis vencidos, RET-02).
+  PLIEGO_RETENTION_MONTHS: ${PLIEGO_RETENTION_MONTHS:-12}
+  # 🟡 PROVISIONAL (RET-05): vida de la caché del análisis en memoria.
+  ANALYSIS_CACHE_TTL_DAYS: ${ANALYSIS_CACHE_TTL_DAYS:-7}
   SECOP_SODA_APP_TOKEN: ${SECOP_SODA_APP_TOKEN:-}
 
 services:
@@ -120,8 +124,8 @@ services:
       INGESTION_SCHEDULE: ${INGESTION_SCHEDULE:-0 */6 * * *}
       # 🟡 PROVISIONAL: retención diaria (F8-T07) con los plazos 🟡 de tratamiento-datos.md §3.1.
       RETENTION_SCHEDULE: ${RETENTION_SCHEDULE:-0 8 * * *}
-      PLIEGO_RETENTION_MONTHS: ${PLIEGO_RETENTION_MONTHS:-12}
       STALE_ANALYSIS_RETENTION_DAYS: ${STALE_ANALYSIS_RETENTION_DAYS:-30}
+      RETENTION_ORPHAN_GRACE_HOURS: ${RETENTION_ORPHAN_GRACE_HOURS:-24}
     command: ["node", "src/cli/worker.ts"]
     # Mismo almacén que la API: la retención borra los PDF vencidos.
     volumes:

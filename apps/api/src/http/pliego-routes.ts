@@ -72,6 +72,12 @@ export function registerPliegoRoutes(
             message:
               "La modalidad de este proceso no se analiza en esta versión de Licita: no se carga el pliego.",
           });
+        case "retention-expired":
+          return reply.code(409).send({
+            error: "RETENTION_EXPIRED",
+            message:
+              "Este proceso cerró hace más tiempo del que Licita conserva los pliegos: no se carga el pliego.",
+          });
         case "invalid-document":
           return reply
             .code(400)
