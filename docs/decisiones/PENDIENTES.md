@@ -41,6 +41,7 @@ Decisiones 🔴 **BLOQUEANTES** que solo Santiago puede tomar. Para responder: e
 | D-033 | Licencia del repositorio y del contrato de la API | Recomendación: A — Todos los derechos reservados, explícito | F9-T02, F8-T03 | ⏳ Pendiente |
 | D-034 | Historias candidatas en el alcance y su orden | Recomendación: B — Formalizar lo construido y añadir HU-042 y HU-054 | F1-T09 | ⏳ Pendiente |
 | D-035 | Proveedor del almacenamiento S3-compatible de los PDF | Recomendación: B — Cloudflare R2 con ubicación en EE. UU. (por verificar) | Staging de F3-T07, F8-T03 | ⏳ Pendiente |
+| D-036 | Publicar los resultados de la prueba de competidores con sus nombres | Recomendación: A — en el repo solo agregados anónimos (C1, C2…); nombres en la carpeta privada | Resultados de F1-T11 | ⏳ Pendiente |
 
 ---
 
@@ -149,6 +150,31 @@ F1-T07 dejó 76 historias en [historias.md](../requisitos/historias.md). Hay 23 
 | D | AWS S3 (región de EE. UU.) | Estándar del mercado; facilita la migración a AWS que prevé ADR-0009 | Costo de salida de datos; configuración de IAM más compleja | Bajo con poco volumen; reversible |
 
 **Recomendación de Claude:** B, porque el volumen de la beta es pequeño, no cobra la salida de datos (los PDF se descargan para analizarlos) y su API S3 permite cambiar a D cuando llegue la migración a AWS de ADR-0009. Riesgo: confirmar que los datos quedan en EE. UU. y firmar el contrato de encargo (Ley 1581); se revisa en F7-T06.
+
+**Decisión de Santiago:**
+<!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
+
+---
+
+### D-036 — Publicar los resultados de la prueba de competidores con sus nombres
+
+- **Estado:** ⏳ Pendiente
+- **Fecha:** 2026-12-28
+- **Categoría:** legal / negocio
+- **Bloquea:** la sección «Resultados» de F1-T11 (`docs/negocio/prueba-competidores.md`)
+
+**Contexto**
+F1-T11 compara Licita con Licitta, Leadcitaciones y otros servicios sobre los mismos pliegos. El repositorio es público: publicar ahí puntajes con el nombre de cada competidor es publicidad comparativa, con posible impacto legal (Ley 256 de 1996 de competencia desleal y Ley 1480 de 2011, estatuto del consumidor; **supuesto por verificar con un abogado**, F7-T06) y de reputación. Además, los términos de uso de algunos servicios pueden prohibir publicar comparaciones. Mientras no se decida, el protocolo usa códigos (C1, C2…) en los resultados.
+
+**Opciones**
+
+| # | Opción | Pros | Contras | Costo / reversibilidad |
+|---|---|---|---|---|
+| A | En el repo solo agregados anónimos (C1, C2…); salidas completas y nombres en `../licita-evals/competidores/`, fuera del repo (ADR-0021) | Sirve igual de insumo para D-024; casi sin riesgo legal | Menos contundente como material de portafolio o de ventas | Nulo; se puede publicar más adelante |
+| B | Publicar con nombres en el repo | Máximo valor de portafolio y de marketing | Riesgo de competencia desleal o de violar términos de uso; difícil de retirar (el historial público queda) | Difícil de revertir |
+| C | No publicar nada; solo uso interno | Riesgo nulo | Se pierde la evidencia pública de la calidad verificable (ADR-0025) | Nulo |
+
+**Recomendación de Claude:** A, porque D-024 solo necesita los conteos y las tasas, y no hay forma de retirar algo de un repo público. Si después se quiere usar con nombres en ventas, pasar antes por la revisión legal de F7-T06.
 
 **Decisión de Santiago:**
 <!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
