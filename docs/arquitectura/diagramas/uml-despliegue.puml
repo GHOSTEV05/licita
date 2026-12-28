@@ -1,0 +1,163 @@
+@startuml uml-despliegue-local
+' UML 2.5.1 — Diagrama de despliegue: demo local del MVP (F2-T11).
+' Fecha: 2026-12-28. Fuente: docker-compose.yml (servicio db), apps/api/package.json (start, worker, ingest,
+' db:migrate), apps/web/package.json (next start --hostname 127.0.0.1), apps/api/src/config.ts (HOST, PORT,
+' DATABASE_URL, PDF_STORE_DIR, ANALYSIS_EXECUTION), apps/web/src/server/licita-api.ts (LICITA_API_URL),
+' ADR-0032. Los servicios api, worker y web en Docker Compose los agrega F3-T07 (rama paralela): aquí se
+' dibujan como nodos de ejecución sin detallar sus archivos.
+' Descrito en docs/arquitectura/arc42.md, sección 7.1.
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam nodesep 40
+skinparam ranksep 50
+skinparam note {
+  BackgroundColor #FFF8DC
+  BorderColor #B8A04A
+}
+
+title Licita — Despliegue de la demo local (UML 2.5.1)
+
+node "Equipo del usuario de la demo" <<device>> as host {
+  node "Navegador web" <<executionEnvironment>> as browser {
+    artifact "Páginas de Licita\n(HTML + JS de Next.js)" as pages
+  }
+
+  node "Docker Engine + Docker Compose" <<executionEnvironment>> as compose {
+    node "db" <<container>> as db {
+      artifact "pgvector/pgvector:pg18" <<image>> as pgimg
+      database "licita\n(esquemas public y graphile_worker)" as pgdb
+    }
+    node "api" <<container>> as api {
+      artifact "@licita/api\nnode src/server.ts" <<artifact>> as apiart
+    }
+    node "worker" <<container>> as worker {
+      artifact "@licita/api\nnode src/cli/worker.ts" <<artifact>> as workart
+    }
+    node "web" <<container>> as web {
+      artifact "@licita/web\nnext start" <<artifact>> as webart
+    }
+    storage "volumen licita-db" <<volume>> as voldb
+    storage "almacén de PDF\n(PDF_STORE_DIR, PROVISIONAL)" <<volume>> as volpdf
+  }
+
+  artifact ".env (no versionado)\n.env.example en el repo" <<file>> as envfile
+}
+
+cloud "Internet" {
+  node "datos.gov.co\n(API SODA)" <<device>> as soda
+  node "api.anthropic.com\n(API de Claude)" <<device>> as claude
+}
+
+browser --> web : HTTP 127.0.0.1:3000\n(único puerto para el usuario)
+web --> api : HTTP/JSON :3001\n(solo el servidor de Next)
+api --> db : TCP 5432 (SQL)
+worker --> db : TCP 5432 (SQL,\nLISTEN/NOTIFY)
+db -- voldb
+api -- volpdf : escribe <sha256>.pdf
+api --> soda : HTTPS (ficha sin documentos)
+worker --> soda : HTTPS (ingesta cada 6 h)
+worker ..> claude : HTTPS (solo con\nLLM_PROVIDER=anthropic)
+api ..> claude : HTTPS (modo in-process\ncon proveedor real)
+envfile ..> api : variables
+envfile ..> worker : variables
+
+note right of db
+  Puerto publicado solo en 127.0.0.1:55432
+  (docker-compose.yml). Credenciales de desarrollo
+  por defecto «licita» (PROVISIONAL, solo local).
+end note
+
+note bottom of compose
+  Hoy (rama de esta descripción): docker-compose.yml solo trae «db»;
+  api, worker y web corren en el anfitrión con npm
+  (npm run start / worker -w @licita/api, npm run start -w @licita/web).
+  F3-T07 agrega los tres servicios. Los puertos hacia el anfitrión
+  se publican solo en loopback: la demo no tiene inicio de sesión (AM-05).
+  ANALYSIS_EXECUTION debe ser el mismo valor en api y worker (riesgo RIE-01 de arc42 §11).
+end note
+
+@enduml
+
+@startuml uml-despliegue-paas
+' UML 2.5.1 — Diagrama de despliegue: destino en PaaS (OBJETIVO, NO IMPLEMENTADO).
+' Fecha: 2026-12-28. Fuente: ADR-0009 (PaaS Railway/Render + Postgres gestionado + S3-compatible, en contenedores),
+' ADR-0017 (región EE. UU.), ADR-0032 (trabajador como otro servicio del mismo PaaS), ADR-0018 (Langfuse con
+' redacción estricta), ADR-0022 (Resend), ADR-0008 (Wompi). La elección concreta de proveedores es PROVISIONAL
+' (ADR-0009) y se toma en F3-T07/F8-T03; F8-T03 está bloqueada por D-033.
+' Descrito en docs/arquitectura/arc42.md, sección 7.2.
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam nodesep 40
+skinparam ranksep 50
+skinparam node {
+  BackgroundColor #F4F4F4
+  BorderColor #777777
+}
+skinparam note {
+  BackgroundColor #FFF8DC
+  BorderColor #B8A04A
+}
+
+title Licita — Despliegue objetivo en PaaS (UML 2.5.1)\n«objetivo, no implementado»
+
+node "Navegador del usuario" <<device>> as browser
+
+cloud "PaaS (Railway o Render, PROVISIONAL) — región EE. UU. (ADR-0017)" as paas {
+  node "Servicio web" <<container>> as web {
+    artifact "imagen @licita/web" as webimg
+  }
+  node "Servicio api" <<container>> as api {
+    artifact "imagen @licita/api\n(server.ts)" as apiimg
+  }
+  node "Servicio worker\n(sin puerto público)" <<container>> as worker {
+    artifact "imagen @licita/api\n(cli/worker.ts)" as workimg
+  }
+  node "Paso de despliegue" <<executionEnvironment>> as release {
+    artifact "db:migrate\n(Drizzle + graphile_worker)" as migr
+  }
+}
+
+cloud "Postgres gestionado (Neon o Supabase, PROVISIONAL) — EE. UU." as pgcloud {
+  database "PostgreSQL + pgvector\n(datos + cola graphile_worker)" as pg
+}
+
+cloud "Almacenamiento S3-compatible — EE. UU.\n(proveedor por decidir)" as s3cloud {
+  storage "bucket privado de PDF\n(sin acceso público)" as bucket
+}
+
+cloud "Servicios externos" {
+  node "API SODA" as soda
+  node "API de Claude" as claude
+  node "Langfuse nube\n(F8-T02)" as langfuse
+  node "Resend / Wompi\n(post-MVP)" as later
+}
+
+browser --> web : HTTPS (TLS del PaaS)
+web --> api : HTTP/JSON por red privada\ndel PaaS (por definir)
+api --> pg : TLS 5432
+worker --> pg : TLS 5432
+migr --> pg : migraciones antes\nde cada versión
+api --> bucket : HTTPS (PdfStore S3,\nno implementado)
+api --> soda : HTTPS
+worker --> soda : HTTPS
+worker --> claude : HTTPS
+worker ..> langfuse : solo IDs y métricas
+api ..> later : post-MVP
+
+note right of api
+  Requisitos antes de exponerlo (no implementados):
+  inicio de sesión y multiempresa (F3-T06, F6-T07),
+  HOST distinto de loopback (hoy config.ts lo prohíbe),
+  lista blanca de Host con el dominio propio,
+  adaptador S3 de PdfStore, caché persistente.
+end note
+
+note bottom of pgcloud
+  Copias de seguridad, RTO 4 h y RPO 24 h (PROVISIONAL, SA-10): F8-T03.
+  El PaaS envía SIGTERM al desplegar: el trabajador aborta a los 5 s
+  y graphile-worker reintenta (máx. 3 intentos, PROVISIONAL).
+end note
+
+@enduml
