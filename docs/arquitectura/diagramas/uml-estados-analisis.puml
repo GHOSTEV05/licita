@@ -1,8 +1,9 @@
 @startuml uml-estados-analisis
 ' UML 2.5.1 — Máquina de estados del análisis de un pliego (Analysis.status) (F2-T03).
-' Fecha: 2026-12-19. Fuente: código integrado (apps/api/src/analysis/analysis-service.ts: start, run, get,
-' recoverInterrupted; ai/pliego-analyzer.ts: analyze y checkElements; infra/db/schema.ts y migración 0005),
-' SRS RF-022, RF-028 y RF-045, ADR-0028 y ADR-0032. Las transiciones grises «futuro» son diseño aceptado sin código.
+' Fecha: 2026-12-19; actualizado 2026-12-28 (cola de ADR-0032, SEC-118 y retención F8-T07).
+' Fuente: código integrado (apps/api/src/analysis/analysis-service.ts: start, run, execute, get,
+' recoverInterrupted; analysis-queue.ts; worker/tasks.ts; retention/retention-service.ts; ai/pliego-analyzer.ts: analyze y checkElements; infra/db/schema.ts y migración 0005),
+' SRS RF-022, RF-028 y RF-045, ADR-0028 y ADR-0032. Sin transiciones «futuro»: todo lo dibujado está implementado.
 ' Este archivo contiene dos diagramas: uml-estados-analisis y uml-estados-proceso (más abajo).
 
 hide empty description
@@ -30,7 +31,8 @@ state "en-proceso" as EnProceso {
   Prep : needsOcr por documento, selectRelevantPages,
   Prep : buildPliegoInput, fingerprint
   state "Generando la extracción" as Gen
-  Gen : do / generateWithCache (caché o LlmClient)
+  Gen : entry / llm_called_at = ahora (antes de la primera\nllamada real; un acierto de caché no la marca)
+  Gen : do / generateWithCache (caché o LlmClient, con AbortSignal)
   Gen : validación con pliegoExtractionSchema
   state "Verificando citas y anclaje" as Verif
   Verif : redactExtractionFreeText, groundingIssues,
@@ -63,17 +65,19 @@ Fallido : refused, truncated, provider-error
 Fallido : la ficha muestra el mensaje del motivo
 
 [*] --> EnCola : start(portfolioId) [proceso analizable, hay pliego,\nsin análisis activo, límite diario no alcanzado y\nsin análisis completado con las mismas huellas y promptVersion]\n/ candado de transacción + índice único parcial
-EnCola --> EnProceso : run() comienza (en el proceso de la API)
+EnCola --> EnProceso : el trabajador toma el trabajo (ANALYSIS_EXECUTION = queue)\no run() en el proceso de la API (in-process)
 EnCola --> Fallido : arranque de la API / recoverInterrupted(): interrupted
 EnProceso --> Fallido : fallo(motivo) / UPDATE fallido, failureReason
 EnProceso --> Fallido : excepción / logError (campos seguros) y provider-error
 EnProceso --> Fallido : arranque de la API / recoverInterrupted(): interrupted
+EnProceso --> Fallido : plazo ANALYSIS_TIMEOUT_MINUTES vencido / provider-error
+EnProceso --> Fallido : apagado o reintento [llm_called_at fijado] / interrupted (SEC-118)
+EnProceso --> Fallido : vigía «recuperar-analisis» [más de 45 min sin trabajo vivo] / interrupted
+EnProceso --> EnProceso : apagado del trabajador [llm_called_at nulo]\n/ la cola reintenta el trabajo (máx. 3 intentos)
 EnProceso --> Completado : / UPDATE completado, extraction, elements,\nwarnings, model, promptVersion, usage, fromCache
-Completado --> [*]
-Fallido --> [*]
+Completado --> [*] : retención (F8-T07): proceso vencido o\nanálisis desactualizado hace más de 30 días / DELETE
+Fallido --> [*] : retención (F8-T07): proceso vencido / DELETE
 
-EnProceso -[#8A8A8A,dashed]-> EnCola : «futuro» ADR-0032: el trabajador se reinicia\n/ la cola reintenta el trabajo
-EnCola -[#8A8A8A,dashed]-> EnProceso : «futuro» el trabajador toma el trabajo de la cola
 
 note right of EnProceso
   Origen de fallo(motivo):
@@ -96,8 +100,9 @@ end note
 note bottom of Fallido
   «interrumpido» no es un estado propio: es
   fallido con failureReason = interrupted.
-  En el diseño de ADR-0032 los reinicios ya
-  no dejan análisis interrumpidos.
+  Con la cola (ADR-0032), un reinicio antes de
+  llamar al LLM se reintenta; después de llamar
+  queda interrupted para no gastar dos veces.
 end note
 
 @enduml
