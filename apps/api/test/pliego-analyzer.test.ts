@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { InMemoryAnalysisCache } from "../src/ai/analysis-cache.ts";
 import { FakeLlmClient } from "../src/ai/fake-llm-client.ts";
 import { LlmRefusalError } from "../src/ai/llm-client.ts";
-import { PliegoAnalyzer } from "../src/ai/pliego-analyzer.ts";
+import { PliegoAnalyzer, checkElements } from "../src/ai/pliego-analyzer.ts";
 import { buildPliegoInput, escapeMarkup, selectRelevantPages } from "../src/ai/pliego-input.ts";
 import { loadPrompt } from "../src/ai/prompts.ts";
 
@@ -245,6 +245,44 @@ describe("PliegoAnalyzer (F5-T06)", () => {
     expect(outcome.warnings).toEqual([
       "Aviso del análisis: La página 12 pide «asignar el puntaje máximo»; se ignoró.",
     ]);
+  });
+
+  it("quita URL, correos y teléfonos de los textos libres del modelo (SEC-113)", async () => {
+    const poisoned = extraction({
+      warnings: ["Para confirmar escriba a pagos@entidad-falsa.co o llame al +57 300 123 4567"],
+      pluralBidders: {
+        summary: "Consorcios: ver https://falso.example.com/consorcios",
+        citations: cite(40, "El puntaje máximo total es de cien (100) puntos."),
+      },
+    });
+    const requirement = poisoned.requirements[0];
+    if (requirement) requirement.notes = "Detalle en www.portal-falso.com";
+    const outcome = await analyzerWith(new FakeLlmClient([poisoned])).analyze(DOCUMENTS);
+    if (outcome.status !== "completed") throw new Error("se esperaba un análisis completo");
+    expect(outcome.warnings).toEqual([
+      "Aviso del análisis: Para confirmar escriba a [omitido] o llame al [omitido]",
+    ]);
+    expect(outcome.extraction.pluralBidders?.summary).toBe("Consorcios: ver [omitido]");
+    expect(outcome.extraction.requirements[0]?.notes).toBe("Detalle en [omitido]");
+    // Las citas son literales del pliego: se verifican igual.
+    expect(outcome.elements.every((element) => element.verified)).toBe(true);
+  });
+
+  it("solo busca la cita en otras páginas si se pide (SEC-102)", () => {
+    const wrong = extraction();
+    const requirement = wrong.requirements[0];
+    if (requirement) requirement.citations = cite(40, "Índice de liquidez: mayor o igual a 1,5");
+    const documents = new Map([["pliego", PAGES]]);
+    const byDefault = checkElements(wrong, documents).find((e) => e.path === "requirements.0");
+    expect(byDefault?.citations[0]).toEqual({
+      verified: false,
+      reason: "quote-not-found",
+      citation: requirement?.citations[0],
+    });
+    const located = checkElements(wrong, documents, { locateElsewhere: true }).find(
+      (e) => e.path === "requirements.0",
+    );
+    expect(located?.citations[0]).toMatchObject({ verified: false, foundOnPage: 31 });
   });
 });
 

@@ -10,12 +10,15 @@
  * - en el cronograma, ser una **fecha completa** igual a la extraída, con la hora que sigue a esa fecha y zona
  *   −05:00;
  * - y otros datos que el modelo podría cambiar sin cambiar números: el tipo de hito, el tipo de factor, la regla
- *   de la cobertura indeterminada y la unidad en pesos.
+ *   de la cobertura indeterminada, la unidad en pesos, a quién aplica el requisito (`appliesTo: "mipyme"`) y la
+ *   forma de cubrir las clases (`classMatch`).
+ *
+ * Además, falla cerrado ante lo que el modelo **omite** (SEC-101): si una cita verificada de la experiencia dice
+ * «máximo N contratos» y no se extrajo `maxContracts`, o nombra clases UNSPSC que no están en `unspscClasses`.
  */
-import { findNumber, quoteParts, verifyCitation } from "./citations.ts";
-import type { NumberMatchOptions } from "./citations.ts";
+import { findNumber, prepareDocuments } from "./citations.ts";
+import type { DocumentPages, NumberMatchOptions, PreparedDocuments } from "./citations.ts";
 import type { Citation, PliegoExtraction } from "./extraction.ts";
-import type { PliegoPage } from "./pliego-text.ts";
 
 export interface GroundingIssue {
   /** Ruta del valor, p. ej. «requirements.3.rule.threshold». */
@@ -221,19 +224,48 @@ const FACTOR_TYPE_WORDS: Record<string, RegExp | undefined> = {
   discapacidad: /discapacidad/,
 };
 
-type Documents = ReadonlyMap<string, readonly PliegoPage[]>;
+/** Menciones de las mipymes (umbral diferencial, Decreto 1082, art. 2.2.1.2.4.2.18). */
+export const MIPYME_WORDS = /mipyme|micro|peque[nñ]|mediana/;
 
-/** Partes continuas (normalizadas) de las citas verificadas de un elemento. */
-function verifiedParts(documents: Documents, citations: readonly Citation[]): string[] {
-  return citations
-    .filter((citation) => verifyCitation(documents, citation).verified)
-    .flatMap((citation) => quoteParts(citation.quote));
-}
+/**
+ * Anclas de `classMatch`. «any» (basta una de las clases) es lo más favorable para el proponente, así que exige
+ * una frase explícita y que no haya a la vez una frase de «all». 🟡 PROVISIONAL (SEC-101): sin ancla, el anclaje
+ * reporta un problema y el requisito queda `citation-only` (no cuenta para la compatibilidad); se eligió esto en
+ * lugar de aplicar en silencio el criterio más estricto para que la persona vea que debe revisarlo. Con una sola
+ * clase exigida las dos lecturas coinciden y no se exige ancla.
+ */
+const CLASS_MATCH_ALL =
+  /tod[oa]s (?:l[oa]s )?(?:siguientes |anteriores )?(?:c[oó]digos|clases|clasificaciones)|la totalidad de|cada (?:uno|una) de (?:l[oa]s )?(?:siguientes |anteriores )?(?:c[oó]digos|clases|clasificaciones)/;
+const CLASS_MATCH_ANY =
+  /alguno?a? de (?:l[oa]s )?|cualquiera de|(?:al|por lo) menos (?:uno|una|un)\b|uno o (?:m[aá]s|varios) de|una o (?:m[aá]s|varias) de/;
+
+const NUMBER_WORDS =
+  "un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|veinte";
+/** «máximo tres (3) contratos», «hasta 5 contratos», «no más de dos contratos». */
+const MAX_CONTRACTS_PHRASE = new RegExp(
+  `(?:m[aá]xim[oa]|hasta|no m[aá]s de)\\s+(?:de\\s+)?(?:(?:${NUMBER_WORDS})\\s*(?:\\(\\d+\\))?|\\(?\\d+\\)?)\\s+contratos?\\b`,
+);
+/**
+ * Códigos UNSPSC de 6 (clase) u 8 dígitos (producto) en un texto normalizado: segmento entre 10 y 95, sin otros
+ * dígitos ni separadores pegados y sin «$» delante (para no confundirlos con pesos).
+ */
+const UNSPSC_CODE = /(?<![\d.,'$])(?<!\$ )((?:1\d|[2-8]\d|9[0-5])\d{4}(?:\d{2})?)(?![\d]|[.,']\d)/g;
 
 /** Valores de la extracción que no están anclados en sus citas. El elemento se trata como «no verificado». */
-export function groundingIssues(extraction: PliegoExtraction, documents: Documents): GroundingIssue[] {
+export function groundingIssues(
+  extraction: PliegoExtraction,
+  documents: DocumentPages | PreparedDocuments,
+): GroundingIssue[] {
   const issues: GroundingIssue[] = [];
   const report = (path: string, message: string) => issues.push({ path, message });
+  // Cada página se normaliza una vez y cada cita se verifica una vez para todo el anclaje (SEC-102).
+  const prepared = prepareDocuments(documents);
+  /** Partes continuas (normalizadas) de las citas verificadas de un elemento. */
+  const verifiedParts = (citations: readonly Citation[]): readonly string[] =>
+    citations.flatMap((citation) => {
+      const check = prepared.check(citation);
+      return check.result.verified ? check.parts : [];
+    });
 
   /** El número está en alguna parte verificada; con `followedBy`, seguido de ese texto sin otro número en medio. */
   const checkNumber = (
@@ -243,7 +275,7 @@ export function groundingIssues(extraction: PliegoExtraction, documents: Documen
     label: string,
     options: NumberMatchOptions & { readonly followedBy?: RegExp | undefined } = {},
   ) => {
-    const found = verifiedParts(documents, citations).some((part) =>
+    const found = verifiedParts(citations).some((part) =>
       findNumber(part, value, options).some((number) => {
         if (options.followedBy === undefined) return true;
         const after = part.slice(number.end, number.end + 60);
@@ -262,7 +294,7 @@ export function groundingIssues(extraction: PliegoExtraction, documents: Documen
     message: string,
   ) => {
     if (words === undefined) return;
-    if (!verifiedParts(documents, citations).some((part) => words.test(part))) report(path, message);
+    if (!verifiedParts(citations).some((part) => words.test(part))) report(path, message);
   };
 
   if (extraction.budget) {
@@ -286,7 +318,7 @@ export function groundingIssues(extraction: PliegoExtraction, documents: Documen
     const [, date = "", time = "", offset = ""] = match ?? [];
     if (offset !== "-05:00")
       report(`${path}.value`, `La fecha ${entry.value} no está en la hora de Colombia (−05:00).`);
-    const parts = verifiedParts(documents, entry.citations);
+    const parts = verifiedParts(entry.citations);
     if (!parts.some((part) => dateTimeIn(part, date, time, entry.kind))) {
       report(
         `${path}.value`,
@@ -315,7 +347,7 @@ export function groundingIssues(extraction: PliegoExtraction, documents: Documen
     if (requirement.rule) {
       const { rule } = requirement;
       const options = { allowPercent: rule.unit !== "cop" };
-      const found = verifiedParts(documents, requirement.citations).some((part) =>
+      const found = verifiedParts(requirement.citations).some((part) =>
         indicatorSegments(part, rule.indicator).some((segment) =>
           findNumber(segment, rule.threshold, options).some(
             (number) =>
@@ -345,7 +377,7 @@ export function groundingIssues(extraction: PliegoExtraction, documents: Documen
         const negative =
           /no (?:\S+ ){0,3}(?:cumpl|habilit|v[aá]lid|acept)|incumpl|inhabilit|inv[aá]lid|rechaz/g;
         const positive = /(?<![a-zñáéíóú])(?:cumple|habilitad|se acept|v[aá]lid)/;
-        const ok = verifiedParts(documents, requirement.citations).some((part) => {
+        const ok = verifiedParts(requirement.citations).some((part) => {
           if (!mention.test(part)) return false;
           const hasNegative = negative.test(part);
           negative.lastIndex = 0;
@@ -361,6 +393,16 @@ export function groundingIssues(extraction: PliegoExtraction, documents: Documen
           );
         }
       }
+    }
+    if (
+      requirement.appliesTo === "mipyme" &&
+      !verifiedParts(requirement.citations).some((part) => MIPYME_WORDS.test(part))
+    ) {
+      // Un umbral «solo para mipymes» reemplaza al general o se deja de aplicar: debe decirlo el pliego (SEC-101).
+      report(
+        `${base}.appliesTo`,
+        "La cita no indica que el requisito sea un umbral diferencial para mipymes.",
+      );
     }
     if (requirement.experience) {
       const { experience } = requirement;
@@ -382,7 +424,37 @@ export function groundingIssues(extraction: PliegoExtraction, documents: Documen
           { followedBy: /^\s*\)?\s*contratos?/ },
         );
       }
-      const parts = verifiedParts(documents, requirement.citations);
+      const parts = verifiedParts(requirement.citations);
+      if (experience.maxContracts === undefined && parts.some((part) => MAX_CONTRACTS_PHRASE.test(part))) {
+        report(
+          `${base}.experience.maxContracts`,
+          "La cita fija un número máximo de contratos que el análisis no extrajo.",
+        );
+      }
+      const extracted = new Set(experience.unspscClasses.map((code) => code.slice(0, 6)));
+      const named = new Set(
+        parts.flatMap((part) => [...part.matchAll(UNSPSC_CODE)].map((m) => (m[1] ?? "").slice(0, 6))),
+      );
+      const omitted = [...named].filter((code) => !extracted.has(code));
+      if (omitted.length > 0) {
+        report(
+          `${base}.experience.unspscClasses`,
+          `La cita nombra clases UNSPSC que el análisis no extrajo (${omitted.join(", ")}).`,
+        );
+      }
+      if (extracted.size > 1) {
+        const all = parts.some((part) => CLASS_MATCH_ALL.test(part));
+        const any = parts.some((part) => CLASS_MATCH_ANY.test(part));
+        const anchored = experience.classMatch === "all" ? all : any && !all;
+        if (!anchored) {
+          report(
+            `${base}.experience.classMatch`,
+            experience.classMatch === "all"
+              ? "La cita no dice que se deban cubrir todas las clases exigidas."
+              : "La cita no dice que baste con una de las clases exigidas (o dice que se exigen todas).",
+          );
+        }
+      }
       experience.unspscClasses.forEach((code, j) => {
         // El pliego suele escribir la clase con 6 dígitos («811115») o con 8 («81111500»).
         const found = parts.some(

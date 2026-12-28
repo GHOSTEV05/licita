@@ -254,3 +254,54 @@ export function legalFactorWarnings(extraction: PliegoExtraction, modality?: str
   }
   return warnings;
 }
+
+/** Texto que reemplaza un dato de contacto eliminado (SEC-113). */
+export const REDACTED = "[omitido]";
+
+/** Patrones de datos de contacto, en el orden en que se aplican (el correo antes que el dominio suelto). */
+const CONTACT_PATTERNS: readonly RegExp[] = [
+  // URL con esquema (incluidos «javascript:», «data:», «mailto:» y «tel:») o que empieza por «www.».
+  /\b(?:https?|ftp|javascript|data|mailto|tel):\S+/giu,
+  /\bwww\.\S+/giu,
+  // Correo electrónico.
+  /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu,
+  // Dominio suelto («ejemplo.com», «portal.gov.co/ruta»).
+  /\b[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.(?:com|co|org|net|gov|edu|io|info|biz|xyz|me|app|dev|ly|site|online|link|click|top)\b(?:\/\S*)?/giu,
+  // Teléfono precedido de su etiqueta («tel.», «celular», «WhatsApp»…).
+  /\b(?:tel[eé]fonos?|tel\.|cel(?:ular)?\.?|m[oó]vil|whats ?app|fax|pbx)\s*:?\s*\+?[\d\s().-]{7,}\d/giu,
+  // Número internacional («+57 300 123 4567»).
+  /\+\d{1,3}[\s.-]?(?:\(?\d{1,4}\)?[\s.-]?){1,4}\d{3,4}\b/gu,
+  // Celular colombiano (10 dígitos que empiezan por 3) o fijo nacional (60X + 7 dígitos), con o sin separadores.
+  /(?<![\d.,])(?:3\d{2}|\(?60\d\)?)[\s.-]?\d{3}[\s.-]?\d{4}(?![.,]?\d)/gu,
+];
+
+/**
+ * Elimina URL, correos y teléfonos de un texto libre del modelo (`warnings`, `notes`, `description`,
+ * `pluralBidders.summary`) y los reemplaza por «[omitido]» (SEC-113; OWASP LLM01/LLM05): un pliego envenenado
+ * podría lograr que el modelo le muestre a la persona un enlace o un contacto falso. Las citas no se tocan: son
+ * literales del pliego y se verifican contra el PDF.
+ */
+export function redactContactData(text: string): string {
+  return CONTACT_PATTERNS.reduce((result, pattern) => result.replace(pattern, REDACTED), text);
+}
+
+/** Copia de la extracción con los textos libres del modelo sin datos de contacto (`redactContactData`). */
+export function redactExtractionFreeText(extraction: PliegoExtraction): PliegoExtraction {
+  return {
+    ...extraction,
+    requirements: extraction.requirements.map((requirement) => ({
+      ...requirement,
+      description: redactContactData(requirement.description),
+      ...(requirement.notes === undefined ? {} : { notes: redactContactData(requirement.notes) }),
+    })),
+    scoringFactors: extraction.scoringFactors.map((factor) =>
+      factor.description === undefined
+        ? factor
+        : { ...factor, description: redactContactData(factor.description) },
+    ),
+    pluralBidders: extraction.pluralBidders
+      ? { ...extraction.pluralBidders, summary: redactContactData(extraction.pluralBidders.summary) }
+      : null,
+    warnings: extraction.warnings.map(redactContactData),
+  };
+}

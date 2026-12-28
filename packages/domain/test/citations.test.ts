@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { normalizeForCitation, quoteMentionsNumber, verifyCitation } from "../src/index.ts";
+import {
+  PreparedDocuments,
+  normalizeForCitation,
+  prepareDocuments,
+  quoteMentionsNumber,
+  verifyCitation,
+} from "../src/index.ts";
 import type { PliegoPage } from "../src/index.ts";
 
 const pliego: PliegoPage[] = [
@@ -78,14 +84,63 @@ describe("verifyCitation (RF-027)", () => {
     ).toEqual({ verified: true });
   });
 
-  it("no verifica una cita con la página equivocada e indica dónde está", () => {
+  it("no verifica una cita con la página equivocada; con `locateElsewhere` indica dónde está", () => {
+    const wrongPage = {
+      document: "pliego",
+      page: 30,
+      quote: "Índice de endeudamiento: menor o igual a 0,6",
+    };
+    // Por defecto (producción) no recorre las demás páginas (SEC-102).
+    expect(verifyCitation(documents, wrongPage)).toEqual({ verified: false, reason: "quote-not-found" });
+    expect(verifyCitation(documents, wrongPage, { locateElsewhere: true })).toEqual({
+      verified: false,
+      reason: "quote-not-found",
+      foundOnPage: 31,
+    });
+  });
+
+  it("con documentos preparados normaliza cada página una vez y memoriza cada cita (SEC-102)", () => {
+    let reads = 0;
+    const counted: PliegoPage[] = pliego.map((page) => ({
+      number: page.number,
+      get text() {
+        reads++;
+        return page.text;
+      },
+    }));
+    const prepared = new PreparedDocuments(new Map([["pliego", counted]]));
+    const citation = { document: "pliego", page: 31, quote: "Índice de liquidez: mayor o igual a 1,5" };
+    for (let i = 0; i < 20; i++) expect(verifyCitation(prepared, citation)).toEqual({ verified: true });
     expect(
-      verifyCitation(documents, {
-        document: "pliego",
-        page: 30,
-        quote: "Índice de endeudamiento: menor o igual a 0,6",
-      }),
-    ).toEqual({ verified: false, reason: "quote-not-found", foundOnPage: 31 });
+      verifyCitation(prepared, { ...citation, quote: "Índice de endeudamiento: menor o igual a 0,6" }),
+    ).toEqual({ verified: true });
+    // Página 31 y su siguiente (32): una lectura de cada una, aunque se verificaron 21 citas.
+    expect(reads).toBe(2);
+    expect(prepareDocuments(prepared)).toBe(prepared);
+    expect(prepared.check(citation)).toBe(prepared.check(citation));
+  });
+
+  it("verifica ~500 citas falsas contra 300 páginas de ~5.000 caracteres en poco tiempo (SEC-102)", () => {
+    const sentence =
+      "El proponente deberá acreditar la experiencia en contratos ejecutados con entidades estatales. ";
+    const big: PliegoPage[] = Array.from({ length: 300 }, (_, i) => ({
+      number: i + 1,
+      text: `Página ${String(i + 1)}. ${sentence.repeat(52)}`,
+    }));
+    const prepared = new PreparedDocuments(new Map([["pliego", big]]));
+    const citations = Array.from({ length: 500 }, (_, i) => ({
+      document: "pliego",
+      page: (i % 300) + 1,
+      // La primera parte aparece decenas de veces por página; la última no existe: el peor caso razonable.
+      quote: `El proponente deberá acreditar … experiencia en contratos ejecutados … cláusula inexistente ${String(i)}`,
+    }));
+    const started = performance.now();
+    for (const citation of citations) {
+      expect(verifyCitation(prepared, citation).verified).toBe(false);
+    }
+    const elapsed = performance.now() - started;
+    // En una máquina de desarrollo tarda decenas de milisegundos; el umbral es holgado para no ser frágil.
+    expect(elapsed).toBeLessThan(2000);
   });
 
   it("no verifica un fragmento inventado, demasiado corto, de otra página o de otro documento", () => {

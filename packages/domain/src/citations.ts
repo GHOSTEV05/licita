@@ -87,10 +87,13 @@ const NUMBER_JOINER_BEFORE = /\d[.,']$/;
 
 /**
  * Busca `part` desde `from` respetando los bordes: no puede empezar ni terminar a mitad de una palabra o de un
- * número («1,5» no coincide dentro de «1,55» ni de «21,5»). Devuelve el índice o -1.
+ * número («1,5» no coincide dentro de «1,55» ni de «21,5»). Devuelve el índice o -1. La búsqueda se limita a la
+ * ventana [`from`, `until` + longitud de `part`] (SEC-102): una cita falsa no recorre la página entera por cada
+ * aparición de su primera parte.
  */
 function findBounded(haystack: string, part: string, from: number, until = haystack.length): number {
-  let index = haystack.indexOf(part, from);
+  const window = until >= haystack.length ? haystack : haystack.slice(0, until + part.length);
+  let index = window.indexOf(part, from);
   while (index !== -1 && index <= until) {
     const before = haystack.charAt(index - 1);
     const end = index + part.length;
@@ -101,7 +104,7 @@ function findBounded(haystack: string, part: string, from: number, until = hayst
     const numberStartedBefore =
       /^\d/.test(part) && NUMBER_JOINER_BEFORE.test(haystack.slice(Math.max(0, index - 2), index));
     if (!startsInsideWord && !endsInsideWord && !numberContinues && !numberStartedBefore) return index;
-    index = haystack.indexOf(part, index + 1);
+    index = window.indexOf(part, index + 1);
   }
   return -1;
 }
@@ -131,40 +134,162 @@ function containsInOrder(haystack: string, parts: readonly string[], startsBefor
   return false;
 }
 
-/** Texto de una página unido al de la siguiente (las citas pueden cruzar el salto de página). */
-function matchesPage(pages: readonly PliegoPage[], index: number, parts: readonly string[]): boolean {
-  const current = normalizeForCitation(pages[index]?.text ?? "");
-  const next = normalizeForCitation(pages[index + 1]?.text ?? "");
-  return containsInOrder(`${current} ${next}`, parts, current.length);
+/** Texto paginado de cada documento del análisis, por su clave («pliego», «adenda-1»…). */
+export type DocumentPages = ReadonlyMap<string, readonly PliegoPage[]>;
+
+export interface VerifyOptions {
+  /**
+   * Si la cita no está en la página citada, buscarla en las demás páginas del documento para informar
+   * `foundOnPage`. Recorre todo el documento por cada cita fallida, así que va **desactivada por defecto**
+   * (producción) y se activa en las evals y al depurar (SEC-102).
+   */
+  readonly locateElsewhere?: boolean;
+}
+
+interface PreparedCheck {
+  readonly result: CitationCheck;
+  /** Partes normalizadas de la cita (`quoteParts`), para reutilizarlas en el anclaje de valores. */
+  readonly parts: readonly string[];
+}
+
+/**
+ * Documentos preparados para verificar muchas citas (SEC-102): el texto de cada página se normaliza **una sola
+ * vez** (a demanda, y se memoriza) y cada cita se verifica una sola vez por análisis (el resultado se memoriza por
+ * documento, página, fragmento y opciones). Créelo una vez por verificación de un análisis y páselo a
+ * `verifyCitation`, `groundingIssues` y a quien necesite el resultado de cada cita.
+ */
+export class PreparedDocuments {
+  readonly #documents: DocumentPages;
+  readonly #normalized = new Map<string, (string | undefined)[]>();
+  readonly #joined = new Map<string, (string | undefined)[]>();
+  readonly #fullText = new Map<string, string>();
+  readonly #checks = new Map<string, PreparedCheck>();
+
+  constructor(documents: DocumentPages) {
+    this.#documents = documents;
+  }
+
+  /** Páginas de un documento, o `undefined` si el análisis no lo incluye. */
+  pages(document: string): readonly PliegoPage[] | undefined {
+    return this.#documents.get(document);
+  }
+
+  /** Texto normalizado de la página en la posición `index` del documento (memorizado). */
+  normalizedPage(document: string, index: number): string {
+    const pages = this.#documents.get(document) ?? [];
+    let cache = this.#normalized.get(document);
+    if (!cache) {
+      cache = new Array<string | undefined>(pages.length);
+      this.#normalized.set(document, cache);
+    }
+    let text = cache[index];
+    if (text === undefined) {
+      text = normalizeForCitation(pages[index]?.text ?? "");
+      cache[index] = text;
+    }
+    return text;
+  }
+
+  /** Texto de la página unido al de la siguiente (las citas pueden cruzar el salto de página), memorizado. */
+  #pageWithNext(document: string, index: number): string {
+    let cache = this.#joined.get(document);
+    if (!cache) {
+      cache = [];
+      this.#joined.set(document, cache);
+    }
+    let text = cache[index];
+    if (text === undefined) {
+      text = `${this.normalizedPage(document, index)} ${this.normalizedPage(document, index + 1)}`;
+      cache[index] = text;
+    }
+    return text;
+  }
+
+  #matchesPage(document: string, index: number, parts: readonly string[]): boolean {
+    return containsInOrder(
+      this.#pageWithNext(document, index),
+      parts,
+      this.normalizedPage(document, index).length,
+    );
+  }
+
+  /** Texto normalizado de todo el documento: descarta rápido una cita que no está en ninguna página. */
+  #documentText(document: string): string {
+    let text = this.#fullText.get(document);
+    if (text === undefined) {
+      const pages = this.#documents.get(document) ?? [];
+      text = pages.map((_, i) => this.normalizedPage(document, i)).join(" ");
+      this.#fullText.set(document, text);
+    }
+    return text;
+  }
+
+  /** Verifica una cita (memorizado) y devuelve también sus partes normalizadas. */
+  check(citation: Pick<Citation, "document" | "page" | "quote">, options: VerifyOptions = {}): PreparedCheck {
+    const locate = options.locateElsewhere === true;
+    const key = `${citation.document}\u0000${String(citation.page)}\u0000${locate ? "1" : "0"}\u0000${citation.quote}`;
+    const cached = this.#checks.get(key);
+    if (cached) return cached;
+    const parts = quoteParts(citation.quote);
+    const prepared = { result: this.#verify(citation, parts, locate), parts };
+    this.#checks.set(key, prepared);
+    return prepared;
+  }
+
+  #verify(
+    citation: Pick<Citation, "document" | "page">,
+    parts: readonly string[],
+    locate: boolean,
+  ): CitationCheck {
+    const pages = this.#documents.get(citation.document);
+    if (!pages) return { verified: false, reason: "unknown-document" };
+
+    if (parts.length > QUOTE_PART_LIMITS.maxParts) return { verified: false, reason: "quote-too-fragmented" };
+    const significant = parts.reduce((sum, part) => sum + part.length, 0);
+    const shortPart = parts.length > 1 && parts.some((part) => part.length < QUOTE_PART_LIMITS.minPartLength);
+    if (significant < MIN_QUOTE_LENGTH || shortPart) return { verified: false, reason: "quote-too-short" };
+
+    const index = pages.findIndex((page) => page.number === citation.page);
+    if (index === -1) return { verified: false, reason: "page-out-of-range" };
+
+    if (this.#matchesPage(citation.document, index, parts)) return { verified: true };
+    if (!locate) return { verified: false, reason: "quote-not-found" };
+
+    // Búsqueda en las demás páginas, solo si se pidió y si la primera parte aparece en algún lugar del documento.
+    const [first = ""] = parts;
+    if (!this.#documentText(citation.document).includes(first)) {
+      return { verified: false, reason: "quote-not-found" };
+    }
+    const elsewhere = pages.findIndex(
+      (_, i) =>
+        i !== index &&
+        this.normalizedPage(citation.document, i).includes(first) &&
+        this.#matchesPage(citation.document, i, parts),
+    );
+    const foundOnPage = elsewhere === -1 ? undefined : pages[elsewhere]?.number;
+    return foundOnPage === undefined
+      ? { verified: false, reason: "quote-not-found" }
+      : { verified: false, reason: "quote-not-found", foundOnPage };
+  }
 }
 
 /**
  * Verifica una cita contra el texto paginado de los documentos del análisis.
- * @param documents texto por página de cada documento, por su clave («pliego», «adenda-1»…).
+ * @param documents texto por página de cada documento, por su clave («pliego», «adenda-1»…), o mejor un
+ *   `PreparedDocuments` reutilizado para todas las citas del análisis (normaliza cada página una sola vez).
+ * @param options `locateElsewhere` activa la búsqueda de `foundOnPage` (desactivada por defecto).
  */
 export function verifyCitation(
-  documents: ReadonlyMap<string, readonly PliegoPage[]>,
+  documents: DocumentPages | PreparedDocuments,
   citation: Pick<Citation, "document" | "page" | "quote">,
+  options: VerifyOptions = {},
 ): CitationCheck {
-  const pages = documents.get(citation.document);
-  if (!pages) return { verified: false, reason: "unknown-document" };
+  return prepareDocuments(documents).check(citation, options).result;
+}
 
-  const parts = quoteParts(citation.quote);
-  if (parts.length > QUOTE_PART_LIMITS.maxParts) return { verified: false, reason: "quote-too-fragmented" };
-  const significant = parts.reduce((sum, part) => sum + part.length, 0);
-  const shortPart = parts.length > 1 && parts.some((part) => part.length < QUOTE_PART_LIMITS.minPartLength);
-  if (significant < MIN_QUOTE_LENGTH || shortPart) return { verified: false, reason: "quote-too-short" };
-
-  const index = pages.findIndex((page) => page.number === citation.page);
-  if (index === -1) return { verified: false, reason: "page-out-of-range" };
-
-  if (matchesPage(pages, index, parts)) return { verified: true };
-
-  const elsewhere = pages.findIndex((_, i) => i !== index && matchesPage(pages, i, parts));
-  const foundOnPage = elsewhere === -1 ? undefined : pages[elsewhere]?.number;
-  return foundOnPage === undefined
-    ? { verified: false, reason: "quote-not-found" }
-    : { verified: false, reason: "quote-not-found", foundOnPage };
+/** Devuelve los documentos preparados (los mismos si ya lo están). */
+export function prepareDocuments(documents: DocumentPages | PreparedDocuments): PreparedDocuments {
+  return documents instanceof PreparedDocuments ? documents : new PreparedDocuments(documents);
 }
 
 /** Interpreta un número escrito a la colombiana o a la inglesa («480.000.000», «1,5», «1.5», «60»). */
