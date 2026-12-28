@@ -247,6 +247,11 @@ function Results(props: {
                   Régimen especial
                 </p>
               ) : null}
+              {item.possiblyOutOfSector ? (
+                <p className="mt-3 ml-2 inline-block rounded border border-sin-evidencia bg-sin-evidencia-suave px-2 py-0.5 text-sm font-semibold text-sin-evidencia">
+                  Posiblemente fuera del sector TI
+                </p>
+              ) : null}
             </article>
           </li>
         ))}

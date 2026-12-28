@@ -43,3 +43,12 @@ test("la búsqueda no tiene violaciones de axe", async ({ page }) => {
     .analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
 });
+
+test("marca como texto los procesos posiblemente fuera del sector TI (RF-006, HU-012)", async ({ page }) => {
+  await page.goto("/?q=numero+9");
+  const card = page.getByRole("article").filter({ hasText: "Soporte de software número 9 " });
+  await expect(card.getByText("Posiblemente fuera del sector TI")).toBeVisible();
+  const other = page.getByRole("article").filter({ hasText: "Sistema de Información misional" });
+  await page.goto("/?q=misional");
+  await expect(other.getByText("Posiblemente fuera del sector TI")).toHaveCount(0);
+});

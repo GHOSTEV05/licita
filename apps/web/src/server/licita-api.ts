@@ -122,6 +122,8 @@ export interface ProcessSummary {
   readonly basePriceCop: number | null;
   readonly closingAt: string | null;
   readonly isSpecialRegime: boolean;
+  /** RF-006: el objeto no tiene palabras clave de TI aunque el UNSPSC sí sea de TI. */
+  readonly possiblyOutOfSector: boolean;
   readonly isAnalyzable: boolean;
   readonly department: string | null;
   readonly city: string | null;
@@ -205,6 +207,8 @@ export interface ProcessDetail {
   readonly city: string | null;
   readonly modality: string;
   readonly isSpecialRegime: boolean;
+  /** RF-006: el objeto no tiene palabras clave de TI aunque el UNSPSC sí sea de TI. */
+  readonly possiblyOutOfSector: boolean;
   readonly isAnalyzable: boolean;
   readonly unspscMain: string | null;
   readonly unspscAdditional: readonly string[];
