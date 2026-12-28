@@ -79,8 +79,8 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 - [ ] **F1-T04** Business Model Canvas en `docs/negocio/business-model-canvas.md`. CA: 9 bloques, coherente con Lean Canvas. dep: F1-T03
 - [x] **F1-T05** Personas y mapa de viaje (gerente pyme, analista comercial, consultor) en `docs/requisitos/personas.md`. dep: F1-T01 *(2026-12-19: 3 personas, mapa de viaje en 9 etapas, 27 necesidades trazadas a RF y CU, 14 huecos de requisitos (H-01 a H-14, insumo de F1-T09) y 19 supuestos por validar; D-032 registrada)*
 - [x] **F1-T06** BPMN 2.0 «as-is» y «to-be» completo del proceso de una pyme para encontrar, evaluar y presentarse a un proceso, en `docs/requisitos/bpmn/`. CA: XML BPMN 2.0 válido (abre en bpmn.io) + descripción. dep: F1-T05 *(2026-12-19: `as-is.bpmn`, `to-be.bpmn` y `README.md`; ambos cargan sin avisos con bpmn-moddle 9, la librería de bpmn.io; el as-is es hipótesis hasta D-032)*
-- [ ] **F1-T07** Historias de usuario con criterios de aceptación (Gherkin) en `docs/requisitos/historias.md`. dep: F1-T06
-- [ ] **F1-T09** SRS completo: ampliación del SRS corto con todos los requisitos candidatos, trazados a historias, y priorización MoSCoW detallada. dep: F1-T08, F1-T07
+- [x] **F1-T07** Historias de usuario con criterios de aceptación (Gherkin) en `docs/requisitos/historias.md`. dep: F1-T06 *(2026-12-28: 76 historias HU-001 a HU-076 (54 MVP, 22 post-MVP; 45 hechas, 13 parciales, 18 pendientes); Gherkin validado con @cucumber/gherkin; escenarios WCAG 2.2 AA en las de interfaz; matrices HU ↔ RF/RNF/CU/necesidad (52 RF trazados); desviaciones DV-01 a DV-09 y huecos H-15 a H-21 para F1-T09; las personas siguen como supuesto hasta D-032)*
+- [ ] **F1-T09** SRS completo: ampliación del SRS corto con todos los requisitos candidatos, trazados a historias, y priorización MoSCoW detallada. dep: F1-T08, F1-T07 [BLOQUEADA por D-034]
 
 ## Arquitectura y seguridad
 
