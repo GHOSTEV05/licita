@@ -4,7 +4,8 @@
  * - `start` crea el análisis «en-cola». Con una cola (ADR-0032) lo encola en la misma transacción y lo ejecuta el
  *   trabajador (`execute`); sin cola lo ejecuta en segundo plano dentro del proceso de la API (🟡 PROVISIONAL, la
  *   demo local). Un proceso tiene como mucho un análisis en curso.
- * - Límites diarios (ADR-0028; valores 🟡 de la configuración): protegen el costo cuando haya API real.
+ * - Límites diarios por empresa y global (ADR-0028, RNF-008; valores 🟡 de la configuración): protegen el costo cuando
+ *   haya API real. El día es el de calendario en `America/Bogota`, no una ventana móvil de 24 horas.
  * - `get` devuelve el estado y, si está completo, la extracción y la compatibilidad con el perfil **actual**: editar
  *   el perfil recalcula sin volver a llamar al LLM (RF-045).
  */
@@ -16,7 +17,7 @@ import type {
   PliegoExtraction,
   PliegoPage,
 } from "@licita/domain";
-import { and, count, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { PliegoAnalyzer } from "../ai/pliego-analyzer.ts";
 import type { AnalysisQueue } from "./analysis-queue.ts";
 import { safeErrorFields } from "../app.ts";
@@ -28,6 +29,17 @@ export type AnalysisState = "en-cola" | "en-proceso" | "completado" | "fallido";
 export interface AnalysisLimits {
   readonly perCompanyPerDay: number;
   readonly globalPerDay: number;
+}
+
+/** Colombia no tiene horario de verano: el día empieza a las 00:00 −05:00 todo el año. */
+const BOGOTA_OFFSET_MS = -5 * 3_600_000;
+
+/** Inicio (en UTC) del día de calendario de `America/Bogota` que contiene `now` (RNF-008). */
+export function bogotaDayStart(now: Date): Date {
+  const local = new Date(now.getTime() + BOGOTA_OFFSET_MS);
+  return new Date(
+    Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - BOGOTA_OFFSET_MS,
+  );
 }
 
 export type StartResult =
@@ -69,8 +81,15 @@ const FAILURE_MESSAGES: Record<string, string> = {
   refused: "El proveedor de IA no analizó este documento.",
   truncated: "El pliego es demasiado extenso para analizarlo completo en una sola pasada.",
   "provider-error": "El servicio de IA no respondió. Intente de nuevo más tarde.",
-  interrupted: "El análisis se interrumpió (la API se reinició). Inícielo de nuevo.",
+  interrupted: "El análisis se interrumpió (se reinició el servicio). Inícielo de nuevo.",
 };
+
+/**
+ * 🟡 PROVISIONAL: un análisis «en-proceso» desde hace más de esto se da por perdido (el trabajador murió de golpe y
+ * graphile-worker no libera su trabajo hasta 4 h después). Cubre el plazo del cliente del LLM (10 min) con sus
+ * dos reintentos.
+ */
+export const DEFAULT_STUCK_AFTER_MS = 45 * 60_000;
 
 export interface AnalysisServiceOptions {
   readonly db: Database;
@@ -78,6 +97,11 @@ export interface AnalysisServiceOptions {
   /** `false` con el proveedor falso: el análisis falla de inmediato con un mensaje claro, sin datos inventados. */
   readonly aiEnabled: boolean;
   readonly limits: AnalysisLimits;
+  /**
+   * Empresa que pide los análisis (la de ejemplo en el MVP; con F3-T06 vendrá de la sesión). Sin ella, el límite por
+   * empresa cuenta los análisis de todas.
+   */
+  readonly companyId?: string;
   /** Perfil de la empresa con el que se calcula la compatibilidad (la empresa de ejemplo en el MVP). */
   readonly profile: () => Promise<CompanyProfile | null>;
   readonly now?: () => Date;
@@ -121,7 +145,8 @@ export class AnalysisService {
     // Revisar «ya hay uno en curso» y el límite diario e insertar, todo de forma atómica: un candado de
     // transacción serializa los inicios, y el índice único parcial (migración 0005) es la última barrera.
     // Mismos PDF, mismo prompt y mismo modelo ya analizados: se devuelve ese análisis en vez de repetir el
-    // trabajo (SEC-109). Cambiar de modelo obliga a analizar de nuevo (RNF-010, ADR-0028; UML-02).
+    // trabajo (SEC-109). Cambiar de modelo obliga a analizar de nuevo (RNF-010, ADR-0028; UML-02). Se compara el
+    // modelo **configurado** al pedirlo, no el que devolvió la API: con un alias nunca coincidirían (SEC-117).
     const shas = ordered.map((file) => file.sha256);
     const [existing] = await db
       .select({ id: analyses.id })
@@ -131,7 +156,7 @@ export class AnalysisService {
           eq(analyses.processId, process.id),
           eq(analyses.status, "completado"),
           eq(analyses.promptVersion, this.#options.analyzer.promptVersion),
-          eq(analyses.model, this.#options.analyzer.model),
+          eq(analyses.requestedModel, this.#options.analyzer.model),
           sql`${analyses.pdfSha256s} = ${sql.param(shas)}::text[]`,
         ),
       )
@@ -151,7 +176,12 @@ export class AnalysisService {
       if (await this.#limitReached(tx)) return { kind: "limit-reached" as const };
       const [inserted] = await tx
         .insert(analyses)
-        .values({ processId: process.id, status: "en-cola", pdfSha256s: ordered.map((file) => file.sha256) })
+        .values({
+          processId: process.id,
+          companyId: this.#options.companyId ?? null,
+          status: "en-cola",
+          pdfSha256s: ordered.map((file) => file.sha256),
+        })
         .returning({ id: analyses.id });
       if (!inserted) throw new Error("No se creó el análisis.");
       await this.#options.queue?.enqueue(tx, inserted.id);
@@ -277,23 +307,72 @@ export class AnalysisService {
     return rows.length;
   }
 
+  /**
+   * Con la cola (ADR-0032; lo programa el trabajador): marca «interrumpidos» los análisis activos que nadie va a
+   * terminar, para que no bloqueen el proceso para siempre. Son los que no tienen un trabajo vivo en la cola
+   * (agotó sus intentos, o el análisis se creó sin cola) y los «en-proceso» desde hace más de `stuckAfterMs`.
+   * Después borra los trabajos que agotaron sus intentos. Devuelve cuántos análisis marcó.
+   */
+  async recoverOrphaned(stuckAfterMs: number = DEFAULT_STUCK_AFTER_MS): Promise<number> {
+    const { db, queue } = this.#options;
+    if (!queue) throw new Error("recoverOrphaned requiere la cola (ANALYSIS_EXECUTION=queue).");
+    const active = await db
+      .select({ id: analyses.id })
+      .from(analyses)
+      .where(inArray(analyses.status, ["en-cola", "en-proceso"]));
+    const live = await queue.liveJobs(active.map((row) => row.id));
+    const orphaned = active.map((row) => row.id).filter((id) => !live.has(id));
+    const stuckBefore = new Date(this.#now().getTime() - stuckAfterMs);
+    // La condición de estado se repite en el UPDATE: si el análisis terminó entre las dos lecturas, no se toca.
+    const rows = await db
+      .update(analyses)
+      .set({
+        status: "fallido",
+        failureReason: "interrupted",
+        completedAt: this.#now(),
+        updatedAt: this.#now(),
+      })
+      .where(
+        or(
+          orphaned.length > 0
+            ? and(inArray(analyses.id, orphaned), inArray(analyses.status, ["en-cola", "en-proceso"]))
+            : sql`false`,
+          and(eq(analyses.status, "en-proceso"), lt(analyses.startedAt, stuckBefore)),
+        ),
+      )
+      .returning({ id: analyses.id });
+    await queue.pruneFailed();
+    return rows.length;
+  }
+
   #now(): Date {
     return this.#options.now?.() ?? new Date();
   }
 
+  /**
+   * Límites del día de calendario en Colombia (RNF-008), cada uno con su conteo: el global, con los análisis de
+   * todas las empresas, y el de la empresa, con los suyos. Solo cuentan los que llamaron al proveedor (o
+   * pueden llamarlo): los de caché y los que fallaron antes de llamar no gastan; los fallidos después de llamar sí.
+   */
   async #limitReached(db: Pick<Database, "select">): Promise<boolean> {
-    const { limits } = this.#options;
-    const dayStart = new Date(this.#now().getTime() - 24 * 3_600_000);
-    // Solo cuentan los que llamaron al proveedor: los de caché y los que fallaron antes de llamar no gastan.
+    const { limits, companyId } = this.#options;
+    const spent = and(
+      gte(analyses.createdAt, bogotaDayStart(this.#now())),
+      or(isNull(analyses.fromCache), eq(analyses.fromCache, false)),
+    );
     const [row] = await db
-      .select({ n: count() })
+      .select({
+        global: count(),
+        company:
+          companyId === undefined
+            ? count()
+            : sql<number>`count(*) filter (where ${analyses.companyId} = ${companyId})`.mapWith(Number),
+      })
       .from(analyses)
-      .where(
-        and(gte(analyses.createdAt, dayStart), or(isNull(analyses.fromCache), eq(analyses.fromCache, false))),
-      );
-    const used = row?.n ?? 0;
-    // En el MVP hay una sola empresa (la de ejemplo): el límite por empresa y el global se aplican al mismo total.
-    return used >= Math.min(limits.perCompanyPerDay, limits.globalPerDay);
+      .where(spent);
+    const global = row?.global ?? 0;
+    const company = row?.company ?? 0;
+    return global >= limits.globalPerDay || company >= limits.perCompanyPerDay;
   }
 
   async #run(id: string, processId: string, modality: string, shas: readonly string[]): Promise<void> {
@@ -327,18 +406,22 @@ export class AnalysisService {
         .sort((a, b) => (a.key === "pliego" ? -1 : b.key === "pliego" ? 1 : a.key.localeCompare(b.key)))
         .map((file) => ({ key: file.key, sha256: file.sha256, pages: file.pages as PliegoPage[] }));
 
+      // El modelo configurado al empezar: si cambia la configuración en medio, el análisis queda con el que se usó.
+      const requestedModel = analyzer.model;
       const outcome = await analyzer.analyze(documents, modality);
       if (outcome.status === "failed") {
         await finish({
           status: "fallido",
           failureReason: outcome.reason,
           promptVersion: analyzer.promptVersion,
+          requestedModel,
         });
         return;
       }
       await finish({
         status: "completado",
         promptVersion: outcome.promptVersion,
+        requestedModel,
         model: outcome.model,
         schemaVersion: outcome.schemaVersion,
         extraction: outcome.extraction,

@@ -1,37 +1,46 @@
 @startuml c4-contenedores
 ' C4 nivel 2 — Contenedores de Licita (alcance del MVP 10-ene, demo local con Docker)
 ' Fuente: ADR-0002 (Node/TS + Fastify, puertos y adaptadores), ADR-0003 (Next.js solo frontend),
-' ADR-0004 (PostgreSQL + pgvector), ADR-0005 (LlmClient), ADR-0009 (S3-compatible en la nube), ADR-0018
+' ADR-0004 (PostgreSQL + pgvector), ADR-0005 (LlmClient), ADR-0009 (S3-compatible en la nube), ADR-0018,
+' ADR-0032 (cola en PostgreSQL con trabajador).
+' Actualizado el 2026-12-28 (F2-T11) con el código de apps/api/src y apps/web/src: trabajador de la cola
+' (cli/worker.ts) y correcciones DIF-01 a DIF-04 de arc42 §5.6.
 !include <C4/C4_Container>
 
 LAYOUT_WITH_LEGEND()
 title Licita — Diagrama de contenedores (C4 nivel 2, MVP)
 
 Person(comercial, "Gerente o analista comercial de pyme", "Usa la empresa de ejemplo, sin inicio de sesión en el MVP")
+Person(operador, "Operador (Santiago)", "Configura por variables de entorno; lanza la ingesta a mano si hace falta")
 
 System_Boundary(licita, "Licita") {
-  Container(web, "Aplicación web", "Next.js, React, TypeScript", "Búsqueda, ficha del proceso, carga del PDF, perfil de la empresa y resultado con citas. Sin lógica de negocio (ADR-0003). WCAG 2.2 AA")
-  Container(api, "API", "Node.js, TypeScript, Fastify", "Casos de uso: búsqueda, perfil, carga del pliego, análisis y compatibilidad. Puertos y adaptadores (ADR-0002). Contrato OpenAPI 3.1")
-  Container(ingesta, "Ingesta", "Node.js, TypeScript (comando del mismo código)", "Descarga procesos de TI (UNSPSC 43/81) y sus listas de documentos, normaliza y guarda de forma idempotente. Ejecución manual en el MVP; programada después (F4-T06)")
-  Container(motor, "Motor de IA", "Módulo TypeScript dentro de la API", "Lee el PDF por páginas, extrae requisitos con esquema validado y cita la página; caché por huella SHA-256 + versión del prompt + modelo; límites por empresa y día")
-  ContainerDb(db, "Base de datos", "PostgreSQL + pgvector", "Procesos, documentos, perfil de la empresa, análisis y caché. pgvector sin uso en el MVP (sin embeddings)")
-  ContainerDb(archivos, "Almacén de PDF", "Disco local en el MVP; S3-compatible en la nube (ADR-0009)", "Pliegos subidos por el usuario, nombrados por su huella")
+  Container(web, "Aplicación web", "Next.js 16, React 19, TypeScript", "Búsqueda, ficha del proceso, carga del PDF, perfil de la empresa y resultado con citas. Sin lógica de negocio (ADR-0003). WCAG 2.2 AA")
+  Container(api, "API", "Node.js 26, TypeScript, Fastify 5", "Casos de uso: búsqueda, ficha, perfil, carga del pliego, análisis y compatibilidad. Puertos y adaptadores (ADR-0002). Contrato OpenAPI 3.1")
+  Container(motor, "Motor de IA", "Módulo TypeScript (PliegoAnalyzer)", "Elige páginas, delimita el texto, extrae con esquema validado, verifica citas y ancla valores. Caché en memoria por huella + prompt + modelo. Corre en la API (in-process) o en el trabajador (queue)")
+  Container(worker, "Trabajador de la cola", "Node.js 26, graphile-worker (PROVISIONAL)", "Ejecuta los análisis encolados, marca los huérfanos cada 5 min y lanza la ingesta incremental cada 6 h (ADR-0032)")
+  Container(ingesta, "Ingesta", "Comando Node.js con el código de la API", "Trae procesos de TI y sus documentos, normaliza y guarda de forma idempotente. A mano (npm run ingest) o programada en el trabajador")
+  ContainerDb(db, "Base de datos", "PostgreSQL 18 + pgvector", "Procesos, documentos, empresa de ejemplo, pliegos con texto por página, análisis, ingestion_runs y el esquema graphile_worker (cola). pgvector sin uso")
+  ContainerDb(archivos, "Almacén de PDF", "Disco local en el MVP; S3-compatible en la nube (ADR-0009)", "Pliegos subidos por el usuario, nombrados por su huella. Nunca se sirve por HTTP")
 }
 
 System_Ext(soda, "Datos abiertos de SECOP II", "API SODA de datos.gov.co")
 System_Ext(portal, "Portal SECOP II", "PDF del pliego tras un firewall antibots")
-System_Ext(claude, "API de Claude", "Vía LlmClient; en pruebas, FakeLlmClient sin red")
-System_Ext(langfuse, "Langfuse", "Opcional en el MVP")
+System_Ext(claude, "API de Claude", "Vía LlmClient; FakeLlmClient sin red por defecto")
+System_Ext(langfuse, "Langfuse", "No implementado en el MVP (F8-T02)")
 
-Rel(comercial, web, "Usa", "HTTPS")
+Rel(comercial, web, "Usa", "HTTP en 127.0.0.1:3000")
 Rel(comercial, portal, "Descarga el pliego", "HTTPS, navegador")
-Rel(web, api, "Llama", "HTTPS/JSON")
-Rel(api, motor, "Pide análisis y compatibilidad", "llamada en proceso")
-Rel(api, db, "Lee y escribe", "SQL")
-Rel(api, archivos, "Guarda y lee el PDF", "puerto FileStorage")
+Rel(operador, ingesta, "Ejecuta", "consola")
+Rel(web, api, "Llama desde el servidor de Next (el navegador nunca)", "HTTP/JSON por loopback")
+Rel(api, motor, "Analiza (modo in-process)", "llamada en proceso")
+Rel(api, db, "Lee y escribe; encola el análisis en la misma transacción", "SQL")
+Rel(api, archivos, "Guarda el PDF", "puerto PdfStore")
+Rel(api, soda, "Sincroniza documentos al abrir la ficha", "HTTPS/JSON, SoQL")
+Rel(worker, db, "Toma trabajos (LISTEN/NOTIFY y sondeo) y guarda el resultado", "SQL")
+Rel(worker, motor, "Analiza (modo queue)", "llamada en proceso")
+Rel(worker, ingesta, "Programa la ingesta incremental", "crontab de graphile-worker")
 Rel(motor, claude, "Extracción estructurada", "HTTPS/JSON")
-Rel(motor, langfuse, "Trazas redactadas", "HTTPS")
-Rel(motor, db, "Guarda análisis y caché", "SQL")
+Rel(motor, langfuse, "Trazas redactadas (futuro)", "HTTPS")
 Rel(ingesta, soda, "Consulta con paginación y reintentos", "HTTPS/JSON, SoQL")
 Rel(ingesta, db, "Inserta o actualiza procesos y documentos", "SQL")
 

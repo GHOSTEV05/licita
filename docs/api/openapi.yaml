@@ -529,12 +529,13 @@ paths:
 
         - **202**: se creó un análisis `en-cola`, o ya había uno en curso para el proceso (se devuelve ese, con
           su estado `en-cola` o `en-proceso`).
-        - **200** con `reused: true`: ya existe un análisis `completado` con las mismas huellas de PDF y la misma
-          versión del prompt; se devuelve ese y no se gasta otra llamada (SEC-109).
-        - **429**: se alcanzó el límite de análisis de las últimas 24 horas (ventana móvil; solo cuentan los que
-          llamaron al proveedor). Con una sola empresa, el límite efectivo es el menor entre
-          `ANALYSIS_LIMIT_PER_COMPANY_PER_DAY` (10 🟡) y `ANALYSIS_LIMIT_GLOBAL_PER_DAY` (100 🟡). No envía
-          `Retry-After` (diferencia API-07).
+        - **200** con `reused: true`: ya existe un análisis `completado` con las mismas huellas de PDF, la misma
+          versión del prompt y el mismo modelo **configurado** (no el id que devolvió el proveedor, SEC-117); se
+          devuelve ese y no se gasta otra llamada (SEC-109).
+        - **429**: se alcanzó un límite de análisis del día de calendario en `America/Bogota` (RNF-008; solo
+          cuentan los que llamaron al proveedor): el de la empresa, `ANALYSIS_LIMIT_PER_COMPANY_PER_DAY` (10 🟡),
+          con sus análisis, o el global, `ANALYSIS_LIMIT_GLOBAL_PER_DAY` (100 🟡), con los de todas. Cada uno
+          tiene su propio conteo. No envía `Retry-After` (diferencia API-07).
 
         El cuerpo se ignora, pero debe ser JSON (la guarda exige `application/json`): envíe `{}`.
       security: []
@@ -595,7 +596,7 @@ paths:
         '421':
           $ref: '#/components/responses/MisdirectedRequest'
         '429':
-          description: Se alcanzó el límite de análisis de las últimas 24 horas (RNF-008, AM-14).
+          description: Se alcanzó el límite de análisis del día en hora de Colombia, de la empresa o global (RNF-008, AM-14).
           content:
             application/json:
               schema:
@@ -1100,10 +1101,16 @@ components:
       type: string
       enum: [sin-analizar, en-cola, en-proceso, completado, fallido]
       description: Estado del último análisis del proceso, o `sin-analizar` si no tiene (RF-010).
+    PossiblyOutOfSector:
+      type: boolean
+      description: |
+        «Posiblemente fuera del sector» (RF-006): el código UNSPSC es de TI, pero ni el nombre ni la descripción
+        del proceso contienen una palabra clave de TI (🟡 lista provisional en `packages/domain/src/sector-keywords.ts`).
+        Se marca, no se excluye de la búsqueda.
     ProcessSummary:
       type: object
       additionalProperties: false
-      required: [portfolioId, title, entityName, modality, basePriceCop, closingAt, isSpecialRegime, isAnalyzable, department, city, analysisStatus]
+      required: [portfolioId, title, entityName, modality, basePriceCop, closingAt, isSpecialRegime, isAnalyzable, possiblyOutOfSector, department, city, analysisStatus]
       properties:
         portfolioId:
           type: string
@@ -1128,6 +1135,8 @@ components:
         isAnalyzable:
           type: boolean
           description: La modalidad se analiza en el MVP (ADR-0012).
+        possiblyOutOfSector:
+          $ref: '#/components/schemas/PossiblyOutOfSector'
         department:
           type: [string, 'null']
         city:
@@ -1231,7 +1240,7 @@ components:
     ProcessDetail:
       type: object
       additionalProperties: false
-      required: [portfolioId, secopProcessId, reference, title, description, entityName, department, city, modality, isSpecialRegime, isAnalyzable, unspscMain, unspscAdditional, basePriceCop, status, publishedAt, closingAt, secopUrl, documentsSyncedAt, documents, pliegos, newDocuments, latestAnalysis]
+      required: [portfolioId, secopProcessId, reference, title, description, entityName, department, city, modality, isSpecialRegime, isAnalyzable, possiblyOutOfSector, unspscMain, unspscAdditional, basePriceCop, status, publishedAt, closingAt, secopUrl, documentsSyncedAt, documents, pliegos, newDocuments, latestAnalysis]
       properties:
         portfolioId:
           type: string
@@ -1257,6 +1266,8 @@ components:
           type: boolean
         isAnalyzable:
           type: boolean
+        possiblyOutOfSector:
+          $ref: '#/components/schemas/PossiblyOutOfSector'
         unspscMain:
           type: [string, 'null']
           description: Código UNSPSC principal.
@@ -1394,8 +1405,9 @@ components:
       enum: [ai-disabled, needs-ocr, too-many-documents, invalid-output, refused, truncated, provider-error, interrupted]
       description: |
         Motivo del fallo (`analysis-service.ts`, `pliego-analyzer.ts`). `ai-disabled`: el proveedor configurado
-        es el falso (`LLM_PROVIDER=fake`, valor por defecto); `interrupted`: la API se reinició o un PDF del
-        análisis se reemplazó mientras corría.
+        es el falso (`LLM_PROVIDER=fake`, valor por defecto); `interrupted`: la API se reinició (ejecución en
+        el proceso), el trabajo de la cola se perdió o agotó sus intentos (ADR-0032), o un PDF del análisis se
+        reemplazó mientras corría.
     Citation:
       type: object
       additionalProperties: false
@@ -2038,6 +2050,7 @@ components:
             closingAt: '2026-12-30T15:00:00.000Z'
             isSpecialRegime: false
             isAnalyzable: true
+            possiblyOutOfSector: false
             department: Antioquia
             city: Medellín
             analysisStatus: completado
@@ -2055,6 +2068,7 @@ components:
         modality: Licitación pública
         isSpecialRegime: false
         isAnalyzable: true
+        possiblyOutOfSector: false
         unspscMain: '81111500'
         unspscAdditional: ['81111800']
         basePriceCop: 480000000

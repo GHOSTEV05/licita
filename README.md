@@ -42,6 +42,22 @@ Para revisar un pliego descargado: `npm run pdf:inspect -w @licita/api -- <archi
 
 `apps/web` contiene la aplicación web (Next.js 16, ADR-0003) con el sistema de diseño accesible, la búsqueda de procesos, la ficha del proceso (carga del pliego, análisis y compatibilidad con citas) y el perfil editable de la empresa de ejemplo. La web necesita la API en ejecución; las pruebas e2e levantan una API con el perfil en memoria y procesos y análisis ficticios, sin PostgreSQL.
 
+## Demo con Docker
+
+Solo hace falta Docker (con Compose v2; en Linux, Docker Engine 28 o superior, que no publica puertos de `127.0.0.1` a la red local). Levanta PostgreSQL, aplica las migraciones y la empresa de ejemplo, y arranca la API, el trabajador de la cola y la web, cada uno en su contenedor:
+
+```sh
+npm run demo:up      # = docker compose --profile demo up -d --build --wait  → web en http://127.0.0.1:3000
+npm run demo:logs    # registros de la API, el trabajador y la web
+docker compose --profile demo run --rm worker node src/cli/ingest.ts --since 2026-12-01   # cargar procesos de SECOP II
+npm run demo:down    # detiene y borra los contenedores; los datos y los PDF quedan en sus volúmenes
+```
+
+- El proveedor de IA es `fake` (sin gasto). Para usar Claude, exporte `DEMO_LLM_PROVIDER=anthropic`, `DEMO_LLM_MODEL_ANALYSIS` y `DEMO_ANTHROPIC_API_KEY` antes de `demo:up` (ver `.env.example`). Llevan el prefijo `DEMO_` para que las variables `LLM_*` de un `.env` local no activen el gasto en la demo sin querer. La clave solo llega a la API y al trabajador; la migración y la web no la reciben.
+- Solo la web publica puerto, y solo en `127.0.0.1`. La API escucha en la red privada de Compose (opt-in `API_ALLOW_NON_LOOPBACK=true`, solo en contenedores) y no publica puerto; acepta `Host: api` además de loopback (`API_ALLOWED_HOSTS`).
+- Los análisis van a la cola (`ANALYSIS_EXECUTION=queue`) y los ejecuta el trabajador. Los PDF cargados quedan en el volumen `licita-pliegos`.
+- `demo:up` usa el mismo servicio `db` que `npm run db:setup`. Si ya corre `npm run dev`, cambie `LICITA_WEB_PORT` para evitar el choque en el puerto 3000.
+
 ## Documentación
 
 - [Plan por fases](docs/PLAN.md)

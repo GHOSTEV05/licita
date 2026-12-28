@@ -3,6 +3,7 @@ import { createServices } from "./composition.ts";
 import { LocalPdfStore } from "./documents/pdf-store.ts";
 import { PliegoUploadService } from "./documents/pliego-upload.ts";
 import { ConfigError, loadConfig, redactConfig } from "./config.ts";
+import { LOOPBACK_HOSTNAMES } from "./http/request-guards.ts";
 import { openDatabase } from "./infra/db/client.ts";
 import { PdfjsReader } from "./infra/pdf/pdfjs-reader.ts";
 import { syncProcessDocuments } from "./infra/secop/process-ingestion.ts";
@@ -34,6 +35,7 @@ if (config.analysis.execution === "in-process") await analysisService.recoverInt
 const soda = new SodaClient({ baseUrl: config.secop.sodaBaseUrl, appToken: config.secop.appToken });
 const app = buildApp({
   logger: { level: config.server.logLevel },
+  allowedHostnames: [...LOOPBACK_HOSTNAMES, ...config.server.extraAllowedHosts],
   profileService,
   pliegos: { service: pliegoService, maxBytes: config.pdf.maxBytes },
   analysisService,
@@ -44,6 +46,13 @@ const app = buildApp({
 });
 app.addHook("onClose", () => database.close());
 app.log.info({ config: redactConfig(config) }, "configuración cargada");
+// SEC-129: el opt-in API_ALLOW_NON_LOOPBACK solo es para la red privada de Docker Compose; avisarlo siempre.
+if (!["127.0.0.1", "localhost", "::1"].includes(config.server.host)) {
+  app.log.warn(
+    { host: config.server.host },
+    "la API escucha fuera de loopback y no tiene inicio de sesión: úsese solo en una red privada de contenedores sin puerto publicado",
+  );
+}
 
 try {
   await app.listen({ port: config.server.port, host: config.server.host });

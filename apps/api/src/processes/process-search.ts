@@ -76,6 +76,8 @@ export interface ProcessSummary {
   readonly closingAt: string | null;
   readonly isSpecialRegime: boolean;
   readonly isAnalyzable: boolean;
+  /** RF-006: el objeto no tiene palabras clave de TI aunque el UNSPSC sí sea del sector. */
+  readonly possiblyOutOfSector: boolean;
   readonly department: string | null;
   readonly city: string | null;
   /** Estado del último análisis (RF-010): sin-analizar, en-cola, en-proceso, completado o fallido. */
@@ -149,6 +151,7 @@ export async function searchProcesses(
       closingAt: processes.closingAt,
       isSpecialRegime: processes.isSpecialRegime,
       isAnalyzable: processes.isAnalyzable,
+      possiblyOutOfSector: processes.possiblyOutOfSector,
       department: processes.department,
       city: processes.city,
       analysisStatus: latestAnalysisStatus,
@@ -221,6 +224,7 @@ export async function getProcessDetail(db: Database, portfolioId: string) {
     modality: process.modality,
     isSpecialRegime: process.isSpecialRegime,
     isAnalyzable: process.isAnalyzable,
+    possiblyOutOfSector: process.possiblyOutOfSector,
     unspscMain: process.unspscMain,
     unspscAdditional: process.unspscAdditional ?? [],
     basePriceCop: process.basePriceCop === null ? null : Number(process.basePriceCop),

@@ -10,6 +10,7 @@ import type { DatabaseHandle } from "../src/infra/db/client.ts";
 import { runMigrations } from "../src/infra/db/migrate.ts";
 import { processDocuments, processes } from "../src/infra/db/schema.ts";
 import { ingestProcesses, syncProcessDocuments } from "../src/infra/secop/process-ingestion.ts";
+import { getProcessDetail } from "../src/processes/process-search.ts";
 import { SodaClient } from "../src/infra/secop/soda-client.ts";
 
 const url = process.env["TEST_DATABASE_URL"];
@@ -65,19 +66,35 @@ describe.skipIf(!isTestDatabase)("ingesta de procesos (integración, F4-T04)", (
     await handle.close();
   });
 
-  it("guarda los procesos de TI, descarta los que no lo son y es idempotente", async () => {
+  it("guarda los procesos de TI, descarta los que no lo son, es idempotente y separa nuevos de actualizados (RF-007)", async () => {
     const client = fakeSoda({ "p6dx-8zbt": [...PROCESSES, NOT_IT] });
     const first = await ingestProcesses(handle.db, client, { since: new Date("2026-01-01") });
     expect(first).toEqual({
       received: PROCESSES.length + 1,
       saved: PROCESSES.length,
+      inserted: PROCESSES.length,
+      updated: 0,
       discarded: 1,
       failed: 0,
     });
 
-    await ingestProcesses(handle.db, client, { since: new Date("2026-01-01") });
+    const second = await ingestProcesses(handle.db, client, { since: new Date("2026-01-01") });
+    expect(second).toMatchObject({ saved: PROCESSES.length, inserted: 0, updated: PROCESSES.length });
     const [row] = await handle.db.select({ n: count() }).from(processes);
     expect(row?.n).toBe(PROCESSES.length);
+  });
+
+  it("guarda y expone la marca «posiblemente fuera del sector» (RF-006)", async () => {
+    await ingestProcesses(handle.db, fakeSoda({ "p6dx-8zbt": PROCESSES }), { since: new Date("2026-01-01") });
+    const marked = await handle.db
+      .select({ unspsc: processes.unspscMain })
+      .from(processes)
+      .where(eq(processes.possiblyOutOfSector, true));
+    // Lavado de llantas (43222606) y suscripción a noticias jurídicas (81112003), con códigos de TI.
+    expect(marked.map((r) => r.unspsc).sort()).toEqual(["43222606", "81112003"]);
+    const llantas = PROCESSES.find((p) => p["codigo_principal_de_categoria"] === "V1.43222606");
+    const detail = await getProcessDetail(handle.db, String(llantas?.["id_del_portafolio"]));
+    expect(detail?.possiblyOutOfSector).toBe(true);
   });
 
   it("una versión más vieja no pisa una más reciente", async () => {
@@ -93,7 +110,11 @@ describe.skipIf(!isTestDatabase)("ingesta de procesos (integración, F4-T04)", (
       fecha_de_ultima_publicaci: "2026-11-01T00:00:00.000",
     };
     await ingestProcesses(handle.db, fakeSoda({ "p6dx-8zbt": [newer] }), { since: new Date("2026-01-01") });
-    await ingestProcesses(handle.db, fakeSoda({ "p6dx-8zbt": [older] }), { since: new Date("2026-01-01") });
+    const stale = await ingestProcesses(handle.db, fakeSoda({ "p6dx-8zbt": [older] }), {
+      since: new Date("2026-01-01"),
+    });
+    // Ni nueva ni actualizada: no cuenta como guardada.
+    expect(stale).toMatchObject({ received: 1, saved: 0, inserted: 0, updated: 0 });
     const [saved] = await handle.db
       .select({ title: processes.title })
       .from(processes)

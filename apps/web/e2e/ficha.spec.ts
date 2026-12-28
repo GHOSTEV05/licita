@@ -271,6 +271,25 @@ test.describe("resultado del análisis", () => {
     await expect(page.getByText(/presupuesto del pliego .* difiere del publicado en SECOP/)).toBeVisible();
   });
 
+  test("avisa junto al resultado que es una estimación de proponente individual (RNF-040, ADR-0014)", async ({
+    page,
+  }) => {
+    // El aviso va dentro de la misma sección que el resultado, no solo en el pie (HU-055; WCAG 1.3.2).
+    const eligibility = page.getByRole("region", { name: "Habilitación estimada" });
+    await expect(eligibility).toContainText("es una estimación");
+    await expect(eligibility).toContainText("no es asesoría jurídica ni garantía de habilitación");
+    await expect(eligibility).toContainText("prevalece el pliego");
+    // HU-039: el cálculo es de proponente individual y la simulación de plurales llegará después.
+    await expect(eligibility).toContainText("proponente individual");
+    await expect(eligibility).toContainText("no simula consorcios ni uniones temporales");
+    const plural = page.getByRole("heading", {
+      level: 4,
+      name: "Proponentes plurales (consorcios y uniones temporales)",
+    });
+    await expect(plural).toBeVisible();
+    await expect(plural.locator("..")).toContainText("esa simulación llegará en una versión posterior");
+  });
+
   test("reutiliza el análisis de los mismos documentos", async ({ page }) => {
     await page.getByRole("button", { name: "Analizar pliego" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Estado del análisis" })).toContainText(
@@ -351,4 +370,17 @@ test("un proceso inexistente muestra un mensaje claro", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "No encontramos ese proceso" })).toBeVisible();
   await page.goto("/procesos/no-es-un-id");
   await expect(page.getByRole("heading", { level: 1, name: "No encontramos ese proceso" })).toBeVisible();
+});
+
+test("avisa en la ficha que el proceso puede estar fuera del sector TI (RF-006, HU-012)", async ({
+  page,
+}) => {
+  await page.goto("/procesos/CO1.BDOS.9000018");
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Posiblemente fuera del sector TI" }),
+  ).toBeVisible();
+  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  expect(results.violations).toEqual([]);
+  await page.goto("/procesos/CO1.BDOS.9000011");
+  await expect(page.getByRole("heading", { name: "Posiblemente fuera del sector TI" })).toHaveCount(0);
 });

@@ -1,0 +1,58 @@
+@startuml c4-componentes-web
+' C4 nivel 3 — Componentes de la aplicación web (F2-T11).
+' Fecha: 2026-12-28. Fuente: código de apps/web/src (app/, features/, components/ui/, server/licita-api.ts,
+' proxy.ts, lib/host.ts, lib/fetch-metadata.ts) en la rama feat/f3-t07-cola-trabajador-fin.
+' Decisiones: ADR-0003 (Next.js solo frontend), ADR-0020 (citas con fragmento y enlace, sin redistribuir el PDF),
+' ADR-0029 (carga manual del PDF). Controles: AM-05, AM-20, SEC-106 (modelo de amenazas).
+' Descrito en docs/arquitectura/arc42.md, sección 5.4.
+!include <C4/C4_Component>
+
+AddElementTag("guarda", $bgColor="#FDECEA", $fontColor="#5F1F1A", $borderColor="#B3412F", $legendText="control de seguridad")
+AddElementTag("cliente", $bgColor="#FFFFFF", $fontColor="#1F3A5F", $borderColor="#1F3A5F", $legendText="único punto de salida hacia la API")
+AddElementTag("navegador", $bgColor="#E3F1DF", $fontColor="#1E3D17", $borderColor="#5B8C51", $legendText="componente de cliente (corre en el navegador)")
+
+LAYOUT_TOP_DOWN()
+LAYOUT_WITH_LEGEND()
+title Licita — Componentes de la aplicación web (C4 nivel 3, MVP)
+
+Person(usuario, "Usuario", "Analista o gerente de pyme; navegador en el mismo equipo")
+
+Container_Boundary(web, "Aplicación web — Next.js 16 (servidor Node.js en 127.0.0.1:3000) + React 19") {
+  Component(proxy, "Proxy de peticiones", "proxy.ts, lib/host.ts, lib/fetch-metadata.ts", "Host fuera de la lista blanca -> 421; subrecurso cross-site -> 403. Excluye la ruta de carga del pliego", $tags="guarda")
+  Component(search, "Búsqueda", "app/page.tsx (componente de servidor)", "Formulario GET con filtros y paginación; atribución CC BY-SA 4.0")
+  Component(ficha, "Ficha del proceso", "app/procesos/[portfolioId]/page.tsx", "Metadatos, documentos de SECOP con enlaces, pliegos cargados, aviso de documentos nuevos y último análisis")
+  Component(profile, "Perfil de la empresa", "app/perfil/page.tsx + actions.ts", "Server actions guardar / restaurar; la empresa es siempre la de ejemplo; If-Match con la versión")
+  Component(analysisActions, "Acciones del análisis", "app/procesos/[portfolioId]/actions.ts", "startAnalysisAction, analysisStatusAction: validan id y devuelven solo el estado")
+  Component(upload, "Carga del pliego (Route Handler)", "app/procesos/[portfolioId]/pliego/route.ts + features/process/upload-guard.ts", "POST application/pdf hasta 30 MB: valida Host, Origin, Sec-Fetch-Site, tipo y tamaño; reenvía los bytes a la API", $tags="guarda")
+  Component(panel, "Panel de análisis y formulario de carga", "features/process/analysis-panel.tsx, pliego-upload-form.tsx", "Sondeo cada 3 s (máximo 200), anuncios aria-live; envía el PDF con fetch", $tags="navegador")
+  Component(result, "Resultado y citas", "features/process/analysis-result.tsx, presentation.ts, components/ui/citation.tsx", "Habilitación, puntaje legal parcial, qué te falta; cada cita con fragmento, página y enlace a SECOP")
+  Component(ui, "Sistema de diseño", "components/ui/*, app/diseno/page.tsx, globals.css (Tailwind 4)", "Campos, insignias y citas accesibles (WCAG 2.2 AA; contraste probado)")
+  Component(client, "Cliente de la API", "server/licita-api.ts (server-only)", "fetch a LICITA_API_URL (PROVISIONAL, 127.0.0.1:3001): 5 s, redirect error, no-store; traduce a ApiResult / CallResult", $tags="cliente")
+}
+
+Container(api, "API", "Fastify 5", "Valida de nuevo toda entrada; no habilita CORS")
+Container(domain, "@licita/domain", "TypeScript + Zod", "Solo tipos (CompanyProfile, PliegoExtraction, CompatibilityResult…)")
+System_Ext(secop, "Portal SECOP II", "Enlaces que abre el navegador")
+
+Rel(usuario, proxy, "Navega", "HTTP")
+Rel(usuario, upload, "Sube el PDF", "HTTP POST application/pdf")
+Rel(proxy, search, "Renderiza")
+Rel(proxy, ficha, "Renderiza")
+Rel(proxy, profile, "Renderiza y ejecuta server actions")
+Rel(proxy, analysisActions, "Ejecuta server actions (Next compara Origin con Host)")
+Rel(ficha, panel, "Hidrata")
+Rel(ficha, result, "Dibuja el análisis completado")
+Rel(panel, analysisActions, "Inicia y consulta el estado")
+Rel(panel, upload, "fetch del PDF")
+Rel(search, client, "searchProcesses")
+Rel(ficha, client, "getProcessDetail, getAnalysis")
+Rel(profile, client, "get / save / restore")
+Rel(analysisActions, client, "startAnalysis, getAnalysis")
+Rel(upload, client, "uploadPliego(bytes)")
+Rel(result, ui, "Usa")
+Rel(profile, ui, "Usa")
+Rel(client, api, "HTTP/JSON (PDF crudo solo en la carga)", "loopback")
+Rel(client, domain, "Importa tipos")
+Rel(usuario, secop, "Abre Ver en SECOP", "HTTPS")
+
+@enduml

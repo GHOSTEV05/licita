@@ -107,7 +107,7 @@ alt el proceso no existe, no es analizable (ADR-0012) o no tiene pliego
   svc --> rutas : not-found | not-analyzable | no-pliego
   rutas --> web : 404 o 409
 else hay pliego
-  svc -> db : SELECT análisis completado del proceso con las\nmismas huellas y la misma promptVersion
+  svc -> db : SELECT análisis completado del proceso con las\nmismas huellas, la misma promptVersion y el mismo\nrequestedModel (el configurado, SEC-117)
   alt ya existe (SEC-109)
     svc --> rutas : {kind: existing, id, status: completado}
     rutas --> web : 200 {reused: true}
@@ -117,17 +117,26 @@ else hay pliego
     alt ya hay uno en curso
       svc --> rutas : {kind: already-running, id, status}
       rutas --> web : 202 con el mismo id
-    else límite diario alcanzado (ventana móvil de 24 h; no cuentan los servidos desde la caché)
+    else límite diario de la empresa o global alcanzado (día de calendario en America/Bogota; no cuentan los servidos desde la caché)
       svc --> rutas : {kind: limit-reached}
       rutas --> web : 429 LIMIT_REACHED
     else se puede iniciar
-      svc -> db : INSERT analyses (status: en-cola, pdfSha256s); COMMIT
+      alt ANALYSIS_EXECUTION = queue (ADR-0032)
+        svc -> db : INSERT analyses (status: en-cola, pdfSha256s)\ny add_job(analizar-pliego, {analysisId}) en la misma transacción; COMMIT
+        note right of db
+          El trabajador separado toma el trabajo y ejecuta
+          execute(id) → run(): ver uml-secuencia-cola.puml
+          (reintentos, apagado y recuperación de huérfanos).
+        end note
+      else ANALYSIS_EXECUTION = in-process (por defecto en la demo, provisional)
+        svc -> db : INSERT analyses (status: en-cola, pdfSha256s); COMMIT
+        svc ->> svc : run(id, processId, modality, huellas)\nen segundo plano, dentro del proceso de la API
+      end
       note right of db
         Barrera final ante inicios simultáneos:
         índice único parcial analyses_one_active_uq
         (migración 0005).
       end note
-      svc ->> svc : run(id, processId, modality, huellas)\nen segundo plano, dentro del proceso de la API (provisional)
       svc --> rutas : {kind: started, id, status: en-cola}
       rutas --> web : 202 {id, status: en-cola}
     end
@@ -136,13 +145,10 @@ end
 web --> nav : estado inicial del análisis
 
 note over svc, db #F2F2F2
-  «futuro» ADR-0032: la API encola el trabajo en la misma transacción
-  (puerto AnalysisQueue) y un proceso trabajador separado ejecuta run()
-  con reintentos, plazo y concurrencia controlada.
   «futuro» ADR-0031: todas las consultas filtran por company_id.
 end note
 
-== 3. Ejecución en segundo plano: run() (RF-022 a RF-030, RF-033) ==
+== 3. Ejecución: run(), en la API o en el trabajador (RF-022 a RF-030, RF-033) ==
 
 svc -> db : UPDATE status = en-proceso, startedAt
 
@@ -203,7 +209,7 @@ else salida válida
   end
   analyzer -> dominio : legalFactorWarnings(extraction, modality) (RF-029)
   analyzer --> svc : {status: completed, extraction, elements, warnings,\nmodel, promptVersion, schemaVersion, usage, fromCache}
-  svc -> db : UPDATE completado, extraction, elements, warnings,\nmodel, promptVersion, usage, fromCache, completedAt
+  svc -> db : UPDATE completado, extraction, elements, warnings,\nrequestedModel, model, promptVersion, usage, fromCache, completedAt
 end
 
 note over svc, db

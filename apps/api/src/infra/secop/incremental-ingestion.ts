@@ -45,6 +45,8 @@ export interface IngestionRunReport {
   readonly since: Date;
   readonly received: number;
   readonly saved: number;
+  readonly inserted: number;
+  readonly updated: number;
   readonly discarded: number;
   readonly failed: number;
   readonly followedSynced: number;
@@ -127,9 +129,12 @@ export async function runIngestion(
         finishedAt: now(),
         received: report.received,
         saved: report.saved,
+        inserted: report.inserted,
+        updated: report.updated,
         discarded: report.discarded,
         failed: report.failed,
         followedSynced,
+        followedFailed,
         newDocuments,
       })
       .where(eq(ingestionRuns.id, runId));

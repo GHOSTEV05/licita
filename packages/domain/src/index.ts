@@ -13,6 +13,12 @@ export type {
   ProfileFieldError,
   ProfileValidation,
 } from "./company-profile.ts";
+export {
+  IT_KEYWORD_STEMS,
+  IT_SHORT_WORDS,
+  isPossiblyOutOfSector,
+  mentionsItKeyword,
+} from "./sector-keywords.ts";
 export { IT_FAMILIES_81, IT_SEGMENTS, isItSector, parseUnspscCode } from "./unspsc.ts";
 export type { UnspscCode } from "./unspsc.ts";
 export { OCR_THRESHOLDS, detectSections, needsOcr, sectionAt } from "./pliego-text.ts";

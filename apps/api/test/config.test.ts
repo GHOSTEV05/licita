@@ -71,8 +71,47 @@ describe("loadConfig", () => {
     expect(configError({ HOST: "192.168.1.20" }).message).toContain("HOST");
   });
 
+  it("solo escucha fuera de loopback con el opt-in explícito de contenedores", () => {
+    const config = loadConfig({ HOST: "0.0.0.0", API_ALLOW_NON_LOOPBACK: "true" });
+    expect(config.server.host).toBe("0.0.0.0");
+    expect(configError({ HOST: "0.0.0.0", API_ALLOW_NON_LOOPBACK: "false" }).variables).toEqual(["HOST"]);
+    expect(configError({ HOST: "0.0.0.0", API_ALLOW_NON_LOOPBACK: "si" }).variables).toContain(
+      "API_ALLOW_NON_LOOPBACK",
+    );
+  });
+
+  it("amplía la lista blanca de Host solo con nombres válidos (API_ALLOWED_HOSTS)", () => {
+    expect(loadConfig({}).server.extraAllowedHosts).toEqual([]);
+    expect(loadConfig({ API_ALLOWED_HOSTS: " API , web.local " }).server.extraAllowedHosts).toEqual([
+      "api",
+      "web.local",
+    ]);
+    for (const value of [
+      "*",
+      "api:3001",
+      "evil example",
+      "*.example",
+      "-api",
+      "api.",
+      "0.0.0.0",
+      "169.254.169.254",
+      "192.168.1.20",
+      "::1",
+      "123",
+    ]) {
+      expect(configError({ API_ALLOWED_HOSTS: value }).variables).toEqual(["API_ALLOWED_HOSTS"]);
+    }
+  });
+
   it("trata un secreto vacío como ausente", () => {
     expect(loadConfig({ SECOP_SODA_APP_TOKEN: "" }).secop.appToken).toBeUndefined();
+  });
+
+  it("trata un modelo vacío como ausente (como lo dejan .env.example y docker-compose.yml)", () => {
+    expect(loadConfig({ LLM_MODEL_ANALYSIS: "", ANTHROPIC_API_KEY: "" }).llm.provider).toBe("fake");
+    expect(configError({ LLM_PROVIDER: "anthropic", LLM_MODEL_ANALYSIS: "  " }).variables).toContain(
+      "LLM_MODEL_ANALYSIS",
+    );
   });
 });
 

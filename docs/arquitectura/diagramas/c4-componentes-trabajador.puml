@@ -1,0 +1,59 @@
+@startuml c4-componentes-trabajador
+' C4 nivel 3 — Componentes del trabajador de la cola y del lado de la API que encola (F2-T11).
+' Fecha: 2026-12-28. Fuente: código de apps/api/src (cli/worker.ts, composition.ts, worker/tasks.ts,
+' analysis/analysis-queue.ts, analysis/analysis-service.ts, infra/queue/graphile.ts, infra/db/migrate.ts,
+' infra/secop/incremental-ingestion.ts, config.ts) en la rama feat/f3-t07-cola-trabajador-fin.
+' Decisiones: ADR-0032 (cola en PostgreSQL con trabajador separado; graphile-worker es PROVISIONAL),
+' ADR-0028 (límites), ADR-0029 (la ingesta no descarga PDF), ADR-0031 (company_id en la cola: futuro, SEC-120).
+' Descrito en docs/arquitectura/arc42.md, secciones 5.2.3 y 6.3.
+!include <C4/C4_Component>
+
+AddElementTag("puerto", $bgColor="#FFFFFF", $fontColor="#1F3A5F", $borderColor="#1F3A5F", $legendText="puerto (interfaz TypeScript)")
+AddElementTag("adaptador", $bgColor="#E3F1DF", $fontColor="#1E3D17", $borderColor="#5B8C51", $legendText="adaptador (implementa un puerto)")
+AddElementTag("libreria", $bgColor="#FFF4E0", $fontColor="#5C3B00", $borderColor="#B07A1A", $legendText="librería de terceros (PROVISIONAL)")
+AddElementTag("compartido", $bgColor="#F2F2F2", $fontColor="#333333", $borderColor="#777777", $legendText="código compartido con la API (mismo paquete)")
+
+LAYOUT_TOP_DOWN()
+LAYOUT_WITH_LEGEND()
+title Licita — Componentes del trabajador de la cola (C4 nivel 3, ADR-0032)
+
+Container_Boundary(api, "API — Fastify (modo ANALYSIS_EXECUTION=queue)") {
+  Component(apiStart, "AnalysisService.start", "analysis/analysis-service.ts", "Candado de transacción, límite diario, INSERT analyses en-cola y encolado en la MISMA transacción; responde 202")
+}
+
+Container_Boundary(worker, "Trabajador — npm run worker -w @licita/api (proceso Node.js 26)") {
+  Component(boot, "Arranque del trabajador", "cli/worker.ts", "loadConfig; abre la base con concurrency + 2 conexiones; createServices; run(); pasada de recuperación al arrancar; cierra la base al terminar")
+  Component(runner, "Runner de graphile-worker", "graphile-worker 0.18 (LISTEN/NOTIFY + sondeo cada 2 s)", "Concurrencia WORKER_CONCURRENCY (2); migra su esquema; crontab; apagado ordenado con SIGTERM y abortSignal a los 5 s", $tags="libreria")
+  Component(tasks, "Tareas del trabajador", "worker/tasks.ts", "analizar-pliego (carga útil {analysisId} validada con Zod), recuperar-analisis (*/5 min), ingesta-incremental (INGESTION_SCHEDULE); unlessAborted -> WorkerShutdownError", $tags="")
+  Component(logger, "Registro de la cola", "infra/queue/graphile.ts (jsonLogger)", "JSON de una línea con nivel, mensaje, tarea e id del trabajo; nunca la carga útil (SEC-110)", $tags="adaptador")
+  Component(compose, "Composición compartida", "composition.ts (createServices)", "Mismo PliegoAnalyzer, LlmClient, límites y perfil que la API; PostgresAnalysisQueue solo con queue", $tags="compartido")
+  Component(svc, "AnalysisService.execute / recoverOrphaned", "analysis/analysis-service.ts", "execute: idempotente, repite desde cero si quedó en-proceso. recoverOrphaned: marca interrupted lo activo sin trabajo vivo o en-proceso > 45 min y poda los trabajos agotados", $tags="compartido")
+  Component(analyzer, "PliegoAnalyzer + LlmClient + caché", "ai/*", "Extracción con esquema, verificación de citas y anclaje. Caché en memoria del propio proceso", $tags="compartido")
+  Component(ingest, "Ingesta incremental", "infra/secop/incremental-ingestion.ts (runIngestion) + SodaClient", "Desde la última ejecución completa menos 1 día; resincroniza los documentos de hasta 200 procesos seguidos; registro en ingestion_runs", $tags="compartido")
+}
+
+Component(pQueue, "AnalysisQueue", "analysis/analysis-queue.ts", "enqueue(tx, id); liveJobs(ids); pruneFailed()", $tags="puerto")
+Component(aQueue, "PostgresAnalysisQueue", "SQL sobre graphile_worker.add_job / jobs / remove_job", "job_key analisis:<id>; max_attempts 3 (PROVISIONAL); carga útil solo el id", $tags="adaptador")
+
+ContainerDb(pg, "Base de datos", "PostgreSQL 18", "Esquema graphile_worker (jobs, crontab) + analyses, pliego_files, processes, ingestion_runs")
+System_Ext(soda, "API SODA de datos.gov.co", "Procesos y documentos")
+System_Ext(llm, "API de Claude", "Solo con LLM_PROVIDER=anthropic")
+
+Rel(apiStart, pQueue, "enqueue(tx, id)")
+Rel_U(aQueue, pQueue, "Implementa")
+Rel(aQueue, pg, "add_job / consulta jobs / remove_job", "SQL")
+Rel(boot, compose, "createServices(config, db)")
+Rel(boot, runner, "run({ taskList, crontab, concurrency })")
+Rel(boot, logger, "Le pasa jsonLogger")
+Rel(runner, pg, "Toma y bloquea trabajos; reintenta con espera", "SQL, LISTEN/NOTIFY")
+Rel(runner, tasks, "Invoca la tarea con payload y abortSignal")
+Rel(tasks, svc, "analyze(id) / recover()")
+Rel(tasks, ingest, "ingest()")
+Rel(svc, analyzer, "analyze(documentos, modalidad)")
+Rel(svc, pQueue, "liveJobs / pruneFailed")
+Rel(svc, pg, "Lee pliego_files; actualiza analyses", "SQL (Drizzle)")
+Rel(analyzer, llm, "Extracción estructurada", "HTTPS/JSON")
+Rel(ingest, soda, "SoQL con reintentos", "HTTPS/JSON")
+Rel(ingest, pg, "Upsert de procesos y documentos; ingestion_runs", "SQL")
+
+@enduml

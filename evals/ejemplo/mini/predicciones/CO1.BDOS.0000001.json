@@ -1,0 +1,198 @@
+{
+  "schemaVersion": 1,
+  "budget": {
+    "totalCop": 480000000,
+    "citations": [
+      {
+        "document": "pliego",
+        "page": 4,
+        "quote": "El presupuesto oficial estimado es de CUATROCIENTOS OCHENTA MILLONES DE PESOS ($480.000.000) M/CTE, incluido IVA.",
+        "section": "1.6"
+      }
+    ]
+  },
+  "schedule": [
+    {
+      "kind": "pliego-definitivo",
+      "value": "2026-12-01T18:00:00-05:00",
+      "citations": [
+        {
+          "document": "pliego",
+          "page": 3,
+          "quote": "Publicación del pliego de condiciones definitivo: 1 de diciembre de 2026 a las 6:00 p. m.",
+          "section": "1.4"
+        }
+      ]
+    },
+    {
+      "kind": "cierre",
+      "value": "2026-12-16T10:00:00-05:00",
+      "citations": [
+        {
+          "document": "pliego",
+          "page": 3,
+          "quote": "Presentación de ofertas: 16 de diciembre de 2026 hasta las 10:00 a. m.",
+          "section": "1.4"
+        }
+      ]
+    }
+  ],
+  "requirements": [
+    {
+      "id": "R-01",
+      "type": "juridico",
+      "description": "Certificado de existencia y representación legal, RUT y antecedentes",
+      "citations": [
+        {
+          "document": "pliego",
+          "page": 5,
+          "quote": "El proponente deberá aportar el certificado de existencia y representación legal, el RUT y el certificado de antecedentes.",
+          "section": "2"
+        }
+      ]
+    },
+    {
+      "id": "R-02",
+      "type": "financiero",
+      "description": "Índice de liquidez mayor o igual a 1,5",
+      "rule": {
+        "indicator": "liquidityIndex",
+        "comparator": ">=",
+        "threshold": 1.5,
+        "unit": "ratio"
+      },
+      "citations": [
+        {
+          "document": "pliego",
+          "page": 6,
+          "quote": "Índice de liquidez: mayor o igual a 1,5",
+          "section": "3"
+        }
+      ]
+    },
+    {
+      "id": "R-03",
+      "type": "financiero",
+      "description": "Índice de endeudamiento menor o igual a 0,7",
+      "rule": {
+        "indicator": "debtRatio",
+        "comparator": "<=",
+        "threshold": 0.7,
+        "unit": "ratio"
+      },
+      "citations": [
+        {
+          "document": "pliego",
+          "page": 6,
+          "quote": "Índice de endeudamiento: menor o igual a 0,6",
+          "section": "3"
+        }
+      ]
+    },
+    {
+      "id": "R-05",
+      "type": "organizacional",
+      "description": "Rentabilidad del patrimonio mayor o igual a 0,05",
+      "rule": {
+        "indicator": "returnOnEquity",
+        "comparator": ">=",
+        "threshold": 0.05,
+        "unit": "ratio"
+      },
+      "citations": [
+        {
+          "document": "pliego",
+          "page": 6,
+          "quote": "Rentabilidad del patrimonio: mayor o igual a 0,05",
+          "section": "3.2"
+        }
+      ]
+    },
+    {
+      "id": "R-06",
+      "type": "experiencia",
+      "description": "Máximo 3 contratos en las clases 81111500 u 81112200 que sumen el 100 % del presupuesto",
+      "experience": {
+        "unspscClasses": ["81111500", "81112200"],
+        "classMatch": "any",
+        "minValue": 1,
+        "valueBasis": "percent-budget",
+        "maxContracts": 3
+      },
+      "citations": [
+        {
+          "document": "pliego",
+          "page": 8,
+          "quote": "El proponente deberá acreditar máximo tres (3) contratos inscritos en el RUP en alguna de las clases 811115 u 811122, cuya sumatoria sea igual o superior al 100% del presupuesto oficial expresado en SMMLV.",
+          "section": "4"
+        }
+      ]
+    },
+    {
+      "id": "R-07",
+      "type": "tecnico",
+      "description": "Certificación ISO 27001 vigente",
+      "citations": [
+        {
+          "document": "pliego",
+          "page": 5,
+          "quote": "El proponente deberá acreditar certificación ISO 27001 vigente."
+        }
+      ]
+    }
+  ],
+  "scoringFactors": [
+    {
+      "id": "F-01",
+      "type": "precio",
+      "maxPoints": 49.75,
+      "citations": [
+        {
+          "document": "pliego",
+          "page": 9,
+          "quote": "Precio: hasta cuarenta y nueve coma setenta y cinco (49,75) puntos.",
+          "section": "5"
+        }
+      ]
+    },
+    {
+      "id": "F-02",
+      "type": "calidad",
+      "maxPoints": 40,
+      "citations": [
+        {
+          "document": "pliego",
+          "page": 9,
+          "quote": "Calidad: hasta cuarenta (40) puntos.",
+          "section": "5"
+        }
+      ]
+    },
+    {
+      "id": "F-03",
+      "type": "industria-nacional",
+      "maxPoints": 10,
+      "citations": [
+        {
+          "document": "pliego",
+          "page": 9,
+          "quote": "Apoyo a la industria nacional: hasta diez (10) puntos.",
+          "section": "5"
+        }
+      ]
+    }
+  ],
+  "totalPoints": {
+    "value": 100,
+    "citations": [
+      {
+        "document": "pliego",
+        "page": 9,
+        "quote": "El puntaje máximo total es de cien (100) puntos.",
+        "section": "5"
+      }
+    ]
+  },
+  "pluralBidders": null,
+  "warnings": []
+}
