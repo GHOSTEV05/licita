@@ -1,0 +1,48 @@
+/**
+ * Retención de pliegos y análisis (F8-T07; LEG-18, SEC-112): `npm run retention -w @licita/api [-- --dry-run]`.
+ *
+ * Borra los PDF (archivo y fila), su texto por página y sus análisis PLIEGO_RETENTION_MONTHS después del cierre del
+ * proceso, y los análisis desactualizados STALE_ANALYSIS_RETENTION_DAYS después de que cambió el pliego (plazos 🟡
+ * de la §3.1 de docs/legal/tratamiento-datos.md). Con `--dry-run` solo cuenta lo que borraría. El trabajador ya la
+ * ejecuta cada día (RETENTION_SCHEDULE); esta orden sirve para revisarla o ejecutarla a mano. Es idempotente.
+ */
+import { safeErrorFields } from "../app.ts";
+import { ConfigError, loadConfig } from "../config.ts";
+import { LocalPdfStore } from "../documents/pdf-store.ts";
+import { openDatabase } from "../infra/db/client.ts";
+import { RetentionService } from "../retention/retention-service.ts";
+
+const args = process.argv.slice(2);
+const dryRun = args.includes("--dry-run");
+
+try {
+  if (args.some((arg) => arg !== "--dry-run")) {
+    console.error("Uso: node src/cli/retention.ts [--dry-run]");
+    process.exitCode = 2;
+  } else {
+    const config = loadConfig(process.env);
+    const handle = openDatabase(config.database.url, { maxConnections: 2 });
+    try {
+      const service = new RetentionService({
+        db: handle.db,
+        store: new LocalPdfStore(config.pdf.storeDir),
+        policy: config.retention,
+      });
+      const { pliegoBefore, staleBefore } = service.cutoffs();
+      const report = await service.run({ dryRun });
+      // Solo conteos y fechas de corte: ningún dato de los procesos ni de los pliegos (SEC-110).
+      console.warn(
+        `${dryRun ? "Simulación (no se borró nada)" : "Retención aplicada"}. Procesos cerrados antes de ${pliegoBefore.toISOString()}: ${String(report.expiredProcesses)} (saltados por un análisis en curso: ${String(report.skippedActiveProcesses)}). PDF: ${String(report.pliegoFiles)}. Análisis: ${String(report.expiredAnalyses)}.`,
+      );
+      console.warn(
+        `Análisis desactualizados desde antes de ${staleBefore.toISOString()}: ${String(report.staleAnalyses)}. Archivos del almacén liberados: ${String(report.storedPdfsRemoved)}.`,
+      );
+    } finally {
+      await handle.close();
+    }
+  }
+} catch (error) {
+  // Nunca el error completo: un error de la base de datos lleva la fila en sus parámetros (SEC-002, SEC-105).
+  console.error(error instanceof ConfigError ? error.message : JSON.stringify(safeErrorFields(error)));
+  process.exitCode = 1;
+}

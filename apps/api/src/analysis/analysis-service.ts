@@ -42,6 +42,23 @@ export function bogotaDayStart(now: Date): Date {
   );
 }
 
+/** Orden de los documentos en un análisis: el pliego primero y luego las adendas por clave (RF-033). */
+export function compareDocumentKeys(a: { readonly key: string }, b: { readonly key: string }): number {
+  return a.key === "pliego" ? -1 : b.key === "pliego" ? 1 : a.key.localeCompare(b.key);
+}
+
+/**
+ * Un análisis está desactualizado si las huellas que analizó no son las de los PDF que tiene hoy el proceso (pliego
+ * reemplazado o adenda nueva). Lo usan la vista del análisis y el trabajo de retención (F8-T07).
+ */
+export function isStaleAnalysis(
+  analyzedSha256s: readonly string[],
+  currentFiles: readonly { readonly key: string; readonly sha256: string }[],
+): boolean {
+  const current = [...currentFiles].sort(compareDocumentKeys).map((file) => file.sha256);
+  return current.join(",") !== analyzedSha256s.join(",");
+}
+
 export type StartResult =
   | {
       readonly kind: "started" | "already-running" | "existing";
@@ -138,9 +155,7 @@ export class AnalysisService {
     if (!files.some((file) => file.key === "pliego")) return { kind: "no-pliego" };
 
     // El pliego va primero: el analizador toma el primer documento como el principal.
-    const ordered = [...files].sort((a, b) =>
-      a.key === "pliego" ? -1 : b.key === "pliego" ? 1 : a.key.localeCompare(b.key),
-    );
+    const ordered = [...files].sort(compareDocumentKeys);
 
     // Revisar «ya hay uno en curso» y el límite diario e insertar, todo de forma atómica: un candado de
     // transacción serializa los inicios, y el índice único parcial (migración 0005) es la última barrera.
@@ -220,10 +235,7 @@ export class AnalysisService {
       .select({ key: pliegoFiles.documentKey, sha256: pliegoFiles.sha256 })
       .from(pliegoFiles)
       .where(eq(pliegoFiles.processId, analysis.processId));
-    const currentShas = current
-      .sort((a, b) => (a.key === "pliego" ? -1 : b.key === "pliego" ? 1 : a.key.localeCompare(b.key)))
-      .map((file) => file.sha256);
-    const stale = currentShas.join(",") !== analysis.pdfSha256s.join(",");
+    const stale = isStaleAnalysis(analysis.pdfSha256s, current);
     const extraction = (analysis.extraction ?? null) as PliegoExtraction | null;
     const elements = (analysis.elements ?? []) as { path: string; status: ElementStatus }[];
 

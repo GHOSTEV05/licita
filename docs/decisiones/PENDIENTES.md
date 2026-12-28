@@ -193,6 +193,11 @@ Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuan
 | 2026-12-28 | Prioridad de las historias candidatas | Could y Won't solo como propuesta, sin efecto de alcance | `docs/requisitos/historias.md` §1.3 | F1-T09 |
 | 2026-12-28 | El operador como actor de historias | HU-008, HU-009, HU-010, HU-070 y HU-074 se escriben para el operador | `docs/requisitos/historias.md` §1.2, §14.2 | F1-T09 |
 | 2026-12-28 | Exposición de la API al desplegar | Solo la web es pública; la API queda en la red privada del PaaS y la web la llama por esa red (arc42 §7.2) | `docs/arquitectura/arc42.md` §7.2 | Al crear el staging (F3-T07) |
+| 2026-12-28 | Plazos de retención (F8-T07) | `PLIEGO_RETENTION_MONTHS=12` tras el cierre y `STALE_ANALYSIS_RETENTION_DAYS=30` para análisis desactualizados | `apps/api/src/config.ts`, `.env.example` | Revisión legal F7-T06 (ADR-0019) |
+| 2026-12-28 | «Cierre del proceso» para la retención | `processes.closing_at` (cierre de recepción de ofertas, actualizado por adendas); sin fecha, la última carga de PDF o el último análisis | `apps/api/src/retention/retention-service.ts` | Si SECOP publica un estado de cierre estable |
+| 2026-12-28 | «Desactualizado desde» | La carga del primer PDF vigente posterior al análisis; si no hay, la fecha del análisis (conserva de más, nunca de menos) | `apps/api/src/retention/retention-service.ts` | F7-T06 |
+| 2026-12-28 | Horario de la retención | `RETENTION_SCHEDULE=0 8 * * *` UTC (03:00 en Colombia); `off` la desactiva | `apps/api/src/config.ts` | Al desplegar (F8-T03) |
+| 2026-12-28 | Caché de extracción fuera de la retención | La caché en memoria (RIE-05) no se limpia al borrar; se pierde al reiniciar | arc42 §6.6, `docs/legal/tratamiento-datos.md` §3.1 | Cuando la caché sea persistente (ADR-0031): la retención debe borrarla |
 
 ## Resueltas
 

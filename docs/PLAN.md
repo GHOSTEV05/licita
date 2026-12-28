@@ -128,7 +128,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 - [ ] **F8-T04** Pruebas de carga y de seguridad (DAST) + cierre de la matriz ASVS L2. dep: F8-T03
 - [ ] **F8-T05** Runbooks y gestión de incidentes en `docs/operacion/`. dep: F8-T03
 - [ ] **F8-T06** Programa de cumplimiento Ley 1581: manual interno, inventario de bases de datos y encargados, contratos de transmisión, evaluación de RNBD y revisión anual (LEG-12, LEG-15, LEG-16). dep: F7-T05
-- [ ] **F8-T07** Trabajo programado de retención (LEG-18, SEC-112): borra los PDF, su texto por página y sus análisis 12 meses después del cierre del proceso, y los análisis desactualizados a los 30 días, con los plazos de la §3.1 de `docs/legal/tratamiento-datos.md` en la configuración. CA: prueba de integración que verifica el borrado de las filas y del archivo del almacén; los plazos se ajustan cuando F7-T06 los valide. dep: F3-T07
+- [x] **F8-T07** Trabajo programado de retención (LEG-18, SEC-112): borra los PDF, su texto por página y sus análisis 12 meses después del cierre del proceso, y los análisis desactualizados a los 30 días, con los plazos de la §3.1 de `docs/legal/tratamiento-datos.md` en la configuración. CA: prueba de integración que verifica el borrado de las filas y del archivo del almacén; los plazos se ajustan cuando F7-T06 los valide. dep: F3-T07 *(2026-12-28: `RetentionService`, tarea diaria `retencion-pliegos` en el trabajador y CLI `npm run retention -w @licita/api [-- --dry-run]`; prueba de integración de filas y almacén; plazos y definición de cierre 🟡 hasta F7-T06; el trabajador monta el volumen de PDF)*
 
 ## Material de portafolio
 
@@ -157,3 +157,4 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 | 2026-12-28 | Runner de evals en `apps/api/src/evals` (reutiliza `PliegoAnalyzer` y `PdfReader`); el informe no copia fragmentos del pliego | Mide la tubería real y respeta ADR-0021 |
 | 2026-12-28 | Límite diario por día de calendario en Colombia con −05:00 fijo (Colombia no cambia de hora), con conteo propio para la empresa y el global; fechas del aviso del RUP en `dd/mm/aaaa`; reutilización por `requested_model`; errores de la ingesta del trabajador con `safeErrorFields` | DV-04, DV-09, SEC-117 y SEC-119, rama `fix/desviaciones-api` |
 | 2026-12-28 | Filtros de fecha de la búsqueda web como texto `AAAA-MM-DD`, no `type=date` | Conserva el valor inválido junto a su error y coincide con el mensaje de la API (DV-03, rama `fix/desviaciones-web`) |
+| 2026-12-28 | Retención: un proceso vencido con análisis en cola o en curso se salta hasta el día siguiente; se borran filas completas sin métricas anónimas; al vencer se borran también los análisis fallidos | F8-T07 |

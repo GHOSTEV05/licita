@@ -83,6 +83,22 @@ const EnvSchema = z
         error: "debe ser una expresión crontab de 5 campos o «off»",
       }),
 
+    // 🟡 PROVISIONAL: retención diaria de pliegos y análisis (F8-T07) a las 08:00 UTC (03:00 en Colombia; el
+    // crontab de graphile-worker va en UTC). «off» la desactiva.
+    RETENTION_SCHEDULE: z
+      .string()
+      .trim()
+      .default("0 8 * * *")
+      .refine((value) => value === "off" || /^(\S+\s+){4}\S+$/.test(value), {
+        error: "debe ser una expresión crontab de 5 campos o «off»",
+      }),
+
+    // Retención (F8-T07; LEG-18, SEC-112; docs/legal/tratamiento-datos.md §3.1). 🟡 PROVISIONALES hasta que el
+    // abogado valide los plazos (ADR-0019, F7-T06): meses tras el cierre del proceso que se guardan sus PDF, su
+    // texto y sus análisis, y días que se guarda un análisis desactualizado.
+    PLIEGO_RETENTION_MONTHS: intFromEnv(1).max(120).default(12),
+    STALE_ANALYSIS_RETENTION_DAYS: intFromEnv(1).max(3650).default(30),
+
     // Pliegos (SRS: valores 🟡 PROVISIONALES).
     PDF_MAX_BYTES: intFromEnv(1).default(30 * 1024 * 1024),
     PDF_MAX_PAGES: intFromEnv(1).default(300),
@@ -146,7 +162,12 @@ export interface AppConfig {
   readonly pdf: { readonly maxBytes: number; readonly maxPages: number; readonly storeDir: string };
   readonly secop: { readonly sodaBaseUrl: string; readonly appToken: string | undefined };
   readonly analysis: { readonly execution: "in-process" | "queue" };
-  readonly worker: { readonly concurrency: number; readonly ingestionSchedule: string | null };
+  readonly worker: {
+    readonly concurrency: number;
+    readonly ingestionSchedule: string | null;
+    readonly retentionSchedule: string | null;
+  };
+  readonly retention: { readonly pliegoRetentionMonths: number; readonly staleAnalysisRetentionDays: number };
 }
 
 export class ConfigError extends Error {
@@ -193,6 +214,11 @@ export function loadConfig(source: Readonly<Record<string, string | undefined>>)
     worker: {
       concurrency: e.WORKER_CONCURRENCY,
       ingestionSchedule: e.INGESTION_SCHEDULE === "off" ? null : e.INGESTION_SCHEDULE,
+      retentionSchedule: e.RETENTION_SCHEDULE === "off" ? null : e.RETENTION_SCHEDULE,
+    },
+    retention: {
+      pliegoRetentionMonths: e.PLIEGO_RETENTION_MONTHS,
+      staleAnalysisRetentionDays: e.STALE_ANALYSIS_RETENTION_DAYS,
     },
   });
 }

@@ -2,7 +2,8 @@
 ' C4 nivel 3 — Componentes del trabajador de la cola y del lado de la API que encola (F2-T11).
 ' Fecha: 2026-12-28. Fuente: código de apps/api/src (cli/worker.ts, composition.ts, worker/tasks.ts,
 ' analysis/analysis-queue.ts, analysis/analysis-service.ts, infra/queue/graphile.ts, infra/db/migrate.ts,
-' infra/secop/incremental-ingestion.ts, config.ts) en la rama feat/f3-t07-cola-trabajador-fin.
+' infra/secop/incremental-ingestion.ts, config.ts) en la rama feat/f3-t07-cola-trabajador-fin; retención
+' (retention/retention-service.ts, documents/pdf-store.ts) agregada en F8-T07 (2026-12-28).
 ' Decisiones: ADR-0032 (cola en PostgreSQL con trabajador separado; graphile-worker es PROVISIONAL),
 ' ADR-0028 (límites), ADR-0029 (la ingesta no descarga PDF), ADR-0031 (company_id en la cola: futuro, SEC-120).
 ' Descrito en docs/arquitectura/arc42.md, secciones 5.2.3 y 6.3.
@@ -24,18 +25,20 @@ Container_Boundary(api, "API — Fastify (modo ANALYSIS_EXECUTION=queue)") {
 Container_Boundary(worker, "Trabajador — npm run worker -w @licita/api (proceso Node.js 26)") {
   Component(boot, "Arranque del trabajador", "cli/worker.ts", "loadConfig; abre la base con concurrency + 2 conexiones; createServices; run(); pasada de recuperación al arrancar; cierra la base al terminar")
   Component(runner, "Runner de graphile-worker", "graphile-worker 0.18 (LISTEN/NOTIFY + sondeo cada 2 s)", "Concurrencia WORKER_CONCURRENCY (2); migra su esquema; crontab; apagado ordenado con SIGTERM y abortSignal a los 5 s", $tags="libreria")
-  Component(tasks, "Tareas del trabajador", "worker/tasks.ts", "analizar-pliego (carga útil {analysisId} validada con Zod), recuperar-analisis (*/5 min), ingesta-incremental (INGESTION_SCHEDULE); unlessAborted -> WorkerShutdownError", $tags="")
+  Component(tasks, "Tareas del trabajador", "worker/tasks.ts", "analizar-pliego (carga útil {analysisId} validada con Zod), recuperar-analisis (*/5 min), ingesta-incremental (INGESTION_SCHEDULE), retencion-pliegos (RETENTION_SCHEDULE, diaria); unlessAborted -> WorkerShutdownError", $tags="")
   Component(logger, "Registro de la cola", "infra/queue/graphile.ts (jsonLogger)", "JSON de una línea con nivel, mensaje, tarea e id del trabajo; nunca la carga útil (SEC-110)", $tags="adaptador")
   Component(compose, "Composición compartida", "composition.ts (createServices)", "Mismo PliegoAnalyzer, LlmClient, límites y perfil que la API; PostgresAnalysisQueue solo con queue", $tags="compartido")
   Component(svc, "AnalysisService.execute / recoverOrphaned", "analysis/analysis-service.ts", "execute: idempotente, repite desde cero si quedó en-proceso. recoverOrphaned: marca interrupted lo activo sin trabajo vivo o en-proceso > 45 min y poda los trabajos agotados", $tags="compartido")
   Component(analyzer, "PliegoAnalyzer + LlmClient + caché", "ai/*", "Extracción con esquema, verificación de citas y anclaje. Caché en memoria del propio proceso", $tags="compartido")
   Component(ingest, "Ingesta incremental", "infra/secop/incremental-ingestion.ts (runIngestion) + SodaClient", "Desde la última ejecución completa menos 1 día; resincroniza los documentos de hasta 200 procesos seguidos; registro en ingestion_runs", $tags="compartido")
+  Component(retention, "Retención de pliegos y análisis", "retention/retention-service.ts (RetentionService) + LocalPdfStore", "Tope PLIEGO_RETENTION_MONTHS tras el cierre y STALE_ANALYSIS_RETENTION_DAYS para análisis desactualizados (PROVISIONALES); solo conteos en el registro (LEG-18, SEC-112)")
 }
 
 Component(pQueue, "AnalysisQueue", "analysis/analysis-queue.ts", "enqueue(tx, id); liveJobs(ids); pruneFailed()", $tags="puerto")
 Component(aQueue, "PostgresAnalysisQueue", "SQL sobre graphile_worker.add_job / jobs / remove_job", "job_key analisis:<id>; max_attempts 3 (PROVISIONAL); carga útil solo el id", $tags="adaptador")
 
 ContainerDb(pg, "Base de datos", "PostgreSQL 18", "Esquema graphile_worker (jobs, crontab) + analyses, pliego_files, processes, ingestion_runs")
+ContainerDb(pdfStore, "Almacén de PDF", "Disco local PDF_STORE_DIR (PROVISIONAL)", "PDF cargados con la huella SHA-256 como nombre")
 System_Ext(soda, "API SODA de datos.gov.co", "Procesos y documentos")
 System_Ext(llm, "API de Claude", "Solo con LLM_PROVIDER=anthropic")
 
@@ -49,6 +52,9 @@ Rel(runner, pg, "Toma y bloquea trabajos; reintenta con espera", "SQL, LISTEN/NO
 Rel(runner, tasks, "Invoca la tarea con payload y abortSignal")
 Rel(tasks, svc, "analyze(id) / recover()")
 Rel(tasks, ingest, "ingest()")
+Rel(tasks, retention, "retention()")
+Rel(retention, pg, "Borra pliego_files y analyses vencidos (transacción y candados)", "SQL (Drizzle)")
+Rel(retention, pdfStore, "Borra el archivo si ninguna fila usa la huella", "Sistema de archivos")
 Rel(svc, analyzer, "analyze(documentos, modalidad)")
 Rel(svc, pQueue, "liveJobs / pruneFailed")
 Rel(svc, pg, "Lee pliego_files; actualiza analyses", "SQL (Drizzle)")

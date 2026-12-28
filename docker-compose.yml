@@ -91,7 +91,7 @@ services:
       HOST: 0.0.0.0
       API_ALLOW_NON_LOOPBACK: "true"
       API_ALLOWED_HOSTS: api
-    # Solo la API guarda y borra los PDF; el trabajador lee el texto por página de la base.
+    # La API guarda y borra los PDF; el trabajador los borra al vencer el plazo de retención (F8-T07).
     volumes:
       - licita-pliegos:/data/pliegos
     expose: ["3001"]
@@ -118,7 +118,14 @@ services:
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
       # 🟡 PROVISIONAL: ingesta incremental cada 6 h (consulta datos.gov.co); «off» la desactiva.
       INGESTION_SCHEDULE: ${INGESTION_SCHEDULE:-0 */6 * * *}
+      # 🟡 PROVISIONAL: retención diaria (F8-T07) con los plazos 🟡 de tratamiento-datos.md §3.1.
+      RETENTION_SCHEDULE: ${RETENTION_SCHEDULE:-0 8 * * *}
+      PLIEGO_RETENTION_MONTHS: ${PLIEGO_RETENTION_MONTHS:-12}
+      STALE_ANALYSIS_RETENTION_DAYS: ${STALE_ANALYSIS_RETENTION_DAYS:-30}
     command: ["node", "src/cli/worker.ts"]
+    # Mismo almacén que la API: la retención borra los PDF vencidos.
+    volumes:
+      - licita-pliegos:/data/pliegos
     depends_on:
       db: { condition: service_healthy }
       migrate: { condition: service_completed_successfully }

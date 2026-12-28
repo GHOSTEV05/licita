@@ -36,17 +36,33 @@ describe("loadConfig", () => {
 
   it("ejecuta el análisis en el proceso por defecto y lee la cola y el trabajador (ADR-0032)", () => {
     expect(loadConfig({}).analysis.execution).toBe("in-process");
-    expect(loadConfig({}).worker).toEqual({ concurrency: 2, ingestionSchedule: "0 */6 * * *" });
+    expect(loadConfig({}).worker).toEqual({
+      concurrency: 2,
+      ingestionSchedule: "0 */6 * * *",
+      retentionSchedule: "0 8 * * *",
+    });
     const config = loadConfig({
       ANALYSIS_EXECUTION: "queue",
       WORKER_CONCURRENCY: "4",
       INGESTION_SCHEDULE: "off",
+      RETENTION_SCHEDULE: "off",
     });
     expect(config.analysis.execution).toBe("queue");
-    expect(config.worker).toEqual({ concurrency: 4, ingestionSchedule: null });
+    expect(config.worker).toEqual({ concurrency: 4, ingestionSchedule: null, retentionSchedule: null });
     expect(configError({ ANALYSIS_EXECUTION: "otro" }).variables).toEqual(["ANALYSIS_EXECUTION"]);
     expect(configError({ WORKER_CONCURRENCY: "50" }).variables).toEqual(["WORKER_CONCURRENCY"]);
     expect(configError({ INGESTION_SCHEDULE: "cada hora" }).variables).toEqual(["INGESTION_SCHEDULE"]);
+  });
+
+  it("lee los plazos de retención con sus valores 🟡 por defecto (F8-T07, tratamiento-datos §3.1)", () => {
+    expect(loadConfig({}).retention).toEqual({ pliegoRetentionMonths: 12, staleAnalysisRetentionDays: 30 });
+    const config = loadConfig({ PLIEGO_RETENTION_MONTHS: "6", STALE_ANALYSIS_RETENTION_DAYS: "7" });
+    expect(config.retention).toEqual({ pliegoRetentionMonths: 6, staleAnalysisRetentionDays: 7 });
+    expect(configError({ PLIEGO_RETENTION_MONTHS: "0" }).variables).toEqual(["PLIEGO_RETENTION_MONTHS"]);
+    expect(configError({ STALE_ANALYSIS_RETENTION_DAYS: "un mes" }).variables).toEqual([
+      "STALE_ANALYSIS_RETENTION_DAYS",
+    ]);
+    expect(configError({ RETENTION_SCHEDULE: "diaria" }).variables).toEqual(["RETENTION_SCHEDULE"]);
   });
 
   it("con anthropic exige modelo y clave, y nombra las variables (RNF-011)", () => {
