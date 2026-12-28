@@ -8,33 +8,53 @@
  *   del pliego (LEG-19).
  * - **Análisis desactualizados:** `staleAnalysisRetentionDays` después de que cambiaron los documentos del proceso
  *   (pliego reemplazado o adenda nueva) se borra el análisis viejo.
+ * - **Archivos huérfanos:** un `<sha256>.pdf` del almacén sin ninguna fila en `pliego_files` y modificado hace más
+ *   de `orphanGraceHours` se borra (RET-01: un proceso que murió entre el commit y el borrado del archivo).
  *
  * 🟡 PROVISIONAL (plazos): 12 meses y 30 días son supuestos ⚖ hasta que el abogado los valide (ADR-0019, F7-T06);
- * por eso son configuración (PLIEGO_RETENTION_MONTHS, STALE_ANALYSIS_RETENTION_DAYS) y no constantes.
+ * por eso son configuración (PLIEGO_RETENTION_MONTHS, STALE_ANALYSIS_RETENTION_DAYS) y no constantes. El margen de
+ * los huérfanos (RETENTION_ORPHAN_GRACE_HOURS, 24 h) protege una carga en curso además del candado por huella.
  *
  * 🟡 PROVISIONAL («cierre del proceso»): la fecha de cierre es `processes.closing_at` (`fecha_de_recepcion_de`,
  * cierre de la recepción de ofertas), la única fecha de cierre que trae SECOP en el esquema actual; la ingesta la
  * actualiza si una adenda corre el cronograma. Si el proceso no la tiene, se cuenta desde la última carga de PDF o
- * el último análisis del proceso (lo más reciente): así nada se queda sin plazo y nunca se borra antes de lo debido.
- * El campo `status` de SECOP no se usa: sus valores no son estables ni dicen cuándo cerró.
+ * el último análisis del proceso (lo más reciente): así nada se queda sin plazo. El campo `status` de SECOP no se
+ * usa: sus valores no son estables ni dicen cuándo cerró.
  *
- * Borrado: las filas de cada proceso se borran en una transacción, bajo el mismo candado por proceso que la carga
- * del pliego y el candado de inicio de análisis (no se cruza con una carga ni con un análisis que empieza). Un
- * proceso con un análisis en curso se salta y se reintenta en la siguiente ejecución. Los archivos se borran después
- * del commit, bajo el candado por huella y solo si ninguna fila usa ya esa huella (otro proceso pudo cargar el mismo
- * PDF); un archivo que ya no está no es un error. El informe solo tiene conteos: ningún dato del pliego (SEC-110).
+ * 🟡 PROVISIONAL (tope absoluto, RET-03): la fecha de referencia es
+ * `least(coalesce(closing_at, última_actividad), última_actividad + plazo)`. Un cierre «válido» (a lo sumo un plazo
+ * después de la última actividad) nunca se borra antes del plazo tras el cierre; un `closing_at` en el futuro lejano
+ * (dato erróneo de SECOP) no conserva nada más de 2 × plazo desde la última actividad. Como «referencia + plazo <
+ * ahora» equivale a «coalesce(…) < ahora − plazo» o «última_actividad < ahora − 2 × plazo», el SQL y `planProcess`
+ * usan los mismos dos cortes calculados aquí (`pliegoBefore`, `activityBefore`).
+ *
+ * Borrado: las filas de cada proceso se borran en una transacción, bajo el mismo candado por proceso que la inserción
+ * de una carga y el candado de inicio de análisis: no se cruzan con esas escrituras. No serializa las lecturas
+ * previas: una carga que ya respondió «duplicado» o un análisis que leyó los PDF antes del borrado pueden ver filas
+ * que se borran justo después (el análisis entonces termina como «interrumpido», SEC-104). Desde RET-02 a un proceso
+ * vencido por su fecha de cierre ya no se le aceptan cargas ni análisis, así que esto solo pasa en el límite del
+ * plazo o sin fecha de cierre. Un proceso con un análisis en curso se salta y se reintenta en la siguiente
+ * ejecución. Los archivos de cada proceso se borran justo después de su commit (RET-01), bajo el candado por huella
+ * y solo si ninguna fila usa ya esa huella (otro proceso pudo cargar el mismo PDF); un archivo que ya no está no es
+ * un error. Un error con un archivo se cuenta y no detiene la pasada: lo recoge la conciliación de huérfanos de la
+ * siguiente. El informe solo tiene conteos: ningún dato del pliego (SEC-110).
  */
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { isStaleAnalysis } from "../analysis/analysis-service.ts";
-import type { PdfStore } from "../documents/pdf-store.ts";
+import type { PdfStore, StoredPdf } from "../documents/pdf-store.ts";
 import type { Database } from "../infra/db/client.ts";
 import { analyses, pliegoFiles, processes } from "../infra/db/schema.ts";
+import { subtractMonths } from "./retention-cutoff.ts";
+
+export { subtractMonths } from "./retention-cutoff.ts";
 
 export interface RetentionPolicy {
   /** Meses después del cierre del proceso que se conservan sus PDF, su texto y sus análisis. */
   readonly pliegoRetentionMonths: number;
   /** Días que se conserva un análisis después de quedar desactualizado. */
   readonly staleAnalysisRetentionDays: number;
+  /** Horas desde la última modificación antes de borrar un archivo huérfano del almacén (RET-01). */
+  readonly orphanGraceHours: number;
 }
 
 export interface RetentionReport {
@@ -49,8 +69,14 @@ export interface RetentionReport {
   readonly expiredAnalyses: number;
   /** Análisis desactualizados borrados por su plazo. */
   readonly staleAnalyses: number;
-  /** Archivos del almacén liberados: borrados o que ya no estaban. Con `dryRun`, siempre 0. */
+  /** Archivos del almacén borrados al liberar su huella. Con `dryRun`, siempre 0. */
   readonly storedPdfsRemoved: number;
+  /** Huellas liberadas cuyo archivo ya no estaba en el almacén. Con `dryRun`, siempre 0. */
+  readonly storedPdfsAbsent: number;
+  /** Archivos huérfanos (sin fila y más viejos que el margen) borrados. Con `dryRun`, siempre 0. */
+  readonly orphanPdfsRemoved: number;
+  /** Archivos que no se pudieron borrar (se reintentan como huérfanos en la siguiente pasada). */
+  readonly storedPdfErrors: number;
 }
 
 export interface RetentionServiceOptions {
@@ -62,17 +88,8 @@ export interface RetentionServiceOptions {
 
 const ACTIVE_STATUSES = new Set(["en-cola", "en-proceso"]);
 const DAY_MS = 86_400_000;
-
-/** Resta meses de calendario en UTC; si el día no existe en el mes de destino, usa el último (31-mar → 28/29-feb). */
-export function subtractMonths(date: Date, months: number): Date {
-  const total = date.getUTCFullYear() * 12 + date.getUTCMonth() - months;
-  const year = Math.floor(total / 12);
-  const month = total - year * 12;
-  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  const result = new Date(date);
-  result.setUTCFullYear(year, month, Math.min(date.getUTCDate(), lastDay));
-  return result;
-}
+const HOUR_MS = 3_600_000;
+const ORPHAN_BATCH = 500;
 
 export interface ProcessSnapshot {
   readonly closingAt: Date | null;
@@ -97,8 +114,10 @@ export type ProcessPlan =
   | { readonly kind: "stale"; readonly analysisIds: readonly string[] };
 
 export interface RetentionCutoffs {
-  /** Un proceso cerrado antes de esto llegó al tope. */
+  /** Un proceso cerrado (o, sin cierre, con su última actividad) antes de esto llegó al tope. */
   readonly pliegoBefore: Date;
+  /** Tope absoluto (RET-03): un proceso sin actividad desde antes de esto vence aunque su cierre sea posterior. */
+  readonly activityBefore: Date;
   /** Un análisis desactualizado desde antes de esto se borra. */
   readonly staleBefore: Date;
 }
@@ -108,14 +127,15 @@ const maxTime = (dates: readonly Date[]): number | null =>
 
 /** Decide qué borrar de un proceso (función pura: la usa el servicio y la prueban las unitarias). */
 export function planProcess(snapshot: ProcessSnapshot, cutoffs: RetentionCutoffs): ProcessPlan {
-  if (snapshot.files.length === 0 && snapshot.analyses.length === 0) return { kind: "keep" };
-
   const lastActivity = maxTime([
     ...snapshot.files.map((f) => f.createdAt),
     ...snapshot.analyses.map((a) => a.createdAt),
   ]);
+  if (lastActivity === null) return { kind: "keep" };
+
+  // Mismo criterio que `#candidates` (ver el comentario de RET-03 arriba).
   const reference = snapshot.closingAt?.getTime() ?? lastActivity;
-  if (reference !== null && reference < cutoffs.pliegoBefore.getTime()) {
+  if (reference < cutoffs.pliegoBefore.getTime() || lastActivity < cutoffs.activityBefore.getTime()) {
     if (snapshot.analyses.some((a) => ACTIVE_STATUSES.has(a.status))) return { kind: "skip-active" };
     return {
       kind: "expired",
@@ -140,6 +160,13 @@ export function planProcess(snapshot: ProcessSnapshot, cutoffs: RetentionCutoffs
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Reader = Pick<Database, "select">;
 
+interface StoreCounts {
+  storedPdfsRemoved: number;
+  storedPdfsAbsent: number;
+  orphanPdfsRemoved: number;
+  storedPdfErrors: number;
+}
+
 export class RetentionService {
   readonly #db: Database;
   readonly #store: PdfStore;
@@ -157,6 +184,7 @@ export class RetentionService {
     const now = this.#now();
     return {
       pliegoBefore: subtractMonths(now, this.#policy.pliegoRetentionMonths),
+      activityBefore: subtractMonths(now, 2 * this.#policy.pliegoRetentionMonths),
       staleBefore: new Date(now.getTime() - this.#policy.staleAnalysisRetentionDays * DAY_MS),
     };
   }
@@ -172,12 +200,27 @@ export class RetentionService {
       expiredAnalyses: 0,
       staleAnalyses: 0,
     };
-    const releasedShas = new Set<string>();
+    const store: StoreCounts = {
+      storedPdfsRemoved: 0,
+      storedPdfsAbsent: 0,
+      orphanPdfsRemoved: 0,
+      storedPdfErrors: 0,
+    };
 
-    for (const processId of await this.#candidates(cutoffs)) {
-      const plan = dryRun
-        ? planProcess(await this.#snapshot(this.#db, processId), cutoffs)
-        : await this.#db.transaction(async (tx) => this.#apply(tx, processId, cutoffs, releasedShas));
+    const candidates = await this.#candidates(cutoffs);
+    // RET-04: con el almacén mal montado se borrarían las filas y los archivos quedarían para siempre.
+    if (!dryRun && candidates.length > 0) await this.#store.assertWritable();
+
+    for (const processId of candidates) {
+      let plan: ProcessPlan;
+      if (dryRun) plan = planProcess(await this.#snapshot(this.#db, processId), cutoffs);
+      else {
+        const released: string[] = [];
+        plan = await this.#db.transaction(async (tx) => this.#apply(tx, processId, cutoffs, released));
+        // RET-01: justo después del commit de este proceso (si se borrara dentro de la transacción y esta se
+        // deshiciera, quedaría una fila sin su PDF; si se dejara para el final, una caída los dejaría huérfanos).
+        for (const sha256 of new Set(released)) await this.#releaseStoredPdf(sha256, store);
+      }
       if (plan.kind === "skip-active") counts.skippedActiveProcesses += 1;
       else if (plan.kind === "expired") {
         counts.expiredProcesses += 1;
@@ -186,13 +229,8 @@ export class RetentionService {
       } else if (plan.kind === "stale") counts.staleAnalyses += plan.analysisIds.length;
     }
 
-    // Después del commit: si se borrara el archivo dentro de la transacción y esta se deshiciera, quedaría una fila
-    // sin su PDF.
-    let storedPdfsRemoved = 0;
-    for (const sha256 of releasedShas) {
-      if (await this.#releaseStoredPdf(sha256)) storedPdfsRemoved += 1;
-    }
-    return { dryRun, ...counts, storedPdfsRemoved };
+    if (!dryRun) await this.#removeOrphans(store);
+    return { dryRun, ...counts, ...store };
   }
 
   /**
@@ -201,18 +239,19 @@ export class RetentionService {
    */
   async #candidates(cutoffs: RetentionCutoffs): Promise<string[]> {
     const pliegoBefore = cutoffs.pliegoBefore.toISOString();
+    const activityBefore = cutoffs.activityBefore.toISOString();
     const staleBefore = cutoffs.staleBefore.toISOString();
     const rows = await this.#db.execute<{ id: string }>(sql`
       select p.id from processes p
-      where (exists (select 1 from pliego_files f where f.process_id = p.id)
-             or exists (select 1 from analyses a where a.process_id = p.id))
-        and coalesce(
-              p.closing_at,
-              greatest(
-                (select max(f.created_at) from pliego_files f where f.process_id = p.id),
-                (select max(a.created_at) from analyses a where a.process_id = p.id)
-              )
-            ) < ${pliegoBefore}::timestamptz
+      cross join lateral (
+        select greatest(
+          (select max(f.created_at) from pliego_files f where f.process_id = p.id),
+          (select max(a.created_at) from analyses a where a.process_id = p.id)
+        ) as last_activity
+      ) l
+      where l.last_activity is not null
+        and (coalesce(p.closing_at, l.last_activity) < ${pliegoBefore}::timestamptz
+             or l.last_activity < ${activityBefore}::timestamptz)
       union
       select a.process_id from analyses a
       where a.status in ('completado', 'fallido')
@@ -257,7 +296,7 @@ export class RetentionService {
     tx: Tx,
     processId: string,
     cutoffs: RetentionCutoffs,
-    releasedShas: Set<string>,
+    released: string[],
   ): Promise<ProcessPlan> {
     // Mismo orden de candados que la carga (proceso y luego huella) y que el inicio de un análisis.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`licita:pliego:${processId}`}))`);
@@ -274,7 +313,7 @@ export class RetentionService {
           .delete(pliegoFiles)
           .where(and(eq(pliegoFiles.processId, processId), inArray(pliegoFiles.id, [...plan.fileIds])))
           .returning({ sha256: pliegoFiles.sha256 });
-        for (const row of deleted) releasedShas.add(row.sha256);
+        for (const row of deleted) released.push(row.sha256);
       }
     } else if (plan.kind === "stale") {
       await tx
@@ -284,8 +323,11 @@ export class RetentionService {
     return plan;
   }
 
-  /** Borra el archivo si ninguna fila usa ya la huella. Devuelve si se liberó (borrado o ya ausente). */
-  async #releaseStoredPdf(sha256: string): Promise<boolean> {
+  /**
+   * Borra el archivo bajo el candado de su huella si ninguna fila la usa ya. Devuelve si se borró (`true`), si ya no
+   * estaba (`false`) o si la huella sigue en uso (`null`).
+   */
+  async #removeIfUnused(sha256: string): Promise<boolean | null> {
     return this.#db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`licita:pdf:${sha256}`}))`);
       const [stillUsed] = await tx
@@ -293,10 +335,53 @@ export class RetentionService {
         .from(pliegoFiles)
         .where(eq(pliegoFiles.sha256, sha256))
         .limit(1);
-      if (stillUsed) return false;
-      // `remove` tolera un archivo que ya no está (rm con force).
-      await this.#store.remove(sha256);
-      return true;
+      if (stillUsed) return null;
+      return this.#store.remove(sha256);
     });
+  }
+
+  async #releaseStoredPdf(sha256: string, counts: StoreCounts): Promise<void> {
+    try {
+      const removed = await this.#removeIfUnused(sha256);
+      if (removed === true) counts.storedPdfsRemoved += 1;
+      else if (removed === false) counts.storedPdfsAbsent += 1;
+    } catch {
+      // Solo se cuenta (sin la huella ni el error: SEC-110); la conciliación de huérfanos lo reintenta.
+      counts.storedPdfErrors += 1;
+    }
+  }
+
+  /**
+   * RET-01: borra los `<sha256>.pdf` sin fila en `pliego_files` modificados antes del margen. El candado por huella
+   * (el mismo que toma la carga antes de guardar el archivo y registrar la fila) evita borrar el de una carga en
+   * curso; el margen cubre además cualquier escritura fuera de ese candado.
+   */
+  async #removeOrphans(counts: StoreCounts): Promise<void> {
+    const before = this.#now().getTime() - this.#policy.orphanGraceHours * HOUR_MS;
+    let stored: StoredPdf[];
+    try {
+      stored = await this.#store.list();
+    } catch {
+      counts.storedPdfErrors += 1;
+      return;
+    }
+    const old = stored.filter((file) => file.modifiedAt.getTime() < before).map((file) => file.sha256);
+    for (let i = 0; i < old.length; i += ORPHAN_BATCH) {
+      const batch = old.slice(i, i + ORPHAN_BATCH);
+      // Filtro previo sin candado (la mayoría de los archivos tiene fila); `#removeIfUnused` lo confirma con él.
+      const used = await this.#db
+        .selectDistinct({ sha256: pliegoFiles.sha256 })
+        .from(pliegoFiles)
+        .where(inArray(pliegoFiles.sha256, batch));
+      const inUse = new Set(used.map((row) => row.sha256));
+      for (const sha256 of batch) {
+        if (inUse.has(sha256)) continue;
+        try {
+          if ((await this.#removeIfUnused(sha256)) === true) counts.orphanPdfsRemoved += 1;
+        } catch {
+          counts.storedPdfErrors += 1;
+        }
+      }
+    }
   }
 }

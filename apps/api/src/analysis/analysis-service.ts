@@ -23,6 +23,7 @@ import type { AnalysisQueue } from "./analysis-queue.ts";
 import { safeErrorFields } from "../app.ts";
 import type { Database } from "../infra/db/client.ts";
 import { analyses, pliegoFiles, processes } from "../infra/db/schema.ts";
+import { isPastRetention } from "../retention/retention-cutoff.ts";
 
 export type AnalysisState = "en-cola" | "en-proceso" | "completado" | "fallido";
 
@@ -67,6 +68,7 @@ export type StartResult =
     }
   | { readonly kind: "not-found" }
   | { readonly kind: "not-analyzable" }
+  | { readonly kind: "retention-expired" }
   | { readonly kind: "no-pliego" }
   | { readonly kind: "limit-reached" };
 
@@ -113,6 +115,8 @@ export interface AnalysisServiceOptions {
   readonly analyzer: PliegoAnalyzer;
   /** `false` con el proveedor falso: el análisis falla de inmediato con un mensaje claro, sin datos inventados. */
   readonly aiEnabled: boolean;
+  /** Tope de retención (PLIEGO_RETENTION_MONTHS): sin él no se comprueba al iniciar (RET-02). */
+  readonly pliegoRetentionMonths?: number;
   readonly limits: AnalysisLimits;
   /**
    * Empresa que pide los análisis (la de ejemplo en el MVP; con F3-T06 vendrá de la sesión). Sin ella, el límite por
@@ -140,12 +144,24 @@ export class AnalysisService {
   async start(portfolioId: string): Promise<StartResult> {
     const { db } = this.#options;
     const [process] = await db
-      .select({ id: processes.id, isAnalyzable: processes.isAnalyzable, modality: processes.modality })
+      .select({
+        id: processes.id,
+        isAnalyzable: processes.isAnalyzable,
+        modality: processes.modality,
+        closingAt: processes.closingAt,
+      })
       .from(processes)
       .where(eq(processes.portfolioId, portfolioId))
       .limit(1);
     if (!process) return { kind: "not-found" };
     if (!process.isAnalyzable) return { kind: "not-analyzable" };
+    // RET-02: la retención borraría el análisis en la próxima pasada (F8-T07).
+    const { pliegoRetentionMonths } = this.#options;
+    if (
+      pliegoRetentionMonths !== undefined &&
+      isPastRetention(process.closingAt, this.#now(), pliegoRetentionMonths)
+    )
+      return { kind: "retention-expired" };
 
     const files = await db
       .select({ key: pliegoFiles.documentKey, sha256: pliegoFiles.sha256 })

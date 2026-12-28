@@ -167,6 +167,9 @@ describe("tareas del trabajador (ADR-0032)", () => {
       expiredAnalyses: 1,
       staleAnalyses: 3,
       storedPdfsRemoved: 2,
+      storedPdfsAbsent: 1,
+      orphanPdfsRemoved: 1,
+      storedPdfErrors: 0,
     };
     const withService = setup(() => Promise.resolve(report), {
       retention: () => Promise.resolve(retentionReport),
@@ -181,6 +184,9 @@ describe("tareas del trabajador (ADR-0032)", () => {
         expiredAnalyses: 1,
         staleAnalyses: 3,
         storedPdfsRemoved: 2,
+        storedPdfsAbsent: 1,
+        orphanPdfsRemoved: 1,
+        storedPdfErrors: 0,
       },
     ]);
 

@@ -16,11 +16,15 @@ import { sampleProfile } from "./infra/db/sample-company.ts";
 
 export function createServices(config: AppConfig, db: Database) {
   const profileService = new CompanyProfileService(new DrizzleCompanyProfileRepository(db), sampleProfile);
-  // 🟡 PROVISIONAL: caché del análisis en memoria (se pierde al reiniciar); la persistente llega con ADR-0031.
+  // 🟡 PROVISIONAL: caché del análisis en memoria (se pierde al reiniciar y vence a los ANALYSIS_CACHE_TTL_DAYS); la
+  // persistente llega con ADR-0031.
+  const cache = new InMemoryAnalysisCache({ ttlMs: config.analysis.cacheTtlDays * 86_400_000 });
   const analysisService = new AnalysisService({
     db,
-    analyzer: new PliegoAnalyzer({ llm: createLlmClient(config.llm), cache: new InMemoryAnalysisCache() }),
+    analyzer: new PliegoAnalyzer({ llm: createLlmClient(config.llm), cache }),
     aiEnabled: config.llm.provider === "anthropic",
+    // RET-02: no se inicia un análisis de un proceso que ya pasó el tope de retención.
+    pliegoRetentionMonths: config.retention.pliegoRetentionMonths,
     limits: {
       perCompanyPerDay: config.limits.analysesPerCompanyPerDay,
       globalPerDay: config.limits.analysesGlobalPerDay,

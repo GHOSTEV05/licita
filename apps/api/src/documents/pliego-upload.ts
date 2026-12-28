@@ -13,6 +13,7 @@ import { pliegoFiles, processDocuments, processes } from "../infra/db/schema.ts"
 import type { PdfLimits, PdfReader, PdfRejection } from "./pdf-reader.ts";
 import { PDF_REJECTION_MESSAGES } from "./pdf-reader.ts";
 import type { PdfStore } from "./pdf-store.ts";
+import { isPastRetention } from "../retention/retention-cutoff.ts";
 
 export type PliegoRole = "pliego" | "adenda";
 
@@ -30,6 +31,7 @@ export type UploadResult =
   | { readonly kind: "created" | "duplicate"; readonly file: UploadedPliego }
   | { readonly kind: "not-found" }
   | { readonly kind: "not-analyzable" }
+  | { readonly kind: "retention-expired" }
   | { readonly kind: "invalid-document" }
   | { readonly kind: "rejected"; readonly reason: PdfRejection; readonly message: string };
 
@@ -51,22 +53,36 @@ const view = (row: typeof pliegoFiles.$inferSelect): UploadedPliego => ({
   processDocumentId: row.processDocumentId,
 });
 
+export interface PliegoUploadOptions {
+  /** Tope de retención (PLIEGO_RETENTION_MONTHS): sin él no se comprueba (RET-02). */
+  readonly pliegoRetentionMonths?: number;
+  readonly now?: () => Date;
+}
+
 export class PliegoUploadService {
   readonly #db: Database;
   readonly #reader: PdfReader;
   readonly #store: PdfStore;
   readonly #limits: PdfLimits;
+  readonly #options: PliegoUploadOptions;
 
-  constructor(db: Database, reader: PdfReader, store: PdfStore, limits: PdfLimits) {
+  constructor(
+    db: Database,
+    reader: PdfReader,
+    store: PdfStore,
+    limits: PdfLimits,
+    options: PliegoUploadOptions = {},
+  ) {
     this.#db = db;
     this.#reader = reader;
     this.#store = store;
     this.#limits = limits;
+    this.#options = options;
   }
 
   async upload(request: UploadRequest): Promise<UploadResult> {
     const [process] = await this.#db
-      .select({ id: processes.id, isAnalyzable: processes.isAnalyzable })
+      .select({ id: processes.id, isAnalyzable: processes.isAnalyzable, closingAt: processes.closingAt })
       .from(processes)
       .where(eq(processes.portfolioId, request.portfolioId))
       .limit(1);
@@ -74,6 +90,13 @@ export class PliegoUploadService {
     // RF-015: la carga se deshabilita en la API, no solo en la web; así no se lee ni se guarda un PDF que no
     // se va a analizar (UML-10).
     if (!process.isAnalyzable) return { kind: "not-analyzable" };
+    // RET-02: cerró antes del tope de retención; la próxima pasada (F8-T07) borraría el PDF en menos de un día.
+    const { pliegoRetentionMonths, now } = this.#options;
+    if (
+      pliegoRetentionMonths !== undefined &&
+      isPastRetention(process.closingAt, now?.() ?? new Date(), pliegoRetentionMonths)
+    )
+      return { kind: "retention-expired" };
 
     if (request.processDocumentId !== undefined) {
       const [document] = await this.#db

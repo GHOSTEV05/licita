@@ -502,15 +502,18 @@ Fuente: [uml-secuencia-cola.puml](diagramas/uml-secuencia-cola.puml). Puntos cla
 ### 6.6 Retención de pliegos y análisis (F8-T07)
 
 1. Se dispara desde el crontab del trabajador (`retencion-pliegos`, `RETENTION_SCHEDULE` 🟡 `0 8 * * *` en UTC, 2 intentos; `off` la desactiva) o a mano con `npm run retention -w @licita/api [-- --dry-run]`. Corre en los dos modos de ejecución; necesita el mismo `PDF_STORE_DIR` que la API (en Compose, el volumen `licita-pliegos` está montado en `api` y en `worker`).
-2. `RetentionService` calcula los cortes con el reloj inyectado: hoy menos `PLIEGO_RETENTION_MONTHS` meses de calendario y hoy menos `STALE_ANALYSIS_RETENTION_DAYS` días (plazos 🟡 ⚖ hasta F7-T06, ADR-0019).
-3. Busca los procesos candidatos: los que tienen PDF o análisis y cuya **fecha de cierre** (🟡 `processes.closing_at`, cierre de la recepción de ofertas; si falta, la última carga de PDF o el último análisis) es anterior al corte, y los que tienen un análisis terminado anterior al corte de desactualizados con PDF cambiados después.
+2. `RetentionService` calcula los cortes con el reloj inyectado: hoy menos `PLIEGO_RETENTION_MONTHS` meses de calendario, hoy menos el doble de esos meses (tope absoluto, RET-03) y hoy menos `STALE_ANALYSIS_RETENTION_DAYS` días (plazos 🟡 ⚖ hasta F7-T06, ADR-0019).
+3. Busca los procesos candidatos. Si hay alguno, comprueba que el almacén exista y se pueda escribir; si no, aborta sin borrar nada (`PDF_STORE_UNAVAILABLE`, RET-04). Candidatos: los que tienen PDF o análisis y cuya **fecha de cierre** (🟡 `processes.closing_at`, cierre de la recepción de ofertas; si falta, la última carga de PDF o el último análisis) es anterior al corte, o cuya última actividad es anterior al tope absoluto (🟡 RET-03: un `closing_at` en el futuro lejano no conserva nada más de 2 × plazo desde la última carga o análisis), y los que tienen un análisis terminado anterior al corte de desactualizados con PDF cambiados después.
 4. Por cada proceso abre una transacción, toma el candado del proceso (`licita:pliego:<id>`, el de la carga) y el de inicio de análisis, vuelve a leer y decide con `planProcess` (función pura):
    - **Tope vencido:** borra todas las filas de `pliego_files` (con el texto por página) y todos los análisis (con la extracción y los fragmentos citados). Si hay un análisis `en-cola` o `en-proceso`, salta el proceso y lo reintenta al día siguiente. Quedan el proceso y la lista de documentos de SECOP (datos públicos sin contenido del pliego).
    - **Análisis desactualizado** (sus huellas no son las de los PDF actuales, la misma regla que la ficha): lo borra si lleva más del plazo desactualizado, contado desde la carga más antigua de los PDF actuales posterior al análisis.
-5. Después del commit, por cada huella liberada toma el candado `licita:pdf:<huella>` y borra el archivo del almacén si ninguna fila la usa ya (otro proceso pudo cargar el mismo PDF). Un archivo ausente no es un error.
-6. Registra solo conteos (procesos vencidos y saltados, PDF, análisis vencidos y desactualizados, archivos liberados). Con `--dry-run` solo cuenta.
+5. Justo después del commit de cada proceso (RET-01), por cada huella liberada toma el candado `licita:pdf:<huella>` y borra el archivo del almacén si ninguna fila la usa ya (otro proceso pudo cargar el mismo PDF). Un archivo ausente no es un error y se cuenta aparte; un error con un archivo se cuenta y no detiene la pasada.
+6. Concilia los huérfanos (RET-01): cada `<sha256>.pdf` del almacén sin fila en `pliego_files` y modificado hace más de `RETENTION_ORPHAN_GRACE_HOURS` (🟡 24 h) se borra bajo el mismo candado por huella. Así se recupera un archivo que quedó por una caída o un error en el paso 5.
+7. Registra solo conteos (procesos vencidos y saltados, PDF, análisis vencidos y desactualizados, archivos borrados, ya ausentes, huérfanos y errores). Con `--dry-run` solo cuenta las filas.
 
-Límite conocido: la caché de extracción en memoria (RIE-05) de cada proceso no se invalida al borrar; se pierde al reiniciar. La caché persistente por huella (ADR-0031) deberá borrarse en este mismo paso.
+La carga del pliego y el inicio del análisis rechazan con 409 `RETENTION_EXPIRED` un proceso cuyo `closing_at` ya pasó el tope (RET-02): la pasada siguiente lo borraría.
+
+Límite conocido: la caché de extracción en memoria (RIE-05) no se invalida al borrar; vence a los `ANALYSIS_CACHE_TTL_DAYS` (🟡 7 días, RET-05) y se pierde al reiniciar. La caché persistente por huella (ADR-0031) deberá borrarse en este mismo paso.
 
 ---
 
