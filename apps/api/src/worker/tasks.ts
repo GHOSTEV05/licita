@@ -136,6 +136,9 @@ export function workerTasks(deps: WorkerDependencies): TaskList {
       expiredAnalyses: report.expiredAnalyses,
       staleAnalyses: report.staleAnalyses,
       storedPdfsRemoved: report.storedPdfsRemoved,
+      storedPdfsAbsent: report.storedPdfsAbsent,
+      orphanPdfsRemoved: report.orphanPdfsRemoved,
+      storedPdfErrors: report.storedPdfErrors,
     });
   };
 

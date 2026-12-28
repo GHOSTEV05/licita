@@ -29,6 +29,7 @@ const pliegoService = new PliegoUploadService(
   new PdfjsReader(),
   new LocalPdfStore(config.pdf.storeDir),
   { maxBytes: config.pdf.maxBytes, maxPages: config.pdf.maxPages },
+  { pliegoRetentionMonths: config.retention.pliegoRetentionMonths },
 );
 // Sin cola, un análisis que quedó en curso se perdió con el reinicio; con la cola (ADR-0032) lo termina el trabajador.
 if (config.analysis.execution === "in-process") await analysisService.recoverInterrupted();

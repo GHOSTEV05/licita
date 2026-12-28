@@ -35,15 +35,40 @@ export interface AnalysisCache {
   set(key: string, value: StructuredResult<unknown>): Promise<void>;
 }
 
+/**
+ * 🟡 PROVISIONAL (RET-05): por defecto una entrada vive 7 días (ANALYSIS_CACHE_TTL_DAYS), menos que el tope de
+ * retención de los pliegos: la caché no conserva la extracción de un pliego que la retención ya borró. La clave
+ * no deja saber a qué huella corresponde (es un SHA-256 de varias partes), por eso se usa un plazo y no un borrado
+ * por huella. Las entradas vencidas se descartan al leerlas y al guardar otra.
+ */
+export const DEFAULT_ANALYSIS_CACHE_TTL_MS = 7 * 86_400_000;
+
 export class InMemoryAnalysisCache implements AnalysisCache {
-  readonly #entries = new Map<string, StructuredResult<unknown>>();
+  readonly #entries = new Map<
+    string,
+    { readonly value: StructuredResult<unknown>; readonly expiresAt: number }
+  >();
+  readonly #ttlMs: number;
+  readonly #now: () => number;
+
+  constructor(options: { readonly ttlMs?: number; readonly now?: () => number } = {}) {
+    this.#ttlMs = options.ttlMs ?? DEFAULT_ANALYSIS_CACHE_TTL_MS;
+    this.#now = options.now ?? Date.now;
+  }
 
   get(key: string): Promise<StructuredResult<unknown> | undefined> {
-    return Promise.resolve(this.#entries.get(key));
+    const entry = this.#entries.get(key);
+    if (entry && entry.expiresAt <= this.#now()) {
+      this.#entries.delete(key);
+      return Promise.resolve(undefined);
+    }
+    return Promise.resolve(entry?.value);
   }
 
   set(key: string, value: StructuredResult<unknown>): Promise<void> {
-    this.#entries.set(key, value);
+    const now = this.#now();
+    for (const [k, entry] of this.#entries) if (entry.expiresAt <= now) this.#entries.delete(k);
+    this.#entries.set(key, { value, expiresAt: now + this.#ttlMs });
     return Promise.resolve();
   }
 }

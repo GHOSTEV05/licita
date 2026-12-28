@@ -31,6 +31,12 @@ export function registerAnalysisRoutes(app: FastifyInstance, service: AnalysisSe
             error: "NOT_ANALYZABLE",
             message: "La modalidad de este proceso no se analiza en la demo (ADR-0012).",
           });
+        case "retention-expired":
+          return reply.code(409).send({
+            error: "RETENTION_EXPIRED",
+            message:
+              "Este proceso cerró hace más tiempo del que Licita conserva los pliegos y sus análisis: ya no se analiza.",
+          });
         case "no-pliego":
           return reply
             .code(409)
