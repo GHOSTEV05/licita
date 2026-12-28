@@ -63,6 +63,7 @@ npm run demo:down    # detiene y borra los contenedores; los datos y los PDF que
 - [Plan por fases](docs/PLAN.md)
 - [Requisitos (SRS)](docs/requisitos/SRS.md), [arquitectura (C4)](docs/arquitectura/README.md), [modelo de amenazas](docs/seguridad/modelo-amenazas.md) y [fuentes de datos de SECOP](docs/datos/fuentes-secop.md)
 - [Decisiones pendientes](docs/decisiones/PENDIENTES.md) y [ADR](docs/decisiones/adr/)
+- [Caso de estudio técnico](docs/portafolio/caso-de-estudio.md) (problema, arquitectura, decisiones, evals, costos y lecciones)
 - [Guía para Claude y estándares](CLAUDE.md)
 
 ## Trabajo con Claude Code
