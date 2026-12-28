@@ -27,3 +27,12 @@ Formato [MADR](https://adr.github.io/madr/). Plantilla: [0000-plantilla-madr.md]
 | [0021](0021-repo-publico-evals-privadas.md) | Repositorio público con el conjunto dorado real privado | aceptado | 2026-12-14 |
 | [0022](0022-correo-transaccional-resend.md) | Correo transaccional con Resend detrás de Mailer | aceptado | 2026-12-14 |
 | [0023](0023-revision-legal-con-conocidos.md) | Revisión legal con conocidos con experiencia en consultorios | aceptado | 2026-12-14 |
+| [0024](0024-persona-natural-en-beta-sas-antes-de-cobrar.md) | Persona natural durante la beta y SAS antes de cobrar | aceptado | 2026-12-18 |
+| [0025](0025-posicionamiento-calidad-verificable.md) | Posicionamiento por calidad verificable, con el portafolio como red | aceptado | 2026-12-18 |
+| [0026](0026-licita-nombre-interno-marca-antes-del-lanzamiento.md) | «Licita» como nombre interno; marca comercial antes del lanzamiento | aceptado | 2026-12-18 |
+| [0027](0027-modelo-multiempresa-interfaz-de-una.md) | Modelo con varias empresas por cuenta; interfaz del MVP con una | aceptado | 2026-12-18 |
+| [0028](0028-presupuesto-api-claude-tope-prepago.md) | Presupuesto de la API de Claude: tope prepagado, modelo por entorno, caché y límites | aceptado | 2026-12-18 |
+| [0029](0029-pdf-carga-manual-asistida.md) | PDF de los pliegos por carga manual asistida | aceptado | 2026-12-18 |
+| [0030](0030-demo-procesos-reales-nombres-difuminados.md) | Demo con procesos reales y nombres de personas difuminados | aceptado | 2026-12-18 |
+| [0031](0031-aislamiento-por-empresa-cache-por-huella.md) | Cargas y análisis por empresa, caché de extracción compartida por huella | aceptado | 2026-12-18 |
+| [0032](0032-cola-postgresql-con-trabajador.md) | Análisis en una cola sobre PostgreSQL con un trabajador separado | aceptado | 2026-12-18 |
