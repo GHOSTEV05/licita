@@ -100,54 +100,6 @@ El repositorio es público para el portafolio (ADR-0021), pero no tiene archivo 
 **Decisión de Santiago:**
 <!-- Escribe aquí la opción elegida (p. ej. "A") y cualquier matiz. Luego ejecuta /aplicar-decisiones. -->
 
-## Provisionales 🟡
-
-Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuando quieras.
-
-| Fecha | Decisión | Default elegido | Dónde | Revisar cuando |
-|---|---|---|---|---|
-| 2026-12-14 | Identidad visual del MVP | Paleta papel frío, tinta azul y acento «violeta de sello» (#4F3A9E); Public Sans para la interfaz y Source Serif 4 solo para fragmentos citados; tokens en `apps/web/src/app/globals.css` | `apps/web`, página `/diseno` | Al elegir la marca comercial ([ADR-0026](adr/0026-licita-nombre-interno-marca-antes-del-lanzamiento.md)) |
-| 2026-12-15 | Comunicación web → API | El servidor de la web llama a la API por HTTP con `LICITA_API_URL` (por defecto `http://127.0.0.1:3001`); el navegador nunca llama a la API y la API no habilita CORS | `apps/web/src/server/licita-api.ts`, `.env.example` | Al definir el despliegue (post-MVP) |
-| 2026-12-15 | Lector de PDF | pdf.js (`pdfjs-dist` 6, Mozilla, Apache-2.0) detrás del puerto `PdfReader`; pdf-lib (MIT) solo para generar PDF de prueba | `apps/api/src/infra/pdf/pdfjs-reader.ts` | Si el mini conjunto dorado muestra mala extracción (tablas, columnas) |
-| 2026-12-18 | Anclaje de `classMatch` en experiencia | Si la cita no dice «todas las clases» (all) o «alguna de» (any), el requisito queda «solo cita verificada» y no cuenta para la compatibilidad; con una sola clase no se exige | `packages/domain/src/grounding.ts` (rama fix/auditoria-dominio, SEC-101) | Con el mini conjunto dorado (F5-T01) |
-| 2026-12-18 | Tope de combinaciones de contratos | 2.000 combinaciones; con «any» se toman los N de mayor valor; con «all» y más combinaciones, voraz, y si el voraz no alcanza el veredicto es «no determinable» (nunca «no cumple») | `packages/domain/src/compatibility.ts` (`MAX_CONTRACT_COMBINATIONS`, SEC-102) | Si aparecen perfiles con muchos contratos |
-| 2026-12-18 | Tamaño máximo del PDF en la web | `PLIEGO_MAX_BYTES` = 30 MB, igual que PDF_MAX_BYTES de la API (que lo vuelve a validar) | `apps/web/src/features/process/upload-guard.ts` (F6-T04) | Si cambia el límite de la API |
-| 2026-12-18 | Consulta del estado del análisis | Cada 3 s, máximo 200 consultas (unos 10 min) | `apps/web/src/features/process/analysis-panel.tsx` (F6-T04) | Al medir la duración real con la API ([ADR-0028](adr/0028-presupuesto-api-claude-tope-prepago.md)) |
-| 2026-12-15 | Filtro del sector TI | Segmento UNSPSC 43 completo y familias 8111 y 8116 del 81 (no el 81 completo), más revisión del objeto por palabras clave | `packages/domain/src/unspsc.ts` (`IT_FAMILIES_81`), aplicado en F4-T04; evidencia en `evals/mini/seleccion.md` (en la primera ingesta real, 65 de 300 procesos del segmento 81 quedaron fuera) | Con el mini conjunto dorado o si aparecen procesos de TI descartados |
-| 2026-12-15 | Conjunto dorado: ubicación y formato | Carpeta privada `../licita-evals/` (o `LICITA_EVALS_DIR`); anotaciones JSON `formatVersion: 1`; pre-anotación de Claude permitida con verificación humana y marcada como `preanotada-verificada` | `evals/README.md`, `evals/guia-anotacion.md` | Al hacer F5-T02 (esquema de extracción) |
-| 2026-12-14 | Base de datos local de la demo | Contenedor `pgvector/pgvector:pg18` en `127.0.0.1:55432` (el 5432 lo usa otro PostgreSQL de la máquina), usuario y contraseña `licita` solo para desarrollo; cliente `postgres` (postgres.js) con Drizzle | `docker-compose.yml`, `apps/api/src/config.ts` | Al desplegar (credenciales del PaaS, ADR-0009) |
-| 2026-12-14 | Almacén de los PDF en la demo | Disco local (volumen de Docker) detrás del puerto `FileStorage`; S3-compatible al desplegar (ADR-0009) | C4 contenedores, F4-T05 | Al desplegar en la nube |
-| 2026-12-14 | Herramientas del MVP (se confirman en F3-T01) | Monorepo con **npm workspaces** (pnpm descartado: Node 26 ya no trae corepack), Node 26 ejecutando TypeScript sin compilar (`erasableSyntaxOnly`), TypeScript 6, ESLint 10 + typescript-eslint, Prettier, Vitest, Drizzle ORM, Tailwind + shadcn/ui, unpdf para leer PDF | F3-T01, F5-T03, F6-T01 | Si alguna bloquea el avance del MVP |
-| 2026-12-14 | Ubicación del conjunto dorado real (privado) | Carpeta local fuera del repo + copia en el almacenamiento S3-compatible | [ADR-0021](adr/0021-repo-publico-evals-privadas.md) | F5-T01 |
-| 2026-12-20 | Versión del contrato de la API | `info.version: 0.0.0`, la de `apps/api/package.json`, sin política de versionado | `docs/api/openapi.yaml` | Con F3-T06 o el primer despliegue |
-| 2026-12-14 | Valores por defecto del SRS del MVP | Ventana de ingesta 60 días; 20 resultados por página, orden por cierre; PDF ≤ 30 MB y ≤ 300 páginas; umbral de PDF sin texto; fragmento de cita ≥ 20 caracteres; 1 reintento por salida inválida; 5 reintentos a SODA; intentos fallidos cuentan para el límite; metas de desempeño (búsqueda 1 s, ficha 2 s, análisis 5 min, ingesta 10 min); meta de exactitud ≥ 80 %; cobertura ≥ 80 % en compatibilidad; navegadores; dependency-cruiser; empresa de ejemplo sintética persona jurídica; palabras clave de TI | [SRS.md](../requisitos/SRS.md) (marcas 🟡) | F5-T09 y primera corrida del mini conjunto dorado (F5-T08) |
-
-## Resueltas
-
-### D-001 — Stack backend
-
-- **Estado:** ✅ Resuelta → [ADR-0002](adr/0002-backend-node-typescript-fastify.md)
-- **Fecha:** 2026-12-14
-- **Categoría:** stack
-- **Bloquea:** F2-T11, F3-T01, F5-T04 (y por dependencia casi todas las fases 3-8)
-
-**Contexto**
-El backend expone la API, ejecuta la ingesta de SECOP, orquesta el motor de IA (parsing de PDF, embeddings, llamadas al LLM, scoring) y la facturación. Santiago quiere **fortalecer Node/TypeScript**. El ecosistema de IA está muy maduro en Python (parsing de PDF, OCR, evals), pero los SDK de los proveedores LLM son de primera clase en TypeScript también. Es una decisión costosa de revertir.
-
-**Opciones**
-
-| # | Opción | Pros | Contras | Costo / reversibilidad |
-|---|---|---|---|---|
-| A | **Node.js + TypeScript** (Fastify o NestJS) para todo | Cumple el objetivo de aprendizaje; un solo lenguaje con el frontend; tipos compartidos; buenos SDK de LLM y zod para salidas estructuradas | Parsing de PDF/OCR menos maduro que en Python (pdf.js, unpdf; OCR suele requerir servicio externo); menos librerías de evals | Bajo costo; difícil revertir una vez construido |
-| B | **Python + FastAPI** para todo | Mejor ecosistema de IA/PDF/OCR/evals; muy usado en roles de AI Engineer | No cumple el objetivo de Node/TS; dos lenguajes si el frontend es TS | Igual |
-| C | **Híbrido:** API y dominio en Node/TS + worker de documentos/IA en Python | Lo mejor de cada ecosistema; muestra arquitectura distribuida en el portafolio | Más complejidad operativa (2 runtimes, cola, contratos); más lento para un MVP de una persona | Medio; se puede llegar a C desde A añadiendo un worker después |
-
-Sub-elección dentro de A (se puede decidir junto): **Fastify** (ligero, rápido, buen soporte de JSON Schema/OpenAPI, aprendes más de lo fundamental) vs **NestJS** (estructura opinada, DI, módulos; más ceremonia).
-
-**Recomendación de Claude:** **A con Fastify**, diseñado con puertos y adaptadores para que el procesamiento de PDF pueda moverse a un worker Python (opción C) solo si las evals muestran que el parsing en Node no alcanza. Cumple tu objetivo de aprendizaje sin cerrar la puerta.
-
-**Decisión de Santiago:** A con Fastify (Node.js + TypeScript), con puertos y adaptadores para poder mover el procesamiento de PDF a un worker Python si las evals lo exigen. (2026-12-14)
-
 ---
 
 ## Provisionales 🟡
@@ -175,6 +127,7 @@ Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuan
 | 2026-12-14 | Herramientas del MVP (se confirman en F3-T01) | Monorepo con **npm workspaces** (pnpm descartado: Node 26 ya no trae corepack), Node 26 ejecutando TypeScript sin compilar (`erasableSyntaxOnly`), TypeScript 6, ESLint 10 + typescript-eslint, Prettier, Vitest, Drizzle ORM, Tailwind + shadcn/ui, unpdf para leer PDF | F3-T01, F5-T03, F6-T01 | Si alguna bloquea el avance del MVP |
 | 2026-12-14 | Ubicación del conjunto dorado real (privado) | Carpeta local fuera del repo + copia en el almacenamiento S3-compatible | [ADR-0021](adr/0021-repo-publico-evals-privadas.md) | F5-T01 |
 | 2026-12-14 | Valores por defecto del SRS del MVP | Ventana de ingesta 60 días; 20 resultados por página, orden por cierre; PDF ≤ 30 MB y ≤ 300 páginas; umbral de PDF sin texto; fragmento de cita ≥ 20 caracteres; 1 reintento por salida inválida; 5 reintentos a SODA; intentos fallidos cuentan para el límite; metas de desempeño (búsqueda 1 s, ficha 2 s, análisis 5 min, ingesta 10 min); meta de exactitud ≥ 80 %; cobertura ≥ 80 % en compatibilidad; navegadores; dependency-cruiser; empresa de ejemplo sintética persona jurídica; palabras clave de TI | [SRS.md](../requisitos/SRS.md) (marcas 🟡) | F5-T09 y primera corrida del mini conjunto dorado (F5-T08) |
+| 2026-12-20 | Versión del contrato de la API | `info.version: 0.0.0`, la de `apps/api/package.json`, sin política de versionado | `docs/api/openapi.yaml` | Con F3-T06 o el primer despliegue |
 
 ## Resueltas
 
