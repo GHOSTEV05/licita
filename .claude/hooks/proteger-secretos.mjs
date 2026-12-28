@@ -2,7 +2,8 @@
 // PreToolUse: bloquea lectura/escritura de .env y archivos de secretos.
 // Sale con código 2 (bloqueo) y explica el motivo en stderr.
 
-import { basename } from "node:path";
+import { basename, join, resolve } from "node:path";
+import { realpathSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 
 const PERMITIDOS = new Set([".env.example", ".env.sample", ".env.template"]);
@@ -45,24 +46,58 @@ function pushNoPermitido(cmd) {
   return segmentosGit(cmd, "push").some((seg) => !PUSH_PERMITIDOS.some((r) => r.test(seg)));
 }
 
+// Git acepta abreviaturas sin ambigüedad de las opciones largas (`--forc` = `--force`; SEC-116).
 function addForzado(cmd) {
   return segmentosGit(cmd, "add").some((seg) =>
-    seg.split(" ").some((t) => /^--force$/.test(t) || /^-[a-zA-Z]*f[a-zA-Z]*$/.test(t))
+    seg.split(" ").some((t) => /^--f(o(r(c(e)?)?)?)?$/.test(t) || /^-[a-zA-Z]*f[a-zA-Z]*$/.test(t))
+  );
+}
+
+// Comandos de bajo nivel que crean commits o mueven ramas sin pasar por pre-commit (SEC-116).
+const GIT_BAJO_NIVEL = new Set(["commit-tree", "update-ref", "fast-import", "replace"]);
+// Opciones globales de git que llevan su valor en el token siguiente.
+const OPCIONES_CON_VALOR = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--exec-path"]);
+
+// Subcomando de cada invocación de git (el primer token tras `git` y sus opciones globales) y sus argumentos.
+function subcomandosGit(cmd) {
+  const resultado = [];
+  for (const parte of cmd.split(/[;&|\n]+/)) {
+    const tokens = parte.trim().split(/\s+/);
+    let i = tokens.findIndex((t) => /(^|[\/\\])git(\.exe)?$/.test(t));
+    if (i < 0) continue;
+    i += 1;
+    while (i < tokens.length && tokens[i].startsWith("-")) i += OPCIONES_CON_VALOR.has(tokens[i]) ? 2 : 1;
+    if (i < tokens.length) resultado.push({ verbo: tokens[i], args: tokens.slice(i + 1) });
+  }
+  return resultado;
+}
+
+function usaGitBajoNivel(cmd) {
+  return subcomandosGit(cmd).some(
+    ({ verbo, args }) =>
+      GIT_BAJO_NIVEL.has(verbo) || (verbo === "hash-object" && args.some((t) => /^-[a-zA-Z]*w/.test(t))),
   );
 }
 
 // Intentos de saltarse o desactivar los hooks de Git (.githooks/).
 function evadeHooks(cmd) {
   if (/core\.hookspath|GIT_CONFIG/i.test(cmd)) return true;
+  if (usaGitBajoNivel(cmd)) return true;
+  // Cualquier abreviatura de --no-verify (`--no-veri`), y las ambiguas también: `--no-v…` (SEC-116).
   return [...segmentosGit(cmd, "commit"), ...segmentosGit(cmd, "push"), ...segmentosGit(cmd, "merge")].some((seg) =>
-    seg.split(" ").some((t) => t === "--no-verify" || /^-[a-zA-Z]*n[a-zA-Z]*$/.test(t))
+    seg.split(" ").some((t) => /^--no-v/.test(t) || /^-[a-zA-Z]*n[a-zA-Z]*$/.test(t))
   );
 }
 
-// Los hooks de Git deben estar activos antes de commit, merge o push.
+// Los hooks de Git deben estar activos antes de commit, merge o push: core.hooksPath tiene que apuntar a la
+// carpeta .githooks de la copia de trabajo, escrita como ruta relativa o absoluta (SEC-121). Falla cerrado.
 function hooksActivos() {
   try {
-    return execFileSync("git", ["config", "--get", "core.hooksPath"], { encoding: "utf8" }).trim() === ".githooks";
+    const opciones = { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] };
+    const valor = execFileSync("git", ["config", "--get", "core.hooksPath"], opciones).trim();
+    const raiz = execFileSync("git", ["rev-parse", "--show-toplevel"], opciones).trim();
+    if (!valor) return false;
+    return realpathSync(resolve(raiz, valor)) === realpathSync(join(raiz, ".githooks"));
   } catch {
     return false;
   }
