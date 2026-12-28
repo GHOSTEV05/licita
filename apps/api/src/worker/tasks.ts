@@ -30,7 +30,11 @@ export interface IngestionErrorHandlers {
 }
 
 export interface WorkerDependencies {
-  readonly analyze: (analysisId: string) => Promise<void>;
+  /**
+   * Ejecuta el análisis (`AnalysisService.execute`). `signal` se aborta al apagarse el trabajador y debe llegar
+   * hasta la llamada al LLM (SEC-118).
+   */
+  readonly analyze: (analysisId: string, signal?: AbortSignal) => Promise<void>;
   /** Ejecuta la ingesta incremental pasándole los avisos de error (`runIngestion`). */
   readonly ingest: (handlers: IngestionErrorHandlers) => Promise<IngestionRunReport>;
   /** Marca los análisis huérfanos (`AnalysisService.recoverOrphaned`). Sin ella, la tarea no hace nada. */
@@ -74,8 +78,10 @@ export function workerTasks(deps: WorkerDependencies): TaskList {
       deps.log({ msg: "trabajo de análisis inválido" });
       return;
     }
-    // El análisis sigue en segundo plano si se aborta; `execute` es idempotente y el reintento lo retoma.
-    await unlessAborted(deps.analyze(parsed.data.analysisId), (helpers as Partial<JobHelpers>).abortSignal);
+    // La señal llega al cliente del LLM y corta la llamada; `execute` deja el análisis reintentable (si aún no llamó
+    // al LLM) o «interrumpido» (si ya llamó), y es idempotente: el reintento nunca vuelve a llamar (SEC-118).
+    const { abortSignal } = helpers as Partial<JobHelpers>;
+    await unlessAborted(deps.analyze(parsed.data.analysisId, abortSignal), abortSignal);
   };
 
   const recover: Task = async () => {

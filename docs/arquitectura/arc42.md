@@ -475,6 +475,7 @@ Fuente: [uml-secuencia-cola.puml](diagramas/uml-secuencia-cola.puml). Puntos cla
 - La carga útil es solo `{analysisId}` y el trabajador la valida con Zod. El texto del pliego nunca pasa por la cola (SEC-110).
 - `execute(id)` es **idempotente**: si el análisis ya terminó no hace nada, y si quedó `en-proceso` lo repite desde el principio.
 - Un error del análisis (proveedor caído, salida inválida) **no** se reintenta en la cola: `#run` lo guarda como `fallido` con su motivo y el trabajo termina bien. La cola solo reintenta cuando el proceso se apaga o muere a mitad de camino.
+- Un reintento nunca vuelve a llamar al LLM (SEC-118): antes de la primera llamada `#run` guarda `llm_called_at`, y si `execute` la encuentra, marca el análisis `interrupted` sin llamar. Así cada análisis que cuenta en el cupo diario (RNF-008) gasta como mucho un intento de la cola.
 
 **Ejecución del análisis** (`#run`, igual en los dos modos): pasa a `en-proceso`; si `LLM_PROVIDER=fake`, termina `fallido` con `ai-disabled` sin inventar datos; si no, lee el texto por página, llama a `PliegoAnalyzer.analyze` (selección de páginas, delimitación y escape, `LlmClient` con esquema y 1 reintento ante salida inválida, caché por huella, verificación de citas y anclaje) y guarda la extracción, la verificación por elemento, los avisos y el uso de tokens.
 
@@ -494,10 +495,11 @@ Fuente: [uml-secuencia-cola.puml](diagramas/uml-secuencia-cola.puml). Puntos cla
 | Situación | Modo `in-process` | Modo `queue` |
 |---|---|---|
 | Reinicio ordenado de la API | Los análisis en curso se pierden; al arrancar pasan a `fallido`/`interrupted` y el usuario los relanza | No afecta: la API solo encola |
-| SIGTERM al trabajador (despliegue) | — | Deja de tomar trabajos; a los 5 s aborta los análisis en curso (`WorkerShutdownError`), graphile marca el intento fallido y lo reintenta en otro arranque (hasta 3 intentos 🟡) |
+| SIGTERM al trabajador (despliegue) | — | Deja de tomar trabajos; a los 5 s aborta los análisis en curso (`WorkerShutdownError`) y la señal corta la llamada al LLM (SEC-118). Si el intento aún no había llamado al LLM, el análisis sigue `en-proceso` y graphile lo reintenta en otro arranque (hasta 3 intentos 🟡); si ya había llamado (`llm_called_at`), queda `interrupted` y ningún reintento vuelve a llamar |
 | Muerte súbita del trabajador (SIGKILL, OOM) | — | El trabajo queda bloqueado (graphile lo libera a las 4 h). `recuperar-analisis` (cada 5 min 🟡) marca `interrupted` el análisis que lleva más de 45 min (🟡) en `en-proceso` |
 | Trabajo agotado (3 intentos) | — | `recoverOrphaned` marca el análisis `interrupted` porque ya no tiene trabajo vivo, y `pruneFailed` borra el trabajo |
 | SODA o el LLM caídos | La ficha sale sin documentos nuevos; el análisis termina `fallido` con motivo (`provider-error`) | Igual |
+| Plazo del análisis vencido (`ANALYSIS_TIMEOUT_MINUTES`, 🟡 20 min, máximo 40) | Un `AbortSignal` con plazo llega hasta el cliente del LLM (`signal` del SDK), corta la llamada y el análisis termina `fallido`/`provider-error` (SEC-118) | Igual; el plazo queda por debajo de los 45 min del vigía, que no marca un análisis que aún corre |
 
 ### 6.6 Retención de pliegos y análisis (F8-T07)
 

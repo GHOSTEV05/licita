@@ -200,6 +200,25 @@ describe("PliegoAnalyzer (F5-T06)", () => {
     expect(onceInvalid.calls).toHaveLength(2);
   });
 
+  it("abortado (plazo o apagado) falla sin reintentar y avisa una vez antes de llamar (SEC-118)", async () => {
+    const controller = new AbortController();
+    const llm = new FakeLlmClient(() => {
+      controller.abort();
+      return { schemaVersion: 1 }; // salida inválida: sin la señal habría un reintento
+    });
+    let notices = 0;
+    const outcome = await analyzerWith(llm).analyze(DOCUMENTS, undefined, {
+      signal: controller.signal,
+      beforeLlmCall: () => {
+        notices++;
+        return Promise.resolve();
+      },
+    });
+    expect(outcome).toMatchObject({ status: "failed", reason: "provider-error" });
+    expect(llm.calls).toHaveLength(1);
+    expect(notices).toBe(1);
+  });
+
   it("traduce la negativa del proveedor a un fallo con mensaje", async () => {
     const refusing = new FakeLlmClient(() => {
       throw new LlmRefusalError("cyber");

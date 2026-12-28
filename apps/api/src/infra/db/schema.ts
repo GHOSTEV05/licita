@@ -176,6 +176,11 @@ export const analyses = pgTable(
     usage: jsonb("usage"),
     fromCache: boolean("from_cache"),
     startedAt: timestamp("started_at", { withTimezone: true }),
+    /**
+     * Cuándo un intento llamó al LLM por primera vez (SEC-118). Con ella, un reintento de la cola no vuelve a
+     * llamar: el análisis queda «interrumpido», y cada análisis del cupo diario gasta como mucho un intento.
+     */
+    llmCalledAt: timestamp("llm_called_at", { withTimezone: true }),
     completedAt: timestamp("completed_at", { withTimezone: true }),
     ...timestamps,
   },

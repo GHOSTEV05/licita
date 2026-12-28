@@ -77,6 +77,14 @@ export const FAILURE_MESSAGES: Record<AnalysisFailure, string> = {
   "provider-error": "El servicio de IA no respondió. Intente de nuevo más tarde.",
 };
 
+/** Opciones de un análisis (SEC-118). */
+export interface AnalyzeOptions {
+  /** Cancela la llamada al LLM: plazo del trabajo o apagado del trabajador. Abortado, el análisis falla. */
+  readonly signal?: AbortSignal;
+  /** Se espera antes de cada llamada real al LLM (no si responde la caché). */
+  readonly beforeLlmCall?: () => Promise<void>;
+}
+
 export interface PliegoAnalyzerOptions {
   readonly llm: LlmClient;
   readonly cache: AnalysisCache;
@@ -113,7 +121,11 @@ export class PliegoAnalyzer {
     return this.#llm.model;
   }
 
-  async analyze(documents: readonly AnalysisDocument[], modality?: string): Promise<AnalysisOutcome> {
+  async analyze(
+    documents: readonly AnalysisDocument[],
+    modality?: string,
+    options: AnalyzeOptions = {},
+  ): Promise<AnalysisOutcome> {
     if (documents.length === 0) return failed("needs-ocr");
     if (documents.length > MAX_DOCUMENTS) return failed("too-many-documents");
     // Cada documento se revisa por separado: una adenda escaneada no debe quedar oculta en el promedio. Si el
@@ -173,9 +185,12 @@ export class PliegoAnalyzer {
           this.#cache,
           { sha256: fingerprint, schemaVersion: EXTRACTION_SCHEMA_VERSION },
           request,
+          options,
         );
         break;
       } catch (error) {
+        // Abortado (plazo o apagado): no se reintenta; quien abortó decide el motivo final.
+        if (options.signal?.aborted) return failed("provider-error");
         if (error instanceof LlmInvalidOutputError && attempt < INVALID_OUTPUT_RETRIES) continue;
         if (error instanceof LlmInvalidOutputError) return failed("invalid-output");
         if (error instanceof LlmRefusalError) return failed("refused");

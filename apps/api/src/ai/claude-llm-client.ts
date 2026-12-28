@@ -7,7 +7,14 @@
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import type { LlmClient, LlmEffort, LlmUsage, StructuredRequest, StructuredResult } from "./llm-client.ts";
+import type {
+  LlmCallOptions,
+  LlmClient,
+  LlmEffort,
+  LlmUsage,
+  StructuredRequest,
+  StructuredResult,
+} from "./llm-client.ts";
 import { LlmInvalidOutputError, LlmRefusalError, LlmTruncatedError } from "./llm-client.ts";
 
 /** Lo mínimo del SDK que usa el adaptador, para poder sustituirlo en pruebas. */
@@ -38,18 +45,27 @@ export class ClaudeLlmClient implements LlmClient {
       new Anthropic({ apiKey: options.apiKey ?? null, maxRetries: 2, timeout: 10 * 60 * 1000 }).messages;
   }
 
-  async generateStructured<T>(request: StructuredRequest<T>): Promise<StructuredResult<T>> {
+  async generateStructured<T>(
+    request: StructuredRequest<T>,
+    options: LlmCallOptions = {},
+  ): Promise<StructuredResult<T>> {
     let response;
     try {
-      response = await this.#messages.parse({
-        model: this.model,
-        max_tokens: request.maxOutputTokens ?? this.#maxOutputTokens,
-        // Caché de prompt automática: abarata reintentos del mismo pliego.
-        cache_control: { type: "ephemeral" },
-        system: request.system,
-        messages: [{ role: "user", content: request.input }],
-        output_config: { format: zodOutputFormat(request.schema), effort: this.#effort },
-      });
+      // La señal cancela la petición HTTP (y los reintentos del SDK): el plazo del trabajo y el apagado del
+      // trabajador cortan el gasto en vez de dejar la llamada corriendo (SEC-118). Abortar lanza
+      // `APIUserAbortError`, que es un `APIError` y se propaga tal cual.
+      response = await this.#messages.parse(
+        {
+          model: this.model,
+          max_tokens: request.maxOutputTokens ?? this.#maxOutputTokens,
+          // Caché de prompt automática: abarata reintentos del mismo pliego.
+          cache_control: { type: "ephemeral" },
+          system: request.system,
+          messages: [{ role: "user", content: request.input }],
+          output_config: { format: zodOutputFormat(request.schema), effort: this.#effort },
+        },
+        options.signal ? { signal: options.signal } : undefined,
+      );
     } catch (error) {
       if (error instanceof Anthropic.APIError) throw error;
       throw new LlmInvalidOutputError(error instanceof Error ? error.message : String(error));
