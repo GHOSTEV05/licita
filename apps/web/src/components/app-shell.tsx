@@ -44,8 +44,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             . Licita normaliza y enriquece estos datos.
           </p>
           <p className="max-w-prose">
-            Los análisis y la compatibilidad son estimaciones. Ante cualquier diferencia, prevalece el pliego
-            publicado en SECOP.
+            Los análisis y la compatibilidad son estimaciones, no asesoría jurídica ni garantía de
+            habilitación. Ante cualquier diferencia, prevalece el pliego publicado en SECOP.
           </p>
         </div>
       </footer>

@@ -142,7 +142,8 @@ async function ProcessSheet({ params, searchParams }: PageProps) {
         </h2>
         <p className="mt-2 max-w-prose text-tinta-suave">
           Licita extrae los requisitos del pliego con IA, verifica cada cita contra la página y compara con el
-          perfil de la empresa. Es una estimación: ante cualquier diferencia, prevalece el pliego.
+          perfil de la empresa. Es una estimación, no asesoría jurídica ni garantía de habilitación: ante
+          cualquier diferencia, prevalece el pliego.
         </p>
         <AnalysisPanel
           key={analysis ? `${analysis.id}:${analysis.status}` : "sin-analisis"}

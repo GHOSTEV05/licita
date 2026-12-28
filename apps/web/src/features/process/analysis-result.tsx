@@ -7,7 +7,9 @@ import type { AnalysisElement, AnalysisView } from "@/server/licita-api";
 import {
   DATE_KIND_LABELS,
   ELIGIBILITY_LABELS,
+  ESTIMATION_NOTICE,
   FACTOR_TYPE_LABELS,
+  INDIVIDUAL_BIDDER_NOTICE,
   REQUIREMENT_TYPE_LABELS,
   elementStatus,
   formatPoints,
@@ -135,6 +137,12 @@ function Eligibility({
       <h3 id="habilitacion" className="text-xl font-semibold">
         Habilitación estimada
       </h3>
+      <div className="space-y-2 rounded-md border border-divisor bg-papel p-4">
+        <p className="max-w-prose">
+          <strong>Aviso:</strong> {ESTIMATION_NOTICE}
+        </p>
+        <p className="max-w-prose">{INDIVIDUAL_BIDDER_NOTICE}</p>
+      </div>
       <div
         className={`rounded-md border-2 p-4 ${
           status === "habilitado"
@@ -481,7 +489,7 @@ function ExtractionView({
       ) : null}
 
       {extraction.pluralBidders ? (
-        <Group title="Proponentes plurales (consorcios y uniones temporales)">
+        <Group title="Proponentes plurales (consorcios y uniones temporales)" note={INDIVIDUAL_BIDDER_NOTICE}>
           <Element
             path="pluralBidders"
             elements={elements}
@@ -497,11 +505,13 @@ function ExtractionView({
   );
 }
 
-function Group({ title, children }: { readonly title: string; readonly children: ReactNode }) {
+function Group(props: { readonly title: string; readonly note?: string; readonly children: ReactNode }) {
+  const { title, note, children } = props;
   return (
     <div className="space-y-3">
       <h4 className="text-lg font-semibold">{title}</h4>
       <ul className="space-y-4">{children}</ul>
+      {note ? <p className="max-w-prose text-tinta-suave">{note}</p> : null}
     </div>
   );
 }
