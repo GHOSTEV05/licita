@@ -1,2 +1,15 @@
 .githooks/* text eol=lf
 *.sh text eol=lf
+*.ts text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.json text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+.editorconfig text eol=lf
+.nvmrc text eol=lf
+.prettierrc.json text eol=lf
+.prettierignore text eol=lf
+*.sql text eol=lf
+*.tsx text eol=lf
+*.css text eol=lf

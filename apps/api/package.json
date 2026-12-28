@@ -1,0 +1,31 @@
+{
+  "name": "@licita/api",
+  "version": "0.0.0",
+  "private": true,
+  "description": "API de Licita (Fastify, puertos y adaptadores; ADR-0002).",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/server.ts",
+    "start": "node src/server.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node src/cli/db.ts migrate",
+    "db:seed": "node src/cli/db.ts seed",
+    "pdf:inspect": "node src/cli/pdf.ts",
+    "ingest": "node src/cli/ingest.ts",
+    "worker": "node src/cli/worker.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
+    "@licita/domain": "*",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.9",
+    "graphile-worker": "^0.18.1",
+    "pdfjs-dist": "^6.5.438",
+    "postgres": "^4.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.11",
+    "pdf-lib": "^1.17.1"
+  }
+}

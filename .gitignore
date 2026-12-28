@@ -41,3 +41,14 @@ Thumbs.db
 
 # Claude Code local
 .claude/settings.local.json
+
+# Playwright
+test-results/
+playwright-report/
+
+# Conjunto dorado con pliegos reales: va fuera del repo (ADR-0021)
+evals/privado/
+licita-evals/
+
+# Copias de trabajo de los agentes de Claude Code
+.claude/worktrees/

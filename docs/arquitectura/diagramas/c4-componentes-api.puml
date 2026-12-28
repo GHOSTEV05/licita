@@ -1,0 +1,101 @@
+@startuml c4-componentes-api
+' C4 nivel 3 — Componentes de la API y del paquete de dominio (alcance del MVP 10-ene)
+' Refleja el código de apps/api/src y packages/domain/src al 2026-12-18 (rama feat/f6-t03-busqueda-web).
+' Fuente: ADR-0002 (puertos y adaptadores), ADR-0004 (PostgreSQL), ADR-0005 (LlmClient), ADR-0009 (S3-compatible),
+' ADR-0020 (sin redistribuir el PDF). D-027 sigue abierta: el modelo, el esfuerzo y los límites salen de la configuración.
+' Descrito en docs/arquitectura/arc42.md, sección 5.2.
+!include <C4/C4_Component>
+
+AddElementTag("puerto", $bgColor="#FFFFFF", $fontColor="#1F3A5F", $borderColor="#1F3A5F", $legendText="puerto (interfaz TypeScript)")
+AddElementTag("adaptador", $bgColor="#E3F1DF", $fontColor="#1E3D17", $borderColor="#5B8C51", $legendText="adaptador (implementa un puerto)")
+AddElementTag("dominio", $bgColor="#EDE7F6", $fontColor="#2E1F5E", $borderColor="#4F3A9E", $legendText="módulo del dominio (sin infraestructura)")
+
+LAYOUT_TOP_DOWN()
+LAYOUT_WITH_LEGEND()
+title Licita — Componentes de la API y del dominio (C4 nivel 3, MVP)
+
+Container(web, "Aplicación web (servidor de Next.js)", "Next.js 16", "Componentes de servidor y server actions. Cliente HTTP en src/server/licita-api.ts")
+Container(cli, "Ingesta", "Comando Node.js (src/cli/ingest.ts)", "Ejecución manual; idempotente")
+
+Container_Boundary(api, "API — Fastify 5, Node.js 26 + TypeScript") {
+  Component(compose, "Arranque y configuración", "server.ts, config.ts (Zod)", "Raíz de composición: valida el entorno, crea adaptadores e inyecta puertos; redacta secretos en el log")
+  Component(guards, "Guardas HTTP y errores", "http/request-guards.ts, app.ts", "Host en lista blanca (421), JSON o PDF obligatorio al modificar (415), Sec-Fetch-Site (403); errores 5xx sin detalles")
+  Component(routes, "Rutas HTTP", "http/*-routes.ts", "Perfil, procesos y ficha, pliegos y análisis. Valida parámetros; ninguna ruta devuelve un PDF")
+
+  Component(profileSvc, "CompanyProfileService", "companies/profile-service.ts", "Lee, valida, guarda con control optimista y restaura el perfil de ejemplo")
+  Component(searchSvc, "Búsqueda y ficha", "processes/process-search.ts", "Texto sin tildes, filtros combinables, 20 por página; ficha con documentos")
+  Component(uploadSvc, "PliegoUploadService", "documents/pliego-upload.ts", "Carga manual: valida el PDF, calcula SHA-256, guarda archivo y texto por página")
+  Component(analysisSvc, "AnalysisService", "analysis/analysis-service.ts", "Estado asíncrono en el proceso (PROVISIONAL), límite diario, un análisis activo por proceso; compatibilidad al leer")
+  Component(analyzer, "PliegoAnalyzer", "ai/pliego-analyzer.ts, pliego-input.ts, prompts.ts", "Elige páginas, delimita y escapa el texto, llama al LLM con esquema, verifica citas y ancla valores")
+
+  Component(pReader, "PdfReader", "documents/pdf-reader.ts", "read(bytes, límites) -> páginas, secciones, needsOcr | rechazo", $tags="puerto")
+  Component(pStore, "PdfStore", "documents/pdf-store.ts", "save(sha256, bytes)", $tags="puerto")
+  Component(pRepo, "CompanyProfileRepository", "companies/profile-repository.ts", "findSampleProfile(id); saveSampleProfile(id, perfil, versión esperada)", $tags="puerto")
+  Component(pLlm, "LlmClient", "ai/llm-client.ts", "generateStructured(system, input, esquema, versión del prompt) -> salida validada + uso de tokens", $tags="puerto")
+  Component(pCache, "AnalysisCache", "ai/analysis-cache.ts", "get/set por SHA-256(huellas y páginas, versión del prompt, modelo)", $tags="puerto")
+
+  Component(aPdfjs, "PdfjsReader", "infra/pdf: pdf.js 6 en worker_thread (PROVISIONAL)", "Tiempo máximo, heap acotado y vigía de memoria; sin JavaScript ni XFA", $tags="adaptador")
+  Component(aStore, "LocalPdfStore", "Disco local, PDF_STORE_DIR (PROVISIONAL)", "Nombre <sha256>.pdf, modo 600, carpeta no servida", $tags="adaptador")
+  Component(aRepo, "DrizzleCompanyProfileRepository", "infra/db (Drizzle)", "Solo empresas con is_sample = true", $tags="adaptador")
+  Component(aLlm, "ClaudeLlmClient / FakeLlmClient", "SDK oficial de Anthropic / sin red", "Elegido por LLM_PROVIDER (fake por defecto); modelo por configuración [D-027]", $tags="adaptador")
+  Component(aCache, "InMemoryAnalysisCache", "Map en memoria (PROVISIONAL)", "Se pierde al reiniciar; la persistente queda pendiente", $tags="adaptador")
+
+  Component(dbAccess, "Acceso a datos", "infra/db: Drizzle ORM + postgres.js, esquema y migraciones", "Consultas parametrizadas. Lo usan directamente búsqueda, carga, análisis e ingesta")
+  Component(secop, "Cliente e ingesta de SECOP", "infra/secop: SodaClient, secop-datasets, process-ingestion", "SoQL con lista blanca de columnas, paginación y reintentos; upsert idempotente; documentos bajo demanda")
+}
+
+Container_Boundary(domain, "@licita/domain — TypeScript puro (solo depende de Zod)") {
+  Component(dProfile, "Perfil de empresa", "company-profile.ts", "companyProfileSchema, validateCompanyProfile, isMipyme", $tags="dominio")
+  Component(dExtraction, "Esquema de extracción", "extraction.ts", "pliegoExtractionSchema, legalFactorWarnings", $tags="dominio")
+  Component(dCitations, "Citas y anclaje", "citations.ts, grounding.ts", "verifyCitation, groundingIssues", $tags="dominio")
+  Component(dCompat, "Compatibilidad", "compatibility.ts", "computeCompatibility, SMMLV_BY_YEAR. Determinista, sin LLM", $tags="dominio")
+  Component(dSecop, "Normalización SECOP y UNSPSC", "secop-process.ts, unspsc.ts", "normalizeSecopProcess, normalizeSecopDocument, isItSector, isAnalyzableModality", $tags="dominio")
+  Component(dText, "Texto del pliego", "pliego-text.ts", "needsOcr, detectSections", $tags="dominio")
+}
+
+ContainerDb(pg, "Base de datos", "PostgreSQL 18 + pgvector (sin uso de vectores en el MVP)", "processes, process_documents, companies, pliego_files, analyses")
+ContainerDb(files, "Almacén de PDF", "Disco local en la demo; S3-compatible al desplegar (ADR-0009)", "Pliegos subidos, nombrados por su huella")
+System_Ext(soda, "API SODA de datos.gov.co", "Procesos (p6dx-8zbt) y documentos (dmgg-8hin)")
+System_Ext(llm, "API de Claude", "Modelo, esfuerzo y límites por configuración [D-027]")
+
+Rel(web, guards, "Llama", "HTTP/JSON en 127.0.0.1:3001")
+Rel(guards, routes, "Peticiones aceptadas")
+Rel(routes, profileSvc, "Usa")
+Rel(routes, searchSvc, "Usa")
+Rel(routes, uploadSvc, "Usa")
+Rel(routes, analysisSvc, "Usa")
+Rel(routes, secop, "Sincroniza documentos al abrir la ficha", "función inyectada")
+
+Rel(profileSvc, pRepo, "Usa")
+Rel(profileSvc, dProfile, "Valida con")
+Rel(searchSvc, dbAccess, "Consulta")
+Rel(uploadSvc, pReader, "Usa")
+Rel(uploadSvc, pStore, "Usa")
+Rel(uploadSvc, dbAccess, "Guarda pliego_files")
+Rel(analysisSvc, analyzer, "analyze(documentos, modalidad)")
+Rel(analysisSvc, profileSvc, "Pide el perfil de ejemplo")
+Rel(analysisSvc, dCompat, "computeCompatibility al leer")
+Rel(analysisSvc, dbAccess, "Lee y escribe analyses")
+Rel(analyzer, pLlm, "Usa")
+Rel(analyzer, pCache, "Usa")
+Rel(analyzer, dExtraction, "Valida la salida con")
+Rel(analyzer, dCitations, "Verifica citas con")
+
+Rel_U(aPdfjs, pReader, "Implementa")
+Rel_U(aStore, pStore, "Implementa")
+Rel_U(aRepo, pRepo, "Implementa")
+Rel_U(aLlm, pLlm, "Implementa")
+Rel_U(aCache, pCache, "Implementa")
+
+Rel(aPdfjs, dText, "Usa")
+Rel(aRepo, dbAccess, "Usa")
+Rel(aStore, files, "Escribe", "sistema de archivos")
+Rel(aLlm, llm, "Extracción estructurada", "HTTPS/JSON")
+Rel(dbAccess, pg, "Lee y escribe", "SQL")
+Rel(secop, soda, "Consulta", "HTTPS/JSON, SoQL")
+Rel(secop, dSecop, "Normaliza con")
+Rel(secop, dbAccess, "Upsert de procesos y documentos")
+Rel(cli, secop, "ingestProcesses")
+Rel(compose, routes, "Registra e inyecta dependencias")
+
+@enduml

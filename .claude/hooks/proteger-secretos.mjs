@@ -33,7 +33,8 @@ function comandoTocaSecretos(cmd) {
 // que se confirma o se sube; aquí solo se restringe la forma del comando.
 // Cada invocación de git que mencione "push" debe ser exactamente una de las permitidas
 // (lista blanca estricta: cualquier otra forma, opción global o ruta se bloquea).
-const PUSH_PERMITIDOS = [/^git push origin main$/, /^git push -u origin main$/];
+// Solo ramas de trabajo; nunca main (Santiago fusiona los pull requests en GitHub).
+const PUSH_PERMITIDOS = [/^git push (-u )?origin (feat|fix|docs|chore)\/[a-z0-9][a-z0-9._-]*$/];
 
 function segmentosGit(cmd, verbo) {
   const re = new RegExp("\\bgit(?:\\.exe)?\\b[^;&|\\n]*?\\b" + verbo + "\\b[^;&|\\n]*", "g");
@@ -87,7 +88,7 @@ process.stdin.on("end", () => {
     const cmd = ti.command ?? "";
     if (pushNoPermitido(cmd)) {
       process.stderr.write(
-        "Bloqueado por la política de Licita: solo se permite `git push origin main` o `git push -u origin main`, sin opciones extra.\n"
+        "Bloqueado por la política de Licita: solo se permite `git push -u origin <feat|fix|docs|chore>/<tema>`, sin opciones extra. Nunca a main.\n"
       );
       process.exit(2);
     }

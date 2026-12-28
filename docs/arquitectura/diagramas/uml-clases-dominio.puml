@@ -1,0 +1,592 @@
+@startuml uml-clases-dominio
+' UML 2.5.1 — Diagrama de clases del dominio de Licita (F2-T03).
+' Fecha: 2026-12-19. Fuente: código integrado (packages/domain/src: extraction.ts, citations.ts, grounding.ts,
+' compatibility.ts, company-profile.ts, secop-process.ts, pliego-text.ts; apps/api/src/infra/db/schema.ts,
+' ai/pliego-analyzer.ts, analysis/analysis-service.ts), ADR-0013, ADR-0014, ADR-0027 y ADR-0031.
+' Estereotipos: «entidad» = fila persistida (tabla en el separador), «valor» = objeto validado con Zod o tipo
+' TypeScript (se guarda como jsonb o no se guarda), «calculado» = resultado derivado que no se persiste,
+' «utility» = módulo de funciones puras, «futuro» = diseño aceptado sin código (ver uml-notas.md).
+' Los nombres de clases y atributos son los del código; los títulos y notas, en español.
+
+set namespaceSeparator none
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #1F3A5F
+  ArrowColor #1F3A5F
+  BackgroundColor<<valor>> #F7FAFF
+  BackgroundColor<<calculado>> #EDE7F6
+  BorderColor<<calculado>> #4F3A9E
+  BackgroundColor<<utility>> #E3F1DF
+  BorderColor<<utility>> #5B8C51
+  BackgroundColor<<futuro>> #F2F2F2
+  BorderColor<<futuro>> #8A8A8A
+  FontColor<<futuro>> #555555
+  AttributeFontColor<<futuro>> #555555
+}
+skinparam note {
+  BackgroundColor #FFFBE6
+  BorderColor #B8A14A
+}
+hide empty members
+
+title Licita — Clases del dominio (UML 2.5.1; código al 2026-12-19 y diseño futuro de ADR-0027 y ADR-0031)
+
+package "Procesos de SECOP II (datos públicos compartidos)" {
+  class Process <<entidad>> {
+    .. tabla processes ..
+    id : UUID
+    portfolioId : string {unique}
+    secopProcessId : string
+    entityName : string
+    title : string
+    modality : string
+    isSpecialRegime : boolean
+    isAnalyzable : boolean
+    unspscMain : string [0..1]
+    unspscAdditional : string [*]
+    isItSector : boolean
+    basePriceCop : decimal [0..1]
+    phase : string [0..1]
+    status : string [0..1]
+    openingStatus : string [0..1]
+    publishedAt : DateTime [0..1]
+    closingAt : DateTime [0..1]
+    secopUrl : string [0..1]
+    documentsSyncedAt : DateTime [0..1]
+  }
+
+  class ProcessDocument <<entidad>> {
+    .. tabla process_documents ..
+    id : UUID
+    secopDocumentId : string {unique}
+    fileName : string
+    kind : DocumentKind
+    sizeBytes : integer [0..1]
+    uploadedAt : DateTime [0..1]
+    downloadUrl : string [0..1]
+  }
+
+  enum DocumentKind {
+    pliego_definitivo
+    proyecto_pliego
+    adenda
+    estudio_previo
+    aviso
+    otro
+  }
+}
+
+package "Pliegos cargados por la persona" {
+  class PliegoFile <<entidad>> {
+    .. tabla pliego_files ..
+    id : UUID
+    documentKey : string
+    sha256 : string
+    sizeBytes : integer
+    pageCount : integer
+    needsOcr : boolean
+    .. diseño futuro ..
+    companyId : UUID «futuro, ADR-0031»
+  }
+
+  class PliegoPage <<valor>> {
+    number : integer {≥ 1}
+    text : string
+  }
+
+  class PliegoSection <<valor>> {
+    number : string
+    title : string
+    page : integer
+  }
+}
+
+package "Análisis del pliego" {
+  class Analysis <<entidad>> {
+    .. tabla analyses ..
+    id : UUID
+    status : AnalysisState
+    failureReason : AnalysisFailure [0..1]
+    pdfSha256s : string [1..*] {ordered}
+    promptVersion : string [0..1]
+    model : string [0..1]
+    schemaVersion : integer [0..1]
+    warnings : string [*]
+    usage : LlmUsage [0..1]
+    fromCache : boolean [0..1]
+    createdAt : DateTime
+    startedAt : DateTime [0..1]
+    completedAt : DateTime [0..1]
+    .. derivados al leer (AnalysisService.get) ..
+    /stale : boolean
+    /compatibility : CompatibilityResult [0..1]
+    .. diseño futuro ..
+    companyId : UUID «futuro, ADR-0031»
+  }
+
+  enum AnalysisState {
+    en-cola
+    en-proceso
+    completado
+    fallido
+  }
+
+  enum AnalysisFailure {
+    .. de PliegoAnalyzer ..
+    needs-ocr
+    too-many-documents
+    invalid-output
+    refused
+    truncated
+    provider-error
+    .. de AnalysisService ..
+    ai-disabled
+    interrupted
+  }
+
+  class ElementCheck <<valor>> {
+    path : string
+    verified : boolean
+    status : ElementStatus
+    problems : string [*]
+  }
+
+  class CitationCheck <<valor>> {
+    verified : boolean
+    reason : CitationFailureReason [0..1]
+    foundOnPage : integer [0..1]
+  }
+
+  enum ElementStatus {
+    verified
+    citation-only
+    unverified
+  }
+
+  enum CitationFailureReason {
+    unknown-document
+    page-out-of-range
+    quote-too-short
+    quote-too-fragmented
+    quote-not-found
+  }
+}
+
+package "Extracción estructurada (pliegoExtractionSchema)" {
+  class PliegoExtraction <<valor>> {
+    schemaVersion : integer = 1
+    warnings : string [0..20]
+  }
+
+  class Budget <<valor>> {
+    totalCop : number
+    lots : LotAmount [0..50]
+  }
+
+  class ScheduleEntry <<valor>> {
+    kind : DateKind
+    value : DateTime {zona −05:00}
+  }
+
+  class Requirement <<valor>> {
+    id : string {R-NN}
+    type : RequirementType
+    description : string
+    appliesTo : «todos» | «mipyme» [0..1]
+    lots : string [0..50]
+    ambiguous : boolean [0..1]
+    notes : string [0..1]
+  }
+
+  class IndicatorRule <<valor>> {
+    indicator : Indicator
+    comparator : «>=» | «>» | «<=» | «<»
+    threshold : number
+    unit : «ratio» | «cop» | «percent-budget»
+    undeterminedPasses : boolean [0..1]
+  }
+
+  class ExperienceRule <<valor>> {
+    unspscClasses : string [0..50]
+    classMatch : «any» | «all»
+    minValue : number
+    valueBasis : «smmlv» | «percent-budget»
+    maxContracts : integer [0..1]
+  }
+
+  class ScoringFactor <<valor>> {
+    id : string {F-NN}
+    type : ScoringFactorType
+    description : string [0..1]
+    maxPoints : number
+  }
+
+  class TotalPoints <<valor>> {
+    value : number
+  }
+
+  class PluralBidders <<valor>> {
+    summary : string
+  }
+
+  class Citation <<valor>> {
+    document : string
+    page : integer {1..5000}
+    section : string [0..1]
+    quote : string {20..400 caracteres}
+  }
+
+  enum RequirementType {
+    juridico
+    financiero
+    organizacional
+    tecnico
+    experiencia
+  }
+
+  enum ScoringFactorType {
+    precio
+    calidad
+    industria-nacional
+    mujeres
+    mipyme
+    discapacidad
+    otro
+  }
+
+  enum DateKind {
+    cierre
+    pliego-definitivo
+    observaciones
+    audiencia
+    evaluacion
+    adjudicacion
+    otro
+  }
+
+  enum Indicator {
+    liquidityIndex
+    debtRatio
+    interestCoverage
+    returnOnEquity
+    returnOnAssets
+    workingCapital
+    other
+  }
+}
+
+package "Empresa y perfil RUP (companyProfileSchema)" {
+  class Company <<entidad>> {
+    .. tabla companies ..
+    id : UUID
+    name : string
+    nit : string [0..1]
+    isSample : boolean
+    profileVersion : integer
+    .. diseño futuro ..
+    accountId : UUID «futuro, ADR-0027»
+  }
+
+  class CompanyProfile <<valor>> {
+    size : CompanySize
+    unspscClasses : string [1..100] {unique}
+  }
+
+  class Rup <<valor>> {
+    renewalDate : Date
+    finalityDate : Date {≥ renewalDate}
+    fiscalYear : integer
+  }
+
+  class Financial <<valor>> {
+    liquidityIndex : number {≥ 0}
+    debtRatio : number {≥ 0}
+    interestCoverage : number | «undetermined»
+  }
+
+  class Organizational <<valor>> {
+    returnOnEquity : number
+    returnOnAssets : number
+  }
+
+  class ExperienceEntry <<valor>> {
+    contractingParty : string
+    object : string
+    endDate : Date
+    valueSmmlv : number {> 0}
+    unspscClasses : string [1..100]
+  }
+
+  class ScoringAttributes <<valor>> {
+    womenEnterprise : boolean
+    disabilityEnterprise : boolean
+    finesLastYear : boolean
+    nationalOriginServices : boolean
+  }
+
+  enum CompanySize {
+    micro
+    pequeña
+    mediana
+    grande
+  }
+}
+
+package "Compatibilidad (calculada al leer; no se persiste)" {
+  class CompatibilityInput <<valor>> {
+    elementStatus : Map<path, ElementStatus>
+  }
+
+  class ProcessContext <<valor>> {
+    modality : string [0..1]
+    isSpecialRegime : boolean [0..1]
+    closingDate : string [0..1]
+    publicationYear : integer
+    budgetCop : number [0..1]
+    smmlvCop : number [0..1]
+  }
+
+  class CompatibilityResult <<calculado>> {
+    eligibility.status : EligibilityStatus
+    warnings : string [*]
+  }
+
+  class RequirementVerdict <<calculado>> {
+    id : string
+    type : RequirementType
+    description : string
+    verdict : Verdict
+    explanation : string
+    profileData : string [0..1]
+    gap : string [0..1]
+  }
+
+  class LegalScore <<calculado>> {
+    label : string = «Parcial: no incluye precio ni calidad»
+    obtained : number
+    max : number
+    deduction : number
+  }
+
+  class LegalFactorScore <<calculado>> {
+    id : string
+    type : ScoringFactorType
+    maxPoints : number
+    obtained : number
+    explanation : string
+    norm : string
+  }
+
+  class MissingItem <<calculado>> {
+    text : string
+  }
+
+  enum Verdict {
+    cumple
+    no-cumple
+    requiere-documento
+    no-determinable
+    no-aplica
+  }
+
+  enum EligibilityStatus {
+    habilitado
+    no-habilitado
+    por-confirmar
+  }
+}
+
+package "Funciones puras del dominio (@licita/domain)" {
+  class citations <<utility>> {
+    +normalizeForCitation(text : string) : string
+    +verifyCitation(documents, citation, options) : CitationCheck
+    +prepareDocuments(documents) : PreparedDocuments
+  }
+
+  class PreparedDocuments {
+    +pages(document : string) : PliegoPage [0..*]
+    +normalizedPage(document : string, index : integer) : string
+    +check(citation, options) : PreparedCheck
+  }
+
+  class grounding <<utility>> {
+    +groundingIssues(extraction, documents) : GroundingIssue [*]
+  }
+
+  class GroundingIssue <<valor>> {
+    path : string
+    message : string
+  }
+
+  class extraction <<utility>> {
+    +legalFactorWarnings(extraction, modality) : string [*]
+    +redactExtractionFreeText(extraction) : PliegoExtraction
+  }
+
+  class compatibility <<utility>> {
+    SMMLV_BY_YEAR : Map<integer, number>
+    MAX_CONTRACT_COMBINATIONS : integer = 2000
+    +computeCompatibility(input : CompatibilityInput) : CompatibilityResult
+  }
+}
+
+package "Cuentas, proponentes y caché compartida (post-MVP)" {
+  class Account <<futuro>> {
+    .. tabla accounts (ADR-0027) ..
+    id : UUID
+  }
+
+  class User <<futuro>> {
+    .. tabla users (F3-T06) ..
+    id : UUID
+  }
+
+  class Membership <<futuro>> {
+    .. tabla memberships (ADR-0027) ..
+    role : rol {valores por definir en F3-T06}
+  }
+
+  class ExtractionCacheEntry <<futuro>> {
+    .. caché global por contenido (ADR-0031) ..
+    {field} key : SHA-256 de huella + promptVersion + model
+    output : PliegoExtraction
+    model : string
+    usage : LlmUsage
+  }
+
+  class Bidder <<futuro>> {
+    .. proponente (ADR-0014; RF-038) ..
+    id : UUID
+  }
+
+  class BidderMember <<futuro>> {
+    participation : number {0 < p ≤ 100}
+  }
+}
+
+' ---------- Procesos, documentos y cargas
+Process "1" *-- "0..*" ProcessDocument : documentos
+Process "1" *-- "0..*" PliegoFile : cargas
+PliegoFile "0..*" --> "0..1" ProcessDocument : corresponde a
+PliegoFile "1" *-- "1..*" PliegoPage : pages {ordered}
+PliegoFile "1" *-- "0..*" PliegoSection : sections
+
+' ---------- Análisis
+Process "1" *-- "0..*" Analysis : análisis
+Analysis "0..*" --> "1..*" PliegoFile : analiza (por pdfSha256s)
+Analysis "1" *-- "0..1" PliegoExtraction : extraction
+Analysis "1" *-- "0..*" ElementCheck : elements {ordered}
+ElementCheck "1" *-- "1..5" CitationCheck : citations
+CitationCheck "0..*" --> "1" Citation : citation
+
+' ---------- Extracción
+PliegoExtraction "1" *-- "0..1" Budget : budget
+PliegoExtraction "1" *-- "0..30" ScheduleEntry : schedule
+PliegoExtraction "1" *-- "0..150" Requirement : requirements {ordered}
+PliegoExtraction "1" *-- "0..40" ScoringFactor : scoringFactors
+PliegoExtraction "1" *-- "0..1" TotalPoints : totalPoints
+PliegoExtraction "1" *-- "0..1" PluralBidders : pluralBidders
+Requirement "1" *-- "0..1" IndicatorRule : rule
+Requirement "1" *-- "0..1" ExperienceRule : experience
+Requirement "1" *-- "1..5" Citation : citations
+ScoringFactor "1" *-- "1..5" Citation : citations
+ScheduleEntry "1" *-- "1..5" Citation : citations
+Budget "1" *-- "1..5" Citation : citations
+
+' ---------- Empresa y perfil
+Company "1" *-- "1" CompanyProfile : profile
+CompanyProfile "1" *-- "1" Rup : rup
+CompanyProfile "1" *-- "1" Financial : financial
+CompanyProfile "1" *-- "1" Organizational : organizational
+CompanyProfile "1" *-- "0..50" ExperienceEntry : experience
+CompanyProfile "1" *-- "1" ScoringAttributes : scoringAttributes
+
+' ---------- Compatibilidad
+CompatibilityInput "0..*" --> "1" PliegoExtraction : extraction
+CompatibilityInput "0..*" --> "1" CompanyProfile : profile
+CompatibilityInput "1" *-- "1" ProcessContext : process
+CompatibilityResult "1" *-- "0..*" RequirementVerdict : eligibility.requirements {ordered}
+CompatibilityResult "1" *-- "1" LegalScore : legalScore
+LegalScore "1" *-- "0..*" LegalFactorScore : factors
+CompatibilityResult "1" *-- "0..*" MissingItem : missing {ordered}
+RequirementVerdict "0..*" --> "0..1" Citation : citation
+LegalFactorScore "0..*" --> "0..1" Citation : citation
+MissingItem "0..*" --> "0..1" Citation : citation
+RequirementVerdict ..> Requirement : <<trace>>
+
+' ---------- Dependencias de las funciones puras
+citations ..> PreparedDocuments : <<create>>
+citations ..> CitationCheck : <<create>>
+PreparedDocuments "0..*" --> "0..*" PliegoPage : texto por documento
+grounding ..> PreparedDocuments : <<use>>
+grounding ..> GroundingIssue : <<create>>
+grounding ..> PliegoExtraction : <<use>>
+extraction ..> PliegoExtraction : <<use>>
+compatibility ..> CompatibilityInput : <<use>>
+compatibility ..> CompatibilityResult : <<create>>
+
+' ---------- Diseño futuro (ADR-0027, ADR-0031, ADR-0014)
+Account "1" *-- "1..*" Company : empresas «futuro»
+User "1" -- "0..*" Membership : «futuro»
+Company "1" -- "0..*" Membership : «futuro»
+Company "1" -- "0..*" PliegoFile : company_id «futuro»
+Company "1" -- "0..*" Analysis : company_id «futuro»
+Analysis "0..*" --> "0..1" ExtractionCacheEntry : reutiliza por clave «futuro»
+Bidder "1" *-- "1..*" BidderMember : integrantes «futuro»
+BidderMember "0..*" --> "1" Company : empresa «futuro»
+
+note right of PliegoFile
+  {sha256 único por proceso}
+  {documentKey único por proceso:
+   «pliego» (uno; una carga nueva lo reemplaza)
+   y «adenda-1», «adenda-2»…}
+  El PDF vive en PdfStore con nombre
+  «sha256».pdf; ninguna ruta lo devuelve.
+end note
+
+note right of Analysis
+  {como máximo un análisis «en-cola» o
+   «en-proceso» por proceso}: índice único
+   parcial analyses_one_active_uq (migración 0005).
+  /stale («desactualizado»): huellas actuales
+   de pliego_files ≠ pdfSha256s. No se guarda.
+  «interrumpido» no es un estado: es «fallido»
+   con failureReason = interrupted.
+end note
+
+note bottom of CompatibilityResult
+  computeCompatibility es determinista y sin LLM
+  (RF-040). Solo cuentan los elementos con
+  ElementStatus = verified; la habilitación va
+  separada del puntaje legal parcial (ADR-0013).
+end note
+
+note bottom of Company
+  MVP: una sola empresa de ejemplo
+  (isSample = true, SAMPLE_COMPANY_ID).
+  name y nit nunca se envían al LLM
+  (el perfil tampoco: solo entra a
+  computeCompatibility).
+end note
+
+note top of ExtractionCacheEntry
+  Hoy: InMemoryAnalysisCache (Map en memoria,
+  provisional), clave SHA-256 de (huella del
+  conjunto de documentos y páginas enviadas,
+  promptVersion, model). ADR-0031: caché global
+  persistente que solo guarda la extracción,
+  sin perfil ni datos de la empresa.
+end note
+
+note bottom of Bidder
+  MVP: proponente individual = la empresa
+  con 100 % de participación (RF-038).
+  Plurales fuera del MVP (ADR-0014); hoy
+  solo se guarda PluralBidders como texto.
+end note
+
+@enduml

@@ -1,0 +1,27 @@
+@startuml c4-contexto
+' C4 nivel 1 — Contexto del sistema Licita (alcance del MVP 10-ene)
+' Fuente: docs/PLAN.md (alcance MVP), ADR-0005, ADR-0010, ADR-0018, ADR-0020, docs/datos/fuentes-secop.md
+!include <C4/C4_Context>
+
+LAYOUT_WITH_LEGEND()
+title Licita — Diagrama de contexto (C4 nivel 1, MVP)
+
+Person(comercial, "Gerente o analista comercial de pyme", "Busca procesos de TI, sube el pliego y revisa la compatibilidad de su empresa")
+Person_Ext(consultor, "Consultor de licitaciones", "Mismo uso que la pyme; el modelo admite varias empresas (ADR-0027)")
+
+System(licita, "Licita", "Encuentra procesos de SECOP II, analiza el pliego con IA y calcula la compatibilidad con el perfil de la empresa, con citas a la página")
+
+System_Ext(soda, "Datos abiertos de SECOP II", "datos.gov.co, API SODA. Procesos (p6dx-8zbt) y lista de documentos (dmgg-8hin). CC BY-SA 4.0")
+System_Ext(portal, "Portal SECOP II", "community.secop.gov.co. Ficha del proceso y PDF del pliego, protegidos por un firewall antibots")
+System_Ext(claude, "API de Claude (Anthropic)", "LLM principal detrás de LlmClient (ADR-0005). Modelo y límites configurables (D-027)")
+System_Ext(langfuse, "Langfuse (nube)", "Trazas del LLM con redacción estricta (ADR-0018). Opcional en el MVP")
+
+Rel(comercial, licita, "Busca procesos, edita el perfil, sube el PDF y revisa el análisis", "HTTPS")
+Rel(consultor, licita, "Usa igual que la pyme", "HTTPS")
+Rel(comercial, portal, "Descarga el pliego en su navegador y abre las citas", "HTTPS")
+Rel(licita, soda, "Consulta procesos y documentos", "HTTPS/JSON, SoQL")
+Rel(licita, claude, "Envía el texto paginado del pliego; recibe salida estructurada", "HTTPS/JSON")
+Rel_R(licita, langfuse, "Envía trazas sin datos personales", "HTTPS")
+Rel_D(licita, portal, "Enlaza procesos y documentos (no descarga)", "URL")
+
+@enduml

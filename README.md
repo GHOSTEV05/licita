@@ -4,11 +4,48 @@ SaaS con IA que ayuda a pymes colombianas a encontrar procesos de contratación 
 
 ## Estado
 
-🚧 **Fase 0: configuración.** Todavía no hay código de producto. Las decisiones de stack, proveedor LLM, nube, precios y otras están pendientes en [docs/decisiones/PENDIENTES.md](docs/decisiones/PENDIENTES.md).
+🚧 **MVP en construcción** (demo para el 10 de enero de 2027). El stack está decidido en los [ADR](docs/decisiones/adr/); las decisiones abiertas están en [docs/decisiones/PENDIENTES.md](docs/decisiones/PENDIENTES.md).
+
+## Desarrollo
+
+Requisitos: Node.js 26 (ver `.nvmrc`). Node ejecuta TypeScript directamente, sin paso de compilación.
+
+```sh
+npm install          # instala todos los paquetes del monorepo (npm workspaces)
+npm run check        # formato, lint, typecheck y verificación de fixtures
+npm run db:setup     # PostgreSQL + pgvector en Docker (127.0.0.1:55432), migraciones y empresa de ejemplo
+npm run ingest -w @licita/api                          # ingesta incremental: continúa desde la última ejecución completa
+npm run ingest -w @licita/api -- --since 2026-12-01   # o desde una fecha (procesos de TI de los datos abiertos de SECOP II)
+npm run dev -w @licita/api   # API en http://127.0.0.1:3001 (GET /health)
+npm run dev -w @licita/web   # Web en http://127.0.0.1:3000 (búsqueda en /, ficha en /procesos/<id>, perfil en /perfil, diseño en /diseno)
+npm run build:web && npm run test:e2e   # compilación y pruebas de accesibilidad con Playwright y axe
+```
+
+Pruebas de integración con la base de datos (opcionales en local, siempre en el CI):
+
+```sh
+docker compose exec db createdb -U licita licita_test
+TEST_DATABASE_URL=postgres://licita:licita@127.0.0.1:55432/licita_test npm test
+```
+
+Use `npm test` y no `npx vitest` directamente: en Windows, si la terminal abre la carpeta como `c:\…` (minúscula), Vitest 5 falla con «reading 'config'»; `scripts/run-vitest.mjs` lo evita.
+
+Para revisar un pliego descargado: `npm run pdf:inspect -w @licita/api -- <archivo.pdf> [--json <salida.json>]` (páginas, secciones y si requiere OCR). Guarde la salida fuera del repositorio.
+
+| Carpeta | Contenido |
+|---|---|
+| `apps/api` | API Fastify (ADR-0002) |
+| `apps/web` | Aplicación web Next.js (ADR-0003) |
+| `packages/domain` | Modelo de dominio sin dependencias de infraestructura |
+| `fixtures/secop` | Respuestas reales de SECOP II, redactadas (ADR-0021) |
+| `scripts` | Utilidades de mantenimiento |
+
+`apps/web` contiene la aplicación web (Next.js 16, ADR-0003) con el sistema de diseño accesible, la búsqueda de procesos, la ficha del proceso (carga del pliego, análisis y compatibilidad con citas) y el perfil editable de la empresa de ejemplo. La web necesita la API en ejecución; las pruebas e2e levantan una API con el perfil en memoria y procesos y análisis ficticios, sin PostgreSQL.
 
 ## Documentación
 
 - [Plan por fases](docs/PLAN.md)
+- [Requisitos (SRS)](docs/requisitos/SRS.md), [arquitectura (C4)](docs/arquitectura/README.md), [modelo de amenazas](docs/seguridad/modelo-amenazas.md) y [fuentes de datos de SECOP](docs/datos/fuentes-secop.md)
 - [Decisiones pendientes](docs/decisiones/PENDIENTES.md) y [ADR](docs/decisiones/adr/)
 - [Guía para Claude y estándares](CLAUDE.md)
 

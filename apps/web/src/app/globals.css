@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+/*
+ * Sistema de diseño de Licita (F6-T01). Fuente única de los tokens: las pruebas de contraste
+ * (src/design/contrast.test.ts) leen este archivo y verifican WCAG 2.2 AA.
+ *
+ * Paleta: papel frío, tinta azul oficial y un solo acento, el violeta de sello de las entidades.
+ * Los estados (cumple, falta, sin evidencia) nunca se comunican solo con color: siempre llevan ícono y texto.
+ */
+:root {
+  --papel: #f4f6f6;
+  --superficie: #ffffff;
+  --tinta: #14212b;
+  --tinta-suave: #4a5a66;
+  --divisor: #d5dcdf;
+  --borde-control: #66737b;
+  --sello: #4f3a9e;
+  --sello-suave: #eeeaf8;
+  --cumple: #1e6b47;
+  --cumple-suave: #e6f2ec;
+  --falta: #a12a22;
+  --falta-suave: #f8e9e7;
+  --sin-evidencia: #835600;
+  --sin-evidencia-suave: #f7efdd;
+}
+
+@theme inline {
+  --color-papel: var(--papel);
+  --color-superficie: var(--superficie);
+  --color-tinta: var(--tinta);
+  --color-tinta-suave: var(--tinta-suave);
+  --color-divisor: var(--divisor);
+  --color-borde-control: var(--borde-control);
+  --color-sello: var(--sello);
+  --color-sello-suave: var(--sello-suave);
+  --color-cumple: var(--cumple);
+  --color-cumple-suave: var(--cumple-suave);
+  --color-falta: var(--falta);
+  --color-falta-suave: var(--falta-suave);
+  --color-sin-evidencia: var(--sin-evidencia);
+  --color-sin-evidencia-suave: var(--sin-evidencia-suave);
+
+  --font-sans: var(--font-public-sans), system-ui, sans-serif;
+  --font-documento: var(--font-source-serif), Georgia, serif;
+
+  /* Escala tipográfica modular (razón 1,25) sobre 1 rem. */
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.563rem;
+  --text-2xl: 1.953rem;
+  --text-3xl: 2.441rem;
+}
+
+html {
+  background: var(--papel);
+  color: var(--tinta);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 0;
+  line-height: 1.55;
+  text-rendering: optimizeLegibility;
+}
+
+/* Foco visible y consistente en todo el sitio (WCAG 2.4.7 y 2.4.13). */
+:focus-visible {
+  outline: 3px solid var(--sello);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+/* Cifras tabulares para montos, fechas y páginas. */
+.cifras {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

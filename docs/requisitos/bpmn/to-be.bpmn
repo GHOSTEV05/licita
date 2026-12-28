@@ -1,0 +1,951 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Licita · F1-T06 · Modelo BPMN 2.0 «to-be»: cómo una pyme de TI encuentra, evalúa y se presenta
+  a un proceso de SECOP II con Licita. Las anotaciones «Fuera del MVP» marcan lo que el MVP no cubre.
+  Descripción y trazabilidad en README.md de esta carpeta.
+-->
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="definitions_to_be"
+                  targetNamespace="urn:licita:bpmn:to-be"
+                  exporter="Licita (analista de negocio)"
+                  exporterVersion="1.0">
+
+  <bpmn:collaboration id="collaboration_to_be">
+    <bpmn:participant id="participant_entity" name="SECOP II y entidad estatal" processRef="process_entity_to_be" />
+    <bpmn:participant id="participant_sme" name="Pyme de TI (proponente)" processRef="process_sme_to_be" />
+    <bpmn:participant id="participant_licita" name="Licita" processRef="process_licita_to_be" />
+
+    <bpmn:messageFlow id="mf_metadata" name="Metadatos y lista de documentos (datos abiertos)" sourceRef="e_task_publish_draft" targetRef="l_task_fetch" />
+    <bpmn:messageFlow id="mf_profile" name="Perfil guardado" sourceRef="task_update_profile" targetRef="participant_licita" />
+    <bpmn:messageFlow id="mf_search" name="Búsqueda y filtros" sourceRef="task_search_licita" targetRef="participant_licita" />
+    <bpmn:messageFlow id="mf_alert" name="Alerta (fuera del MVP)" sourceRef="l_task_alert" targetRef="task_search_licita" />
+    <bpmn:messageFlow id="mf_download" name="Descarga del PDF en el navegador" sourceRef="task_download_pliego" targetRef="participant_entity" />
+    <bpmn:messageFlow id="mf_upload" name="PDF del pliego" sourceRef="task_upload_pliego" targetRef="l_start_pdf_received" />
+    <bpmn:messageFlow id="mf_completed" name="Resultado con citas" sourceRef="l_end_completed" targetRef="catch_analysis_completed" />
+    <bpmn:messageFlow id="mf_not_available" name="Motivo del rechazo o del fallo" sourceRef="l_end_not_available" targetRef="catch_analysis_failed" />
+    <bpmn:messageFlow id="mf_observations" name="Observaciones al proyecto de pliego" sourceRef="task_send_observations" targetRef="e_task_answer_observations" />
+    <bpmn:messageFlow id="mf_final_pliego" name="Pliego definitivo" sourceRef="e_task_publish_final" targetRef="catch_final_pliego" />
+    <bpmn:messageFlow id="mf_addendum" name="Adenda (en el MVP la analista la ve en SECOP II)" sourceRef="e_task_publish_addendum" targetRef="boundary_addendum" />
+    <bpmn:messageFlow id="mf_addendum_metadata" name="Adenda en los metadatos (fuera del MVP)" sourceRef="e_task_publish_addendum" targetRef="l_start_addendum" />
+    <bpmn:messageFlow id="mf_addendum_notice" name="Aviso de adenda con enlace (fuera del MVP)" sourceRef="l_task_notify_addendum" targetRef="boundary_addendum" />
+    <bpmn:messageFlow id="mf_offer" name="Oferta" sourceRef="task_submit_offer" targetRef="e_task_receive_offers" />
+    <bpmn:messageFlow id="mf_evaluation_report" name="Informe de evaluación" sourceRef="e_task_evaluate" targetRef="catch_evaluation_report" />
+    <bpmn:messageFlow id="mf_cure" name="Subsanación u observaciones al informe" sourceRef="task_review_report" targetRef="e_task_evaluate" />
+  </bpmn:collaboration>
+
+  <!-- ===================== Entidad estatal en SECOP II (igual que en el as-is) ===================== -->
+  <bpmn:process id="process_entity_to_be" name="Proceso de contratación (entidad)" isExecutable="false">
+    <bpmn:startEvent id="e_start" name="Necesidad de contratación aprobada" />
+    <bpmn:sendTask id="e_task_publish_draft" name="Publicar aviso, proyecto de pliego y estudios previos" />
+    <bpmn:intermediateCatchEvent id="e_timer_observations" name="Vence el plazo de observaciones">
+      <bpmn:timerEventDefinition id="e_timer_observations_def" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:task id="e_task_answer_observations" name="Responder las observaciones" />
+    <bpmn:sendTask id="e_task_publish_final" name="Expedir el acto de apertura y publicar el pliego definitivo" />
+    <bpmn:exclusiveGateway id="e_gw_addendum_merge" />
+    <bpmn:exclusiveGateway id="e_gw_addendum" name="¿Hay que modificar el pliego?" />
+    <bpmn:sendTask id="e_task_publish_addendum" name="Publicar una adenda" />
+    <bpmn:task id="e_task_receive_offers" name="Recibir ofertas en SECOP II" />
+    <bpmn:intermediateCatchEvent id="e_timer_closing" name="Cierre: vence el plazo de ofertas">
+      <bpmn:timerEventDefinition id="e_timer_closing_def" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:task id="e_task_evaluate" name="Verificar habilitantes, evaluar y publicar el informe" />
+    <bpmn:task id="e_task_award" name="Adjudicar o declarar desierto" />
+    <bpmn:endEvent id="e_end" name="Proceso adjudicado o desierto" />
+
+    <bpmn:sequenceFlow id="e_flow_start_to_draft" sourceRef="e_start" targetRef="e_task_publish_draft" />
+    <bpmn:sequenceFlow id="e_flow_draft_to_timer" sourceRef="e_task_publish_draft" targetRef="e_timer_observations" />
+    <bpmn:sequenceFlow id="e_flow_timer_to_answer" sourceRef="e_timer_observations" targetRef="e_task_answer_observations" />
+    <bpmn:sequenceFlow id="e_flow_answer_to_final" sourceRef="e_task_answer_observations" targetRef="e_task_publish_final" />
+    <bpmn:sequenceFlow id="e_flow_final_to_merge" sourceRef="e_task_publish_final" targetRef="e_gw_addendum_merge" />
+    <bpmn:sequenceFlow id="e_flow_merge_to_decision" sourceRef="e_gw_addendum_merge" targetRef="e_gw_addendum" />
+    <bpmn:sequenceFlow id="e_flow_addendum_yes" name="Sí" sourceRef="e_gw_addendum" targetRef="e_task_publish_addendum" />
+    <bpmn:sequenceFlow id="e_flow_addendum_back" sourceRef="e_task_publish_addendum" targetRef="e_gw_addendum_merge" />
+    <bpmn:sequenceFlow id="e_flow_addendum_no" name="No" sourceRef="e_gw_addendum" targetRef="e_task_receive_offers" />
+    <bpmn:sequenceFlow id="e_flow_offers_to_closing" sourceRef="e_task_receive_offers" targetRef="e_timer_closing" />
+    <bpmn:sequenceFlow id="e_flow_closing_to_evaluate" sourceRef="e_timer_closing" targetRef="e_task_evaluate" />
+    <bpmn:sequenceFlow id="e_flow_evaluate_to_award" sourceRef="e_task_evaluate" targetRef="e_task_award" />
+    <bpmn:sequenceFlow id="e_flow_award_to_end" sourceRef="e_task_award" targetRef="e_end" />
+
+    <bpmn:textAnnotation id="ann_entity_rules">
+      <bpmn:text>Plazos (dominio.md §2.2): observaciones 10 días hábiles en licitación y 5 en menor cuantía y concurso; adendas hasta 3 días hábiles antes del cierre (licitación) o hasta el día hábil anterior (menor cuantía). En mínima cuantía no hay proyecto de pliego: invitación con plazo mínimo de 1 día hábil.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="assoc_entity_rules" associationDirection="None" sourceRef="ann_entity_rules" targetRef="e_timer_observations" />
+  </bpmn:process>
+
+  <!-- ===================== Pyme de TI (con Licita) ===================== -->
+  <bpmn:process id="process_sme_to_be" name="Encontrar, evaluar y presentarse (con Licita)" isExecutable="false">
+    <bpmn:laneSet id="laneset_sme_to_be">
+      <bpmn:lane id="lane_analyst" name="Analista de licitaciones">
+        <bpmn:flowNodeRef>start_weekly_review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_update_profile</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_search_licita</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_relevant</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_no_opportunity</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_card_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_review_card</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_analyzable</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_download_pliego</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_upload_pliego</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_wait_result</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>catch_analysis_completed</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>catch_analysis_failed</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_review_result</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_undetermined</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_manual_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_manual_review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_eval_merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_observations</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_send_observations</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>catch_final_pliego</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_prepare_summary</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_prepare_offer</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>boundary_addendum</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_review_addendum</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_addendum_reviewed</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_submit_offer</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>catch_evaluation_report</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_review_report</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_offer_in_evaluation</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="lane_manager" name="Gerente">
+        <bpmn:flowNodeRef>task_decide</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>gw_go</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>end_discarded</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>task_approve_sign</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+
+    <bpmn:startEvent id="start_weekly_review" name="Revisión periódica de oportunidades">
+      <bpmn:timerEventDefinition id="start_weekly_review_def" />
+    </bpmn:startEvent>
+    <bpmn:userTask id="task_update_profile" name="Mantener al día el perfil de la empresa (RUP)" />
+    <bpmn:userTask id="task_search_licita" name="Buscar y filtrar procesos de TI en Licita" />
+    <bpmn:exclusiveGateway id="gw_relevant" name="¿Hay un proceso relevante?" />
+    <bpmn:endEvent id="end_no_opportunity" name="Sin oportunidades por ahora" />
+    <bpmn:exclusiveGateway id="gw_card_merge" />
+    <bpmn:userTask id="task_review_card" name="Revisar la ficha y la lista de documentos" />
+    <bpmn:exclusiveGateway id="gw_analyzable" name="¿La modalidad es analizable?" />
+    <bpmn:manualTask id="task_download_pliego" name="Descargar el pliego desde SECOP II en el navegador" />
+    <bpmn:sendTask id="task_upload_pliego" name="Cargar el PDF en Licita y pedir el análisis" />
+    <bpmn:eventBasedGateway id="gw_wait_result" name="Esperar el resultado" />
+    <bpmn:intermediateCatchEvent id="catch_analysis_completed" name="Análisis completado">
+      <bpmn:messageEventDefinition id="catch_analysis_completed_def" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:intermediateCatchEvent id="catch_analysis_failed" name="Carga rechazada o análisis fallido">
+      <bpmn:messageEventDefinition id="catch_analysis_failed_def" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:userTask id="task_review_result" name="Revisar habilitación, puntaje legal y «qué te falta» con sus citas" />
+    <bpmn:exclusiveGateway id="gw_undetermined" name="¿Hay veredictos «no determinable» o «requiere documento»?" />
+    <bpmn:exclusiveGateway id="gw_manual_merge" />
+    <bpmn:userTask id="task_manual_review" name="Revisar a mano en el pliego lo que Licita no resolvió" />
+    <bpmn:exclusiveGateway id="gw_eval_merge" />
+    <bpmn:exclusiveGateway id="gw_observations" name="¿Es proyecto de pliego y hay requisitos que observar?" />
+    <bpmn:sendTask id="task_send_observations" name="Redactar y enviar observaciones en SECOP II" />
+    <bpmn:intermediateCatchEvent id="catch_final_pliego" name="Pliego definitivo publicado">
+      <bpmn:messageEventDefinition id="catch_final_pliego_def" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:userTask id="task_prepare_summary" name="Preparar el resumen para la gerente con las citas" />
+    <bpmn:userTask id="task_decide" name="Revisar el resumen y decidir si se presenta" />
+    <bpmn:exclusiveGateway id="gw_go" name="¿Se presenta?" />
+    <bpmn:endEvent id="end_discarded" name="Proceso descartado" />
+    <bpmn:userTask id="task_prepare_offer" name="Preparar la oferta: documentos, formatos, garantía y precio" />
+    <bpmn:boundaryEvent id="boundary_addendum" name="Adenda publicada" cancelActivity="false" attachedToRef="task_prepare_offer">
+      <bpmn:messageEventDefinition id="boundary_addendum_def" />
+    </bpmn:boundaryEvent>
+    <bpmn:userTask id="task_review_addendum" name="Descargar la adenda, cargarla en Licita y revisar el nuevo resultado" />
+    <bpmn:endEvent id="end_addendum_reviewed" name="Adenda revisada" />
+    <bpmn:userTask id="task_approve_sign" name="Aprobar el precio y firmar la oferta" />
+    <bpmn:sendTask id="task_submit_offer" name="Cargar la oferta en SECOP II antes del cierre" />
+    <bpmn:intermediateCatchEvent id="catch_evaluation_report" name="Informe de evaluación publicado">
+      <bpmn:messageEventDefinition id="catch_evaluation_report_def" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:userTask id="task_review_report" name="Revisar el informe y subsanar si se permite" />
+    <bpmn:endEvent id="end_offer_in_evaluation" name="Oferta en evaluación" />
+
+    <bpmn:sequenceFlow id="flow_start_to_profile" sourceRef="start_weekly_review" targetRef="task_update_profile" />
+    <bpmn:sequenceFlow id="flow_profile_to_search" sourceRef="task_update_profile" targetRef="task_search_licita" />
+    <bpmn:sequenceFlow id="flow_search_to_relevant" sourceRef="task_search_licita" targetRef="gw_relevant" />
+    <bpmn:sequenceFlow id="flow_relevant_no" name="No" sourceRef="gw_relevant" targetRef="end_no_opportunity" />
+    <bpmn:sequenceFlow id="flow_relevant_yes" name="Sí" sourceRef="gw_relevant" targetRef="gw_card_merge" />
+    <bpmn:sequenceFlow id="flow_card_merge_to_card" sourceRef="gw_card_merge" targetRef="task_review_card" />
+    <bpmn:sequenceFlow id="flow_card_to_analyzable" sourceRef="task_review_card" targetRef="gw_analyzable" />
+    <bpmn:sequenceFlow id="flow_analyzable_yes" name="Sí" sourceRef="gw_analyzable" targetRef="task_download_pliego" />
+    <bpmn:sequenceFlow id="flow_analyzable_no" name="No (subasta, directa, otras)" sourceRef="gw_analyzable" targetRef="gw_manual_merge" />
+    <bpmn:sequenceFlow id="flow_download_to_upload" sourceRef="task_download_pliego" targetRef="task_upload_pliego" />
+    <bpmn:sequenceFlow id="flow_upload_to_wait" sourceRef="task_upload_pliego" targetRef="gw_wait_result" />
+    <bpmn:sequenceFlow id="flow_wait_to_completed" sourceRef="gw_wait_result" targetRef="catch_analysis_completed" />
+    <bpmn:sequenceFlow id="flow_wait_to_failed" sourceRef="gw_wait_result" targetRef="catch_analysis_failed" />
+    <bpmn:sequenceFlow id="flow_completed_to_review" sourceRef="catch_analysis_completed" targetRef="task_review_result" />
+    <bpmn:sequenceFlow id="flow_review_to_undetermined" sourceRef="task_review_result" targetRef="gw_undetermined" />
+    <bpmn:sequenceFlow id="flow_undetermined_yes" name="Sí" sourceRef="gw_undetermined" targetRef="gw_manual_merge" />
+    <bpmn:sequenceFlow id="flow_undetermined_no" name="No" sourceRef="gw_undetermined" targetRef="gw_eval_merge" />
+    <bpmn:sequenceFlow id="flow_failed_to_manual_merge" sourceRef="catch_analysis_failed" targetRef="gw_manual_merge" />
+    <bpmn:sequenceFlow id="flow_manual_merge_to_manual" sourceRef="gw_manual_merge" targetRef="task_manual_review" />
+    <bpmn:sequenceFlow id="flow_manual_to_eval_merge" sourceRef="task_manual_review" targetRef="gw_eval_merge" />
+    <bpmn:sequenceFlow id="flow_eval_merge_to_observations" sourceRef="gw_eval_merge" targetRef="gw_observations" />
+    <bpmn:sequenceFlow id="flow_observations_yes" name="Sí" sourceRef="gw_observations" targetRef="task_send_observations" />
+    <bpmn:sequenceFlow id="flow_send_to_wait_final" sourceRef="task_send_observations" targetRef="catch_final_pliego" />
+    <bpmn:sequenceFlow id="flow_final_to_card_merge" sourceRef="catch_final_pliego" targetRef="gw_card_merge" />
+    <bpmn:sequenceFlow id="flow_observations_no" name="No" sourceRef="gw_observations" targetRef="task_prepare_summary" />
+    <bpmn:sequenceFlow id="flow_summary_to_decide" sourceRef="task_prepare_summary" targetRef="task_decide" />
+    <bpmn:sequenceFlow id="flow_decide_to_go" sourceRef="task_decide" targetRef="gw_go" />
+    <bpmn:sequenceFlow id="flow_go_no" name="No" sourceRef="gw_go" targetRef="end_discarded" />
+    <bpmn:sequenceFlow id="flow_go_yes" name="Sí" sourceRef="gw_go" targetRef="task_prepare_offer" />
+    <bpmn:sequenceFlow id="flow_addendum_to_review" sourceRef="boundary_addendum" targetRef="task_review_addendum" />
+    <bpmn:sequenceFlow id="flow_review_addendum_to_end" sourceRef="task_review_addendum" targetRef="end_addendum_reviewed" />
+    <bpmn:sequenceFlow id="flow_offer_to_approve" sourceRef="task_prepare_offer" targetRef="task_approve_sign" />
+    <bpmn:sequenceFlow id="flow_approve_to_submit" sourceRef="task_approve_sign" targetRef="task_submit_offer" />
+    <bpmn:sequenceFlow id="flow_submit_to_report" sourceRef="task_submit_offer" targetRef="catch_evaluation_report" />
+    <bpmn:sequenceFlow id="flow_report_to_review" sourceRef="catch_evaluation_report" targetRef="task_review_report" />
+    <bpmn:sequenceFlow id="flow_review_to_end" sourceRef="task_review_report" targetRef="end_offer_in_evaluation" />
+
+    <bpmn:textAnnotation id="ann_manual_upload">
+      <bpmn:text>Carga manual asistida: SECOP II bloquea la descarga automática (ADR-0029). Licita solo enlaza al documento (RF-017 a RF-021, RF-051).</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="assoc_manual_upload" associationDirection="None" sourceRef="ann_manual_upload" targetRef="task_download_pliego" />
+    <bpmn:textAnnotation id="ann_human_decision">
+      <bpmn:text>La decisión es siempre humana: Licita estima y cita, pero no decide ni es asesoría jurídica (RNF-040). En el MVP el resumen se arma fuera de Licita (hueco H-05).</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="assoc_human_decision" associationDirection="None" sourceRef="ann_human_decision" targetRef="task_decide" />
+  </bpmn:process>
+
+  <!-- ===================== Licita ===================== -->
+  <bpmn:process id="process_licita_to_be" name="Licita: ingesta, análisis y avisos" isExecutable="false">
+    <!-- Ingesta -->
+    <bpmn:startEvent id="l_start_ingest" name="El operador ejecuta la ingesta" />
+    <bpmn:serviceTask id="l_task_fetch" name="Consultar los datos abiertos de SECOP II (API SODA)" />
+    <bpmn:serviceTask id="l_task_normalize" name="Filtrar TI, normalizar y marcar modalidad y régimen" />
+    <bpmn:sendTask id="l_task_alert" name="Enviar alerta de procesos compatibles" />
+    <bpmn:endEvent id="l_end_ingest" name="Procesos disponibles para la búsqueda" />
+
+    <!-- Análisis del pliego -->
+    <bpmn:startEvent id="l_start_pdf_received" name="PDF del pliego recibido">
+      <bpmn:messageEventDefinition id="l_start_pdf_received_def" />
+    </bpmn:startEvent>
+    <bpmn:serviceTask id="l_task_validate" name="Validar el PDF, calcular la huella y extraer el texto por página" />
+    <bpmn:exclusiveGateway id="l_gw_valid" name="¿PDF válido y con texto?" />
+    <bpmn:exclusiveGateway id="l_gw_cache" name="¿Hay un análisis en caché?" />
+    <bpmn:exclusiveGateway id="l_gw_limit" name="¿Dentro de los límites de uso?" />
+    <bpmn:serviceTask id="l_task_extract" name="Extraer requisitos, factores y cronograma con el LLM" />
+    <bpmn:boundaryEvent id="l_boundary_llm_error" name="Salida inválida o tiempo agotado" attachedToRef="l_task_extract">
+      <bpmn:errorEventDefinition id="l_boundary_llm_error_def" errorRef="error_llm_output" />
+    </bpmn:boundaryEvent>
+    <bpmn:serviceTask id="l_task_verify" name="Validar el esquema y verificar cada cita" />
+    <bpmn:exclusiveGateway id="l_gw_cache_merge" />
+    <bpmn:businessRuleTask id="l_task_compute" name="Calcular habilitación, puntaje legal y «qué te falta» con reglas" />
+    <bpmn:endEvent id="l_end_completed" name="Análisis completado">
+      <bpmn:messageEventDefinition id="l_end_completed_def" />
+    </bpmn:endEvent>
+    <bpmn:exclusiveGateway id="l_gw_failure_merge" />
+    <bpmn:endEvent id="l_end_not_available" name="Carga rechazada o análisis fallido">
+      <bpmn:messageEventDefinition id="l_end_not_available_def" />
+    </bpmn:endEvent>
+
+    <!-- Aviso de adendas (fuera del MVP) -->
+    <bpmn:startEvent id="l_start_addendum" name="Adenda detectada en los metadatos">
+      <bpmn:messageEventDefinition id="l_start_addendum_def" />
+    </bpmn:startEvent>
+    <bpmn:sendTask id="l_task_notify_addendum" name="Avisar a la empresa con el enlace a SECOP II" />
+    <bpmn:endEvent id="l_end_addendum" name="Aviso enviado" />
+
+    <bpmn:sequenceFlow id="l_flow_start_to_fetch" sourceRef="l_start_ingest" targetRef="l_task_fetch" />
+    <bpmn:sequenceFlow id="l_flow_fetch_to_normalize" sourceRef="l_task_fetch" targetRef="l_task_normalize" />
+    <bpmn:sequenceFlow id="l_flow_normalize_to_alert" sourceRef="l_task_normalize" targetRef="l_task_alert" />
+    <bpmn:sequenceFlow id="l_flow_alert_to_end" sourceRef="l_task_alert" targetRef="l_end_ingest" />
+    <bpmn:sequenceFlow id="l_flow_pdf_to_validate" sourceRef="l_start_pdf_received" targetRef="l_task_validate" />
+    <bpmn:sequenceFlow id="l_flow_validate_to_valid" sourceRef="l_task_validate" targetRef="l_gw_valid" />
+    <bpmn:sequenceFlow id="l_flow_valid_yes" name="Sí" sourceRef="l_gw_valid" targetRef="l_gw_cache" />
+    <bpmn:sequenceFlow id="l_flow_valid_no" name="No" sourceRef="l_gw_valid" targetRef="l_gw_failure_merge" />
+    <bpmn:sequenceFlow id="l_flow_cache_yes" name="Sí" sourceRef="l_gw_cache" targetRef="l_gw_cache_merge" />
+    <bpmn:sequenceFlow id="l_flow_cache_no" name="No" sourceRef="l_gw_cache" targetRef="l_gw_limit" />
+    <bpmn:sequenceFlow id="l_flow_limit_no" name="No" sourceRef="l_gw_limit" targetRef="l_gw_failure_merge" />
+    <bpmn:sequenceFlow id="l_flow_limit_yes" name="Sí" sourceRef="l_gw_limit" targetRef="l_task_extract" />
+    <bpmn:sequenceFlow id="l_flow_llm_error" sourceRef="l_boundary_llm_error" targetRef="l_gw_failure_merge" />
+    <bpmn:sequenceFlow id="l_flow_extract_to_verify" sourceRef="l_task_extract" targetRef="l_task_verify" />
+    <bpmn:sequenceFlow id="l_flow_verify_to_cache_merge" sourceRef="l_task_verify" targetRef="l_gw_cache_merge" />
+    <bpmn:sequenceFlow id="l_flow_cache_merge_to_compute" sourceRef="l_gw_cache_merge" targetRef="l_task_compute" />
+    <bpmn:sequenceFlow id="l_flow_compute_to_end" sourceRef="l_task_compute" targetRef="l_end_completed" />
+    <bpmn:sequenceFlow id="l_flow_failure_to_end" sourceRef="l_gw_failure_merge" targetRef="l_end_not_available" />
+    <bpmn:sequenceFlow id="l_flow_addendum_to_notify" sourceRef="l_start_addendum" targetRef="l_task_notify_addendum" />
+    <bpmn:sequenceFlow id="l_flow_notify_to_end" sourceRef="l_task_notify_addendum" targetRef="l_end_addendum" />
+
+    <bpmn:textAnnotation id="ann_out_of_mvp_alerts">
+      <bpmn:text>Fuera del MVP: alertas (F5-T10, F6-T05) e ingesta programada (F4-T06). En el MVP el operador ejecuta la ingesta bajo demanda (RF-001).</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="assoc_out_of_mvp_alerts" associationDirection="None" sourceRef="ann_out_of_mvp_alerts" targetRef="l_task_alert" />
+    <bpmn:textAnnotation id="ann_async">
+      <bpmn:text>Análisis asíncrono con estado visible (RF-022). Un reintento si la salida no cumple el esquema (RF-028). Una cita no verificada deja su requisito en «no determinable» (RF-027, RF-041).</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="assoc_async" associationDirection="None" sourceRef="ann_async" targetRef="l_task_verify" />
+    <bpmn:textAnnotation id="ann_out_of_mvp_addendum">
+      <bpmn:text>Fuera del MVP: detección de adendas en los metadatos y aviso (F4-T06, ADR-0029). En el MVP la analista se entera en SECOP II y vuelve a cargar el PDF.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="assoc_out_of_mvp_addendum" associationDirection="None" sourceRef="ann_out_of_mvp_addendum" targetRef="l_task_notify_addendum" />
+  </bpmn:process>
+
+  <bpmn:error id="error_llm_output" name="Salida inválida o tiempo agotado" errorCode="LLM_OUTPUT_INVALID" />
+
+  <!-- ===================== Diagrama ===================== -->
+  <bpmndi:BPMNDiagram id="diagram_to_be" name="To-be: pyme de TI con Licita">
+    <bpmndi:BPMNPlane id="plane_to_be" bpmnElement="collaboration_to_be">
+
+      <!-- Pool de la entidad -->
+      <bpmndi:BPMNShape id="participant_entity_di" bpmnElement="participant_entity" isHorizontal="true">
+        <dc:Bounds x="160" y="80" width="3000" height="300" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_start_di" bpmnElement="e_start">
+        <dc:Bounds x="230" y="182" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_task_publish_draft_di" bpmnElement="e_task_publish_draft">
+        <dc:Bounds x="310" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_timer_observations_di" bpmnElement="e_timer_observations">
+        <dc:Bounds x="650" y="182" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_task_answer_observations_di" bpmnElement="e_task_answer_observations">
+        <dc:Bounds x="1835" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_task_publish_final_di" bpmnElement="e_task_publish_final">
+        <dc:Bounds x="1985" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_gw_addendum_merge_di" bpmnElement="e_gw_addendum_merge" isMarkerVisible="true">
+        <dc:Bounds x="2110" y="175" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_gw_addendum_di" bpmnElement="e_gw_addendum" isMarkerVisible="true">
+        <dc:Bounds x="2210" y="175" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_task_publish_addendum_di" bpmnElement="e_task_publish_addendum">
+        <dc:Bounds x="2185" y="270" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_task_receive_offers_di" bpmnElement="e_task_receive_offers">
+        <dc:Bounds x="2570" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_timer_closing_di" bpmnElement="e_timer_closing">
+        <dc:Bounds x="2712" y="182" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_task_evaluate_di" bpmnElement="e_task_evaluate">
+        <dc:Bounds x="2790" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_task_award_di" bpmnElement="e_task_award">
+        <dc:Bounds x="2940" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="e_end_di" bpmnElement="e_end">
+        <dc:Bounds x="3090" y="182" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ann_entity_rules_di" bpmnElement="ann_entity_rules">
+        <dc:Bounds x="700" y="260" width="360" height="100" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="e_flow_start_to_draft_di" bpmnElement="e_flow_start_to_draft">
+        <di:waypoint x="266" y="200" />
+        <di:waypoint x="310" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_draft_to_timer_di" bpmnElement="e_flow_draft_to_timer">
+        <di:waypoint x="410" y="200" />
+        <di:waypoint x="650" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_timer_to_answer_di" bpmnElement="e_flow_timer_to_answer">
+        <di:waypoint x="686" y="200" />
+        <di:waypoint x="1835" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_answer_to_final_di" bpmnElement="e_flow_answer_to_final">
+        <di:waypoint x="1935" y="200" />
+        <di:waypoint x="1985" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_final_to_merge_di" bpmnElement="e_flow_final_to_merge">
+        <di:waypoint x="2085" y="200" />
+        <di:waypoint x="2110" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_merge_to_decision_di" bpmnElement="e_flow_merge_to_decision">
+        <di:waypoint x="2160" y="200" />
+        <di:waypoint x="2210" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_addendum_yes_di" bpmnElement="e_flow_addendum_yes">
+        <di:waypoint x="2235" y="225" />
+        <di:waypoint x="2235" y="270" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_addendum_back_di" bpmnElement="e_flow_addendum_back">
+        <di:waypoint x="2185" y="310" />
+        <di:waypoint x="2135" y="310" />
+        <di:waypoint x="2135" y="225" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_addendum_no_di" bpmnElement="e_flow_addendum_no">
+        <di:waypoint x="2260" y="200" />
+        <di:waypoint x="2570" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_offers_to_closing_di" bpmnElement="e_flow_offers_to_closing">
+        <di:waypoint x="2670" y="200" />
+        <di:waypoint x="2712" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_closing_to_evaluate_di" bpmnElement="e_flow_closing_to_evaluate">
+        <di:waypoint x="2748" y="200" />
+        <di:waypoint x="2790" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_evaluate_to_award_di" bpmnElement="e_flow_evaluate_to_award">
+        <di:waypoint x="2890" y="200" />
+        <di:waypoint x="2940" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="e_flow_award_to_end_di" bpmnElement="e_flow_award_to_end">
+        <di:waypoint x="3040" y="200" />
+        <di:waypoint x="3090" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="assoc_entity_rules_di" bpmnElement="assoc_entity_rules">
+        <di:waypoint x="760" y="260" />
+        <di:waypoint x="677" y="216" />
+      </bpmndi:BPMNEdge>
+
+      <!-- Pool de la pyme -->
+      <bpmndi:BPMNShape id="participant_sme_di" bpmnElement="participant_sme" isHorizontal="true">
+        <dc:Bounds x="160" y="440" width="3000" height="540" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_analyst_di" bpmnElement="lane_analyst" isHorizontal="true">
+        <dc:Bounds x="190" y="440" width="2970" height="360" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="lane_manager_di" bpmnElement="lane_manager" isHorizontal="true">
+        <dc:Bounds x="190" y="800" width="2970" height="180" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="start_weekly_review_di" bpmnElement="start_weekly_review">
+        <dc:Bounds x="230" y="602" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_update_profile_di" bpmnElement="task_update_profile">
+        <dc:Bounds x="310" y="580" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_search_licita_di" bpmnElement="task_search_licita">
+        <dc:Bounds x="460" y="580" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_relevant_di" bpmnElement="gw_relevant" isMarkerVisible="true">
+        <dc:Bounds x="610" y="595" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_no_opportunity_di" bpmnElement="end_no_opportunity">
+        <dc:Bounds x="617" y="712" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_card_merge_di" bpmnElement="gw_card_merge" isMarkerVisible="true">
+        <dc:Bounds x="700" y="595" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_review_card_di" bpmnElement="task_review_card">
+        <dc:Bounds x="790" y="580" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_analyzable_di" bpmnElement="gw_analyzable" isMarkerVisible="true">
+        <dc:Bounds x="940" y="595" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_download_pliego_di" bpmnElement="task_download_pliego">
+        <dc:Bounds x="1030" y="580" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_upload_pliego_di" bpmnElement="task_upload_pliego">
+        <dc:Bounds x="1180" y="580" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_wait_result_di" bpmnElement="gw_wait_result">
+        <dc:Bounds x="1330" y="595" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="catch_analysis_completed_di" bpmnElement="catch_analysis_completed">
+        <dc:Bounds x="1422" y="602" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="catch_analysis_failed_di" bpmnElement="catch_analysis_failed">
+        <dc:Bounds x="1337" y="712" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_review_result_di" bpmnElement="task_review_result">
+        <dc:Bounds x="1500" y="580" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_undetermined_di" bpmnElement="gw_undetermined" isMarkerVisible="true">
+        <dc:Bounds x="1650" y="595" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_manual_merge_di" bpmnElement="gw_manual_merge" isMarkerVisible="true">
+        <dc:Bounds x="1650" y="705" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_manual_review_di" bpmnElement="task_manual_review">
+        <dc:Bounds x="1740" y="690" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_eval_merge_di" bpmnElement="gw_eval_merge" isMarkerVisible="true">
+        <dc:Bounds x="1765" y="595" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_observations_di" bpmnElement="gw_observations" isMarkerVisible="true">
+        <dc:Bounds x="1860" y="595" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_send_observations_di" bpmnElement="task_send_observations">
+        <dc:Bounds x="1835" y="460" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="catch_final_pliego_di" bpmnElement="catch_final_pliego">
+        <dc:Bounds x="1747" y="482" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_prepare_summary_di" bpmnElement="task_prepare_summary">
+        <dc:Bounds x="1960" y="580" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_decide_di" bpmnElement="task_decide">
+        <dc:Bounds x="2110" y="850" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="gw_go_di" bpmnElement="gw_go" isMarkerVisible="true">
+        <dc:Bounds x="2260" y="865" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_discarded_di" bpmnElement="end_discarded">
+        <dc:Bounds x="2320" y="932" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_prepare_offer_di" bpmnElement="task_prepare_offer">
+        <dc:Bounds x="2235" y="580" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="boundary_addendum_di" bpmnElement="boundary_addendum">
+        <dc:Bounds x="2292" y="562" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_review_addendum_di" bpmnElement="task_review_addendum">
+        <dc:Bounds x="2350" y="460" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_addendum_reviewed_di" bpmnElement="end_addendum_reviewed">
+        <dc:Bounds x="2480" y="482" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_approve_sign_di" bpmnElement="task_approve_sign">
+        <dc:Bounds x="2420" y="850" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_submit_offer_di" bpmnElement="task_submit_offer">
+        <dc:Bounds x="2570" y="580" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="catch_evaluation_report_di" bpmnElement="catch_evaluation_report">
+        <dc:Bounds x="2712" y="602" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="task_review_report_di" bpmnElement="task_review_report">
+        <dc:Bounds x="2790" y="580" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="end_offer_in_evaluation_di" bpmnElement="end_offer_in_evaluation">
+        <dc:Bounds x="2940" y="602" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ann_manual_upload_di" bpmnElement="ann_manual_upload">
+        <dc:Bounds x="960" y="830" width="240" height="90" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ann_human_decision_di" bpmnElement="ann_human_decision">
+        <dc:Bounds x="1700" y="830" width="320" height="90" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="flow_start_to_profile_di" bpmnElement="flow_start_to_profile">
+        <di:waypoint x="266" y="620" />
+        <di:waypoint x="310" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_profile_to_search_di" bpmnElement="flow_profile_to_search">
+        <di:waypoint x="410" y="620" />
+        <di:waypoint x="460" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_search_to_relevant_di" bpmnElement="flow_search_to_relevant">
+        <di:waypoint x="560" y="620" />
+        <di:waypoint x="610" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_relevant_no_di" bpmnElement="flow_relevant_no">
+        <di:waypoint x="635" y="645" />
+        <di:waypoint x="635" y="712" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_relevant_yes_di" bpmnElement="flow_relevant_yes">
+        <di:waypoint x="660" y="620" />
+        <di:waypoint x="700" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_card_merge_to_card_di" bpmnElement="flow_card_merge_to_card">
+        <di:waypoint x="750" y="620" />
+        <di:waypoint x="790" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_card_to_analyzable_di" bpmnElement="flow_card_to_analyzable">
+        <di:waypoint x="890" y="620" />
+        <di:waypoint x="940" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_analyzable_yes_di" bpmnElement="flow_analyzable_yes">
+        <di:waypoint x="990" y="620" />
+        <di:waypoint x="1030" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_analyzable_no_di" bpmnElement="flow_analyzable_no">
+        <di:waypoint x="965" y="645" />
+        <di:waypoint x="965" y="775" />
+        <di:waypoint x="1675" y="775" />
+        <di:waypoint x="1675" y="755" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_download_to_upload_di" bpmnElement="flow_download_to_upload">
+        <di:waypoint x="1130" y="620" />
+        <di:waypoint x="1180" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_upload_to_wait_di" bpmnElement="flow_upload_to_wait">
+        <di:waypoint x="1280" y="620" />
+        <di:waypoint x="1330" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_wait_to_completed_di" bpmnElement="flow_wait_to_completed">
+        <di:waypoint x="1380" y="620" />
+        <di:waypoint x="1422" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_wait_to_failed_di" bpmnElement="flow_wait_to_failed">
+        <di:waypoint x="1355" y="645" />
+        <di:waypoint x="1355" y="712" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_completed_to_review_di" bpmnElement="flow_completed_to_review">
+        <di:waypoint x="1458" y="620" />
+        <di:waypoint x="1500" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_review_to_undetermined_di" bpmnElement="flow_review_to_undetermined">
+        <di:waypoint x="1600" y="620" />
+        <di:waypoint x="1650" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_undetermined_yes_di" bpmnElement="flow_undetermined_yes">
+        <di:waypoint x="1675" y="645" />
+        <di:waypoint x="1675" y="705" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_undetermined_no_di" bpmnElement="flow_undetermined_no">
+        <di:waypoint x="1700" y="620" />
+        <di:waypoint x="1765" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_failed_to_manual_merge_di" bpmnElement="flow_failed_to_manual_merge">
+        <di:waypoint x="1373" y="730" />
+        <di:waypoint x="1650" y="730" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_manual_merge_to_manual_di" bpmnElement="flow_manual_merge_to_manual">
+        <di:waypoint x="1700" y="730" />
+        <di:waypoint x="1740" y="730" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_manual_to_eval_merge_di" bpmnElement="flow_manual_to_eval_merge">
+        <di:waypoint x="1790" y="690" />
+        <di:waypoint x="1790" y="645" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_eval_merge_to_observations_di" bpmnElement="flow_eval_merge_to_observations">
+        <di:waypoint x="1815" y="620" />
+        <di:waypoint x="1860" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_observations_yes_di" bpmnElement="flow_observations_yes">
+        <di:waypoint x="1885" y="595" />
+        <di:waypoint x="1885" y="540" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_send_to_wait_final_di" bpmnElement="flow_send_to_wait_final">
+        <di:waypoint x="1835" y="500" />
+        <di:waypoint x="1783" y="500" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_final_to_card_merge_di" bpmnElement="flow_final_to_card_merge">
+        <di:waypoint x="1747" y="500" />
+        <di:waypoint x="725" y="500" />
+        <di:waypoint x="725" y="595" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_observations_no_di" bpmnElement="flow_observations_no">
+        <di:waypoint x="1910" y="620" />
+        <di:waypoint x="1960" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_summary_to_decide_di" bpmnElement="flow_summary_to_decide">
+        <di:waypoint x="2060" y="620" />
+        <di:waypoint x="2085" y="620" />
+        <di:waypoint x="2085" y="890" />
+        <di:waypoint x="2110" y="890" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_decide_to_go_di" bpmnElement="flow_decide_to_go">
+        <di:waypoint x="2210" y="890" />
+        <di:waypoint x="2260" y="890" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_go_no_di" bpmnElement="flow_go_no">
+        <di:waypoint x="2285" y="915" />
+        <di:waypoint x="2285" y="950" />
+        <di:waypoint x="2320" y="950" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_go_yes_di" bpmnElement="flow_go_yes">
+        <di:waypoint x="2285" y="865" />
+        <di:waypoint x="2285" y="660" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_addendum_to_review_di" bpmnElement="flow_addendum_to_review">
+        <di:waypoint x="2310" y="562" />
+        <di:waypoint x="2310" y="500" />
+        <di:waypoint x="2350" y="500" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_review_addendum_to_end_di" bpmnElement="flow_review_addendum_to_end">
+        <di:waypoint x="2450" y="500" />
+        <di:waypoint x="2480" y="500" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_offer_to_approve_di" bpmnElement="flow_offer_to_approve">
+        <di:waypoint x="2335" y="620" />
+        <di:waypoint x="2390" y="620" />
+        <di:waypoint x="2390" y="890" />
+        <di:waypoint x="2420" y="890" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_approve_to_submit_di" bpmnElement="flow_approve_to_submit">
+        <di:waypoint x="2520" y="890" />
+        <di:waypoint x="2545" y="890" />
+        <di:waypoint x="2545" y="620" />
+        <di:waypoint x="2570" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_submit_to_report_di" bpmnElement="flow_submit_to_report">
+        <di:waypoint x="2670" y="620" />
+        <di:waypoint x="2712" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_report_to_review_di" bpmnElement="flow_report_to_review">
+        <di:waypoint x="2748" y="620" />
+        <di:waypoint x="2790" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow_review_to_end_di" bpmnElement="flow_review_to_end">
+        <di:waypoint x="2890" y="620" />
+        <di:waypoint x="2940" y="620" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="assoc_manual_upload_di" bpmnElement="assoc_manual_upload">
+        <di:waypoint x="1080" y="830" />
+        <di:waypoint x="1080" y="660" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="assoc_human_decision_di" bpmnElement="assoc_human_decision">
+        <di:waypoint x="2020" y="870" />
+        <di:waypoint x="2110" y="885" />
+      </bpmndi:BPMNEdge>
+
+      <!-- Pool de Licita -->
+      <bpmndi:BPMNShape id="participant_licita_di" bpmnElement="participant_licita" isHorizontal="true">
+        <dc:Bounds x="160" y="1040" width="3000" height="360" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_start_ingest_di" bpmnElement="l_start_ingest">
+        <dc:Bounds x="230" y="1092" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_task_fetch_di" bpmnElement="l_task_fetch">
+        <dc:Bounds x="310" y="1070" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_task_normalize_di" bpmnElement="l_task_normalize">
+        <dc:Bounds x="460" y="1070" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_task_alert_di" bpmnElement="l_task_alert">
+        <dc:Bounds x="610" y="1070" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_end_ingest_di" bpmnElement="l_end_ingest">
+        <dc:Bounds x="760" y="1092" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_start_pdf_received_di" bpmnElement="l_start_pdf_received">
+        <dc:Bounds x="1212" y="1212" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_task_validate_di" bpmnElement="l_task_validate">
+        <dc:Bounds x="1290" y="1190" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_gw_valid_di" bpmnElement="l_gw_valid" isMarkerVisible="true">
+        <dc:Bounds x="1440" y="1205" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_gw_cache_di" bpmnElement="l_gw_cache" isMarkerVisible="true">
+        <dc:Bounds x="1530" y="1205" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_gw_limit_di" bpmnElement="l_gw_limit" isMarkerVisible="true">
+        <dc:Bounds x="1620" y="1205" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_task_extract_di" bpmnElement="l_task_extract">
+        <dc:Bounds x="1710" y="1190" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_boundary_llm_error_di" bpmnElement="l_boundary_llm_error">
+        <dc:Bounds x="1742" y="1252" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_task_verify_di" bpmnElement="l_task_verify">
+        <dc:Bounds x="1860" y="1190" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_gw_cache_merge_di" bpmnElement="l_gw_cache_merge" isMarkerVisible="true">
+        <dc:Bounds x="2000" y="1205" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_task_compute_di" bpmnElement="l_task_compute">
+        <dc:Bounds x="2090" y="1190" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_end_completed_di" bpmnElement="l_end_completed">
+        <dc:Bounds x="2232" y="1212" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_gw_failure_merge_di" bpmnElement="l_gw_failure_merge" isMarkerVisible="true">
+        <dc:Bounds x="2000" y="1325" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_end_not_available_di" bpmnElement="l_end_not_available">
+        <dc:Bounds x="2092" y="1332" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_start_addendum_di" bpmnElement="l_start_addendum">
+        <dc:Bounds x="2600" y="1092" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_task_notify_addendum_di" bpmnElement="l_task_notify_addendum">
+        <dc:Bounds x="2680" y="1070" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="l_end_addendum_di" bpmnElement="l_end_addendum">
+        <dc:Bounds x="2830" y="1092" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ann_out_of_mvp_alerts_di" bpmnElement="ann_out_of_mvp_alerts">
+        <dc:Bounds x="560" y="1170" width="330" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ann_async_di" bpmnElement="ann_async">
+        <dc:Bounds x="1460" y="1055" width="420" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ann_out_of_mvp_addendum_di" bpmnElement="ann_out_of_mvp_addendum">
+        <dc:Bounds x="2760" y="1170" width="360" height="80" />
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="l_flow_start_to_fetch_di" bpmnElement="l_flow_start_to_fetch">
+        <di:waypoint x="266" y="1110" />
+        <di:waypoint x="310" y="1110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="l_flow_fetch_to_normalize_di" bpmnElement="l_flow_fetch_to_normalize">
+        <di:waypoint x="410" y="1110" />
+        <di:waypoint x="460" y="1110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="l_flow_normalize_to_alert_di" bpmnElement="l_flow_normalize_to_alert">
+        <di:waypoint x="560" y="1110" />
+        <di:waypoint x="610" y="1110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="l_flow_alert_to_end_di" bpmnElement="l_flow_alert_to_end">
+        <di:waypoint x="710" y="1110" />
+        <di:waypoint x="760" y="1110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="l_flow_pdf_to_validate_di" bpmnElement="l_flow_pdf_to_validate">
+        <di:waypoint x="1248" y="1230" />
+        <di:waypoint x="1290" y="1230" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="l_flow_validate_to_valid_di" bpmnElement="l_flow_validate_to_valid">
+        <di:waypoint x="1390" y="1230" />
+        <di:waypoint x="1440" y="1230" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="l_flow_valid_yes_di" bpmnElement="l_flow_valid_yes">
+        <di:waypoint x="1490" y="1230" />
+        <di:waypoint x="1530" y="1230" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="l_flow_valid_no_di" bpmnElement="l_flow_valid_no">
+        <di:waypoint x="1465" y="1255" />
+        <di:waypoint x="1465" y="1385" />
+        <di:waypoint x="2025" y="1385" />
+        <di:waypoint x="2025" y="1375" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="l_flow_cache_yes_di" bpmnElement="l_flow_cache_yes">
+        <di:waypoint x="1555" y="1205" />
+        <di:waypoint x="1555" y="1165" />
+        <di:waypoint x="2025" y="1165" />
+        <di:waypoint x="2025" y="1205" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="l_flow_cache_no_di" bpmnElement="l_flow_cache_no">
+        <di:waypoint x="1580" y="1230" />
+        <di:waypoint x="1620" y="1230" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="l_flow_limit_no_di" bpmnElement="l_flow_limit_no">
+        <di:waypoint x="1645" y="1255" />
+        <di:waypoint x="1645" y="1350" />
+        <di:waypoint x="2000" y="1350" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="l_flow_limit_yes_di" bpmnElement="l_flow_limit_yes">
+        <di:waypoint x="1670" y="1230" />
+        <di:waypoint x="1710" y="1230" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="l_flow_llm_error_di" bpmnElement="l_flow_llm_error">
+        <di:waypoint x="1760" y="1288" />
+        <di:waypoint x="1760" y="1310" />
+        <di:waypoint x="2025" y="1310" />
+        <di:waypoint x="2025" y="1325" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="l_flow_extract_to_verify_di" bpmnElement="l_flow_extract_to_verify">
+        <di:waypoint x="1810" y="1230" />
+        <di:waypoint x="1860" y="1230" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="l_flow_verify_to_cache_merge_di" bpmnElement="l_flow_verify_to_cache_merge">
+        <di:waypoint x="1960" y="1230" />
+        <di:waypoint x="2000" y="1230" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="l_flow_cache_merge_to_compute_di" bpmnElement="l_flow_cache_merge_to_compute">
+        <di:waypoint x="2050" y="1230" />
+        <di:waypoint x="2090" y="1230" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="l_flow_compute_to_end_di" bpmnElement="l_flow_compute_to_end">
+        <di:waypoint x="2190" y="1230" />
+        <di:waypoint x="2232" y="1230" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="l_flow_failure_to_end_di" bpmnElement="l_flow_failure_to_end">
+        <di:waypoint x="2050" y="1350" />
+        <di:waypoint x="2092" y="1350" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="l_flow_addendum_to_notify_di" bpmnElement="l_flow_addendum_to_notify">
+        <di:waypoint x="2636" y="1110" />
+        <di:waypoint x="2680" y="1110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="l_flow_notify_to_end_di" bpmnElement="l_flow_notify_to_end">
+        <di:waypoint x="2780" y="1110" />
+        <di:waypoint x="2830" y="1110" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="assoc_out_of_mvp_alerts_di" bpmnElement="assoc_out_of_mvp_alerts">
+        <di:waypoint x="660" y="1170" />
+        <di:waypoint x="660" y="1150" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="assoc_async_di" bpmnElement="assoc_async">
+        <di:waypoint x="1880" y="1110" />
+        <di:waypoint x="1905" y="1190" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="assoc_out_of_mvp_addendum_di" bpmnElement="assoc_out_of_mvp_addendum">
+        <di:waypoint x="2780" y="1170" />
+        <di:waypoint x="2755" y="1150" />
+      </bpmndi:BPMNEdge>
+
+      <!-- Flujos de mensaje -->
+      <bpmndi:BPMNEdge id="mf_metadata_di" bpmnElement="mf_metadata">
+        <di:waypoint x="310" y="220" />
+        <di:waypoint x="140" y="220" />
+        <di:waypoint x="140" y="1180" />
+        <di:waypoint x="360" y="1180" />
+        <di:waypoint x="360" y="1150" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_profile_di" bpmnElement="mf_profile">
+        <di:waypoint x="380" y="660" />
+        <di:waypoint x="380" y="1040" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_search_di" bpmnElement="mf_search">
+        <di:waypoint x="490" y="660" />
+        <di:waypoint x="490" y="1040" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_alert_di" bpmnElement="mf_alert">
+        <di:waypoint x="660" y="1070" />
+        <di:waypoint x="660" y="1010" />
+        <di:waypoint x="530" y="1010" />
+        <di:waypoint x="530" y="660" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_download_di" bpmnElement="mf_download">
+        <di:waypoint x="1080" y="580" />
+        <di:waypoint x="1080" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_upload_di" bpmnElement="mf_upload">
+        <di:waypoint x="1230" y="660" />
+        <di:waypoint x="1230" y="1212" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_completed_di" bpmnElement="mf_completed">
+        <di:waypoint x="2250" y="1212" />
+        <di:waypoint x="2250" y="1025" />
+        <di:waypoint x="1440" y="1025" />
+        <di:waypoint x="1440" y="638" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_not_available_di" bpmnElement="mf_not_available">
+        <di:waypoint x="2128" y="1350" />
+        <di:waypoint x="2300" y="1350" />
+        <di:waypoint x="2300" y="995" />
+        <di:waypoint x="1355" y="995" />
+        <di:waypoint x="1355" y="748" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_observations_di" bpmnElement="mf_observations">
+        <di:waypoint x="1885" y="460" />
+        <di:waypoint x="1885" y="240" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_final_pliego_di" bpmnElement="mf_final_pliego">
+        <di:waypoint x="2035" y="240" />
+        <di:waypoint x="2035" y="410" />
+        <di:waypoint x="1765" y="410" />
+        <di:waypoint x="1765" y="482" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_addendum_di" bpmnElement="mf_addendum">
+        <di:waypoint x="2270" y="350" />
+        <di:waypoint x="2270" y="410" />
+        <di:waypoint x="2295" y="410" />
+        <di:waypoint x="2295" y="567" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_addendum_metadata_di" bpmnElement="mf_addendum_metadata">
+        <di:waypoint x="2285" y="320" />
+        <di:waypoint x="3190" y="320" />
+        <di:waypoint x="3190" y="1380" />
+        <di:waypoint x="2618" y="1380" />
+        <di:waypoint x="2618" y="1128" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_addendum_notice_di" bpmnElement="mf_addendum_notice">
+        <di:waypoint x="2700" y="1070" />
+        <di:waypoint x="2700" y="425" />
+        <di:waypoint x="2322" y="425" />
+        <di:waypoint x="2322" y="567" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_offer_di" bpmnElement="mf_offer">
+        <di:waypoint x="2620" y="580" />
+        <di:waypoint x="2620" y="240" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_evaluation_report_di" bpmnElement="mf_evaluation_report">
+        <di:waypoint x="2810" y="240" />
+        <di:waypoint x="2810" y="410" />
+        <di:waypoint x="2730" y="410" />
+        <di:waypoint x="2730" y="602" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="mf_cure_di" bpmnElement="mf_cure">
+        <di:waypoint x="2870" y="580" />
+        <di:waypoint x="2870" y="240" />
+      </bpmndi:BPMNEdge>
+
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import { ConfigError, loadConfig, redactConfig } from "../src/config.ts";
+
+function configError(env: Record<string, string>): ConfigError {
+  try {
+    loadConfig(env);
+  } catch (error) {
+    if (error instanceof ConfigError) return error;
+    throw error;
+  }
+  throw new Error("se esperaba ConfigError");
+}
+
+describe("loadConfig", () => {
+  it("con el entorno vacío usa el cliente falso y valores seguros", () => {
+    const config = loadConfig({});
+    expect(config.llm.provider).toBe("fake");
+    expect(config.server.host).toBe("127.0.0.1");
+    expect(config.server.port).toBe(3001);
+    expect(config.limits.analysesPerCompanyPerDay).toBeGreaterThan(0);
+    expect(Object.isFrozen(config)).toBe(true);
+  });
+
+  it("lee el modelo, el esfuerzo y los límites del entorno", () => {
+    const config = loadConfig({
+      LLM_PROVIDER: "anthropic",
+      LLM_MODEL_ANALYSIS: "modelo-de-prueba",
+      LLM_EFFORT: "high",
+      ANTHROPIC_API_KEY: "clave-falsa",
+      ANALYSIS_LIMIT_PER_COMPANY_PER_DAY: "3",
+      ANALYSIS_LIMIT_GLOBAL_PER_DAY: "7",
+    });
+    expect(config.llm).toMatchObject({ provider: "anthropic", model: "modelo-de-prueba", effort: "high" });
+    expect(config.limits).toEqual({ analysesPerCompanyPerDay: 3, analysesGlobalPerDay: 7 });
+  });
+
+  it("ejecuta el análisis en el proceso por defecto y lee la cola y el trabajador (ADR-0032)", () => {
+    expect(loadConfig({}).analysis.execution).toBe("in-process");
+    expect(loadConfig({}).worker).toEqual({ concurrency: 2, ingestionSchedule: "0 */6 * * *" });
+    const config = loadConfig({
+      ANALYSIS_EXECUTION: "queue",
+      WORKER_CONCURRENCY: "4",
+      INGESTION_SCHEDULE: "off",
+    });
+    expect(config.analysis.execution).toBe("queue");
+    expect(config.worker).toEqual({ concurrency: 4, ingestionSchedule: null });
+    expect(configError({ ANALYSIS_EXECUTION: "otro" }).variables).toEqual(["ANALYSIS_EXECUTION"]);
+    expect(configError({ WORKER_CONCURRENCY: "50" }).variables).toEqual(["WORKER_CONCURRENCY"]);
+    expect(configError({ INGESTION_SCHEDULE: "cada hora" }).variables).toEqual(["INGESTION_SCHEDULE"]);
+  });
+
+  it("con anthropic exige modelo y clave, y nombra las variables (RNF-011)", () => {
+    const error = configError({ LLM_PROVIDER: "anthropic" });
+    expect(error.variables).toEqual(expect.arrayContaining(["LLM_MODEL_ANALYSIS", "ANTHROPIC_API_KEY"]));
+    expect(error.message).toContain("LLM_MODEL_ANALYSIS");
+  });
+
+  it.each([
+    ["ANALYSIS_LIMIT_PER_COMPANY_PER_DAY", "diez"],
+    ["ANALYSIS_LIMIT_GLOBAL_PER_DAY", "-1"],
+    ["LLM_EFFORT", "turbo"],
+    ["PORT", "70000"],
+    ["SECOP_SODA_BASE_URL", "http://www.datos.gov.co/resource"],
+  ])("rechaza %s=%s nombrando la variable", (variable, value) => {
+    expect(configError({ [variable]: value }).variables).toContain(variable);
+  });
+
+  it("solo admite HOST de loopback mientras no haya inicio de sesión (SEC-008)", () => {
+    expect(loadConfig({ HOST: "localhost" }).server.host).toBe("localhost");
+    expect(configError({ HOST: "0.0.0.0" }).message).toContain("HOST");
+    expect(configError({ HOST: "192.168.1.20" }).message).toContain("HOST");
+  });
+
+  it("trata un secreto vacío como ausente", () => {
+    expect(loadConfig({ SECOP_SODA_APP_TOKEN: "" }).secop.appToken).toBeUndefined();
+  });
+});
+
+describe("redactConfig", () => {
+  it("no expone la clave de la API ni el token de SODA", () => {
+    const config = loadConfig({
+      LLM_PROVIDER: "anthropic",
+      LLM_MODEL_ANALYSIS: "modelo-de-prueba",
+      ANTHROPIC_API_KEY: "clave-secreta-123",
+      SECOP_SODA_APP_TOKEN: "token-secreto-456",
+    });
+    const text = JSON.stringify(redactConfig(config));
+    expect(text).not.toContain("clave-secreta-123");
+    expect(text).not.toContain("token-secreto-456");
+    expect(text).toContain("[REDACTADO]");
+  });
+
+  it("oculta la contraseña de DATABASE_URL", () => {
+    const config = loadConfig({ DATABASE_URL: "postgres://usuario:contrasena-secreta@db:5432/licita" });
+    const text = JSON.stringify(redactConfig(config));
+    expect(text).not.toContain("contrasena-secreta");
+    expect(text).toContain("usuario");
+  });
+
+  it("oculta la contraseña pasada como parámetro de DATABASE_URL", () => {
+    const config = loadConfig({
+      DATABASE_URL: "postgres://usuario@db:5432/licita?password=secreta-en-query&sslmode=require",
+    });
+    const text = JSON.stringify(redactConfig(config));
+    expect(text).not.toContain("secreta-en-query");
+  });
+});

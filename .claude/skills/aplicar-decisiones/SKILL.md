@@ -18,7 +18,7 @@ description: Aplica las decisiones que Santiago ya respondió en docs/decisiones
    - En `docs/PLAN.md`, quita `D-NNN` de cada `[BLOQUEADA por …]`; si la lista queda vacía, elimina la marca completa.
    - Si la decisión vuelve obsoleta alguna decisión 🟡 provisional, anótalo.
 4. Actualiza la tabla de resumen de `PENDIENTES.md` y el índice `docs/decisiones/adr/README.md`.
-5. Commit: `docs(decisiones): registrar ADR-NNNN <título>` (uno por ADR o uno agrupado). Fusiona a `main` con `git merge --no-ff` y haz `git push origin main`.
+5. Commit: `docs(decisiones): registrar ADR-NNNN <título>` (uno por ADR o uno agrupado). Sube la rama con `git push -u origin <rama>` e indica a Santiago el enlace para abrir el pull request. No fusiones a `main`.
 6. Informa: decisiones aplicadas → ADR, tareas desbloqueadas, preguntas pendientes por ambigüedad.
 7. Continúa ejecutando el flujo de `/siguiente-tarea`.
 

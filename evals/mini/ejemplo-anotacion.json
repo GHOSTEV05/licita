@@ -1,0 +1,163 @@
+{
+  "formatVersion": 1,
+  "_comment": "EJEMPLO FICTICIO del formato de anotación (evals/guia-anotacion.md). No corresponde a ningún proceso real.",
+  "process": {
+    "portfolioId": "CO1.BDOS.0000000",
+    "modality": "Selección Abreviada de Menor Cuantía",
+    "secopUrl": "https://community.secop.gov.co/Public/Tendering/OpportunityDetail/Index?noticeUID=CO1.NTC.0000000"
+  },
+  "documents": [
+    {
+      "key": "pliego",
+      "role": "pliego-definitivo",
+      "secopDocumentId": "000000001",
+      "fileName": "PLIEGO DEFINITIVO SAMC-000-2026.pdf",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "pages": 64
+    },
+    {
+      "key": "adenda-1",
+      "role": "adenda",
+      "secopDocumentId": "000000002",
+      "fileName": "ADENDA 1.pdf",
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "pages": 3
+    }
+  ],
+  "extraction": {
+    "schemaVersion": 1,
+    "budget": {
+      "totalCop": 480000000,
+      "citations": [
+        {
+          "document": "pliego",
+          "page": 5,
+          "section": "1.6",
+          "quote": "El presupuesto oficial estimado es de CUATROCIENTOS OCHENTA MILLONES DE PESOS ($480.000.000) M/CTE, incluido IVA."
+        }
+      ]
+    },
+    "schedule": [
+      {
+        "kind": "cierre",
+        "value": "2026-12-18T10:00:00-05:00",
+        "citations": [
+          {
+            "document": "adenda-1",
+            "page": 2,
+            "quote": "Presentación de ofertas: 18 de diciembre de 2026 hasta las 10:00 a. m."
+          }
+        ]
+      }
+    ],
+    "requirements": [
+      {
+        "id": "R-01",
+        "type": "financiero",
+        "description": "Índice de liquidez mayor o igual a 1,5",
+        "rule": {
+          "indicator": "liquidityIndex",
+          "comparator": ">=",
+          "threshold": 1.5,
+          "unit": "ratio"
+        },
+        "citations": [
+          {
+            "document": "pliego",
+            "page": 31,
+            "section": "4.3.1",
+            "quote": "Índice de liquidez: mayor o igual a 1,5"
+          }
+        ]
+      },
+      {
+        "id": "R-02",
+        "type": "financiero",
+        "description": "Cobertura de intereses mayor o igual a 2; indeterminada cumple",
+        "rule": {
+          "indicator": "interestCoverage",
+          "comparator": ">=",
+          "threshold": 2,
+          "undeterminedPasses": true,
+          "unit": "ratio"
+        },
+        "citations": [
+          {
+            "document": "pliego",
+            "page": 31,
+            "section": "4.3.1",
+            "quote": "Razón de cobertura de intereses: mayor o igual a 2. Los proponentes cuyos gastos de intereses sean cero (0) cumplen el indicador."
+          }
+        ]
+      },
+      {
+        "id": "R-03",
+        "type": "experiencia",
+        "description": "Máximo 3 contratos en las clases 81111500 o 81112200 que sumen al menos el 100 % del presupuesto en SMMLV",
+        "experience": {
+          "unspscClasses": ["81111500", "81112200"],
+          "classMatch": "any",
+          "minValue": 1,
+          "valueBasis": "percent-budget",
+          "maxContracts": 3
+        },
+        "citations": [
+          {
+            "document": "pliego",
+            "page": 34,
+            "section": "4.5",
+            "quote": "El proponente deberá acreditar máximo tres (3) contratos inscritos en el RUP en alguna de las clases 811115 u 811122, cuya sumatoria sea igual o superior al 100% del presupuesto oficial expresado en SMMLV."
+          }
+        ]
+      }
+    ],
+    "scoringFactors": [
+      {
+        "id": "F-01",
+        "type": "industria-nacional",
+        "maxPoints": 10,
+        "citations": [
+          {
+            "document": "pliego",
+            "page": 40,
+            "section": "5.3",
+            "quote": "Apoyo a la industria nacional: hasta diez (10) puntos."
+          }
+        ]
+      },
+      {
+        "id": "F-02",
+        "type": "mipyme",
+        "maxPoints": 0.25,
+        "citations": [
+          {
+            "document": "pliego",
+            "page": 41,
+            "section": "5.5",
+            "quote": "Se otorgará un puntaje adicional del 0,25% a las Mipymes."
+          }
+        ]
+      }
+    ],
+    "totalPoints": {
+      "value": 100,
+      "citations": [
+        {
+          "document": "pliego",
+          "page": 39,
+          "section": "5.1",
+          "quote": "El puntaje máximo total es de cien (100) puntos."
+        }
+      ]
+    },
+    "pluralBidders": null,
+    "warnings": []
+  },
+  "annotation": {
+    "annotator": "XX",
+    "date": "2026-12-15",
+    "minutes": 0,
+    "origin": "humana"
+  },
+  "notes": "La adenda 1 movió el cierre del 16 al 18 de diciembre."
+}

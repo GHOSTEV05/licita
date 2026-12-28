@@ -15,7 +15,7 @@ Tarea solicitada (opcional): $ARGUMENTS
 
 ## 2. Preparar
 - `git status` debe estar limpio; si no, detente e informa.
-- Parte de `main` actualizado localmente y crea la rama `<tipo>/<id-tarea>-<tema-corto>` (p. ej. `docs/f1-t01-lean-canvas`, `feat/f4-t02-cliente-secop`).
+- `git fetch origin` y parte de `origin/main` (si la tarea depende de una rama aún no fusionada, parte de esa rama y dilo en el informe) y crea la rama `<tipo>/<id-tarea>-<tema-corto>` (p. ej. `docs/f1-t01-lean-canvas`, `feat/f4-t02-cliente-secop`).
 - Marca la tarea como en curso: `- [~]`.
 
 ## 3. Ejecutar
@@ -32,5 +32,5 @@ Tarea solicitada (opcional): $ARGUMENTS
 - Actualiza documentación afectada (delegando en `documentador` si son varios archivos) y diagramas si cambió el diseño.
 - Marca la tarea `- [x]` en PLAN.md con la fecha.
 - Commit(s) Conventional Commits en español: `feat(ingesta): …`, `docs(requisitos): …`, incluyendo en el cuerpo las decisiones 🟢 tomadas.
-- Fusiona a `main` localmente con `git merge --no-ff` **solo si** todas las verificaciones pasaron, y luego `git push origin main`. Nunca push forzado.
+- **Solo si** todas las verificaciones pasaron: `git push -u origin <rama>` y da a Santiago el enlace del pull request que imprime GitHub. **No fusiones a `main`** (lo hace Santiago en GitHub). Nunca push forzado.
 - Informa en ≤6 líneas: tarea, rama, archivos clave, verificación, decisiones registradas, siguiente tarea sugerida.

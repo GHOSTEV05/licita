@@ -1,0 +1,111 @@
+# CI de Licita (F3-T03): formato, lint, typecheck, pruebas, fixtures sin datos personales y escaneo de secretos.
+# Se ejecuta en cada pull request y en cada push a main. Sin secretos: las pruebas usan el cliente LLM falso.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Verificaciones
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: licita
+          POSTGRES_PASSWORD: licita
+          POSTGRES_DB: licita_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U licita -d licita_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      # Base efímera del CI, sin datos reales; la prueba exige que el nombre termine en _test.
+      TEST_DATABASE_URL: postgres://licita:licita@127.0.0.1:5432/licita_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Auditoría de dependencias (vulnerabilidades altas o críticas)
+        run: npm audit --audit-level=high
+
+      - name: Formato
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Fixtures sin datos personales (ADR-0021)
+        run: npm run verify:fixtures
+
+      - name: Pruebas con cobertura (umbral de RNF-032 en vitest.config.ts)
+        run: npm run coverage
+
+  secrets:
+    name: Escaneo de secretos
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: gitleaks (historial completo)
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 git /repo --no-banner --redact --exit-code 1
+
+  web:
+    name: Web (compilación y accesibilidad)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Instalar Chromium para Playwright
+        run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+
+      - name: Compilar la web
+        run: npm run build:web
+
+      - name: Pruebas de extremo a extremo y accesibilidad (axe, WCAG 2.2 AA)
+        run: npm run test:e2e
