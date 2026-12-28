@@ -9,6 +9,8 @@ import type { Citation, CompatibilityResult, PliegoExtraction } from "@licita/do
 import type { FastifyInstance } from "fastify";
 import { PDF_REJECTION_MESSAGES } from "../../src/documents/pdf-reader.ts";
 import { sampleProfile } from "../../src/infra/db/sample-company.ts";
+import { searchQuerySchema } from "../../src/processes/process-search.ts";
+import type { SearchQuery } from "../../src/processes/process-search.ts";
 
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const MAX_BYTES = 30 * 1024 * 1024;
@@ -58,9 +60,41 @@ export const SAMPLE_PROCESSES = Array.from({ length: 23 }, (_, i) => ({
   isSpecialRegime: i === 2,
   isAnalyzable: i !== 2 && i !== 3,
   department: "Santander",
-  city: "Bucaramanga",
+  // Los tres últimos, en otro municipio: para el filtro de ciudad (RF-009, HU-014).
+  city: i >= 20 ? "Floridablanca" : "Bucaramanga",
   analysisStatus: i === 1 || i === 6 ? "completado" : "sin-analizar",
 }));
+
+/** Publicación: los 12 primeros el 1-dic-2026 y el resto el 15-nov-2026 (filtro de publicación; HU-015). */
+const publishedAtOf = (portfolioId: string) =>
+  Number(portfolioId.slice(-2)) < 22 ? "2026-12-01T14:00:00.000Z" : "2026-11-15T14:00:00.000Z";
+/** Inicio y fin del día en hora de Colombia, como dayStart y dayEnd de process-search.ts. */
+const dayStart = (date: string) => new Date(`${date}T00:00:00-05:00`).getTime();
+const dayEnd = (date: string) => new Date(`${date}T23:59:59.999-05:00`).getTime();
+
+/** Filtros de RF-009 sobre los procesos de ejemplo, con la misma semántica que conditionsFor (process-search.ts). */
+function matches(p: (typeof SAMPLE_PROCESSES)[number], query: SearchQuery, now = Date.now()): boolean {
+  const published = new Date(publishedAtOf(p.portfolioId)).getTime();
+  const closing = new Date(p.closingAt).getTime();
+  const same = (a: string | null, b: string | undefined) =>
+    b === undefined || (a ?? "").toLowerCase() === b.toLowerCase();
+  return (
+    (query.q === undefined || fold(p.title).includes(fold(query.q))) &&
+    (query.unspsc === undefined || "81111500".startsWith(query.unspsc)) &&
+    (query.minBudget === undefined || p.basePriceCop >= query.minBudget) &&
+    (query.maxBudget === undefined || p.basePriceCop <= query.maxBudget) &&
+    same(p.department, query.department) &&
+    same(p.city, query.city) &&
+    same(p.modality, query.modality) &&
+    (query.regime === undefined || p.isSpecialRegime === (query.regime === "especial")) &&
+    (query.analyzable === undefined || p.isAnalyzable === (query.analyzable === "true")) &&
+    (query.open !== "true" || closing >= now) &&
+    (query.publishedFrom === undefined || published >= dayStart(query.publishedFrom)) &&
+    (query.publishedTo === undefined || published <= dayEnd(query.publishedTo)) &&
+    (query.closingFrom === undefined || closing >= dayStart(query.closingFrom)) &&
+    (query.closingTo === undefined || closing <= dayEnd(query.closingTo))
+  );
+}
 
 interface Pliego {
   id: string;
@@ -208,7 +242,7 @@ function detailOf(portfolioId: string) {
     unspscAdditional: ["43233200"],
     basePriceCop: summary.basePriceCop,
     status: "Publicado",
-    publishedAt: "2026-12-01T14:00:00.000Z",
+    publishedAt: publishedAtOf(portfolioId),
     // Sin cierre en los metadatos: la ficha lo toma del cronograma del pliego (RF-016).
     closingAt: portfolioId === E2E_PROCESS.completed ? null : summary.closingAt,
     secopUrl: NOTICE(n),
@@ -591,11 +625,27 @@ export function registerFakeProcessRoutes(app: FastifyInstance): void {
     },
   );
 
-  app.get<{ Querystring: { q?: string; page?: string } }>("/processes", (request) => {
-    const q = fold(request.query.q ?? "").trim();
-    const page = Number(request.query.page ?? "1") || 1;
-    const items = SAMPLE_PROCESSES.filter((p) => q === "" || fold(p.title).includes(q));
-    return { page, pageSize: 20, total: items.length, items: items.slice((page - 1) * 20, page * 20) };
+  // Valida con el esquema real de la búsqueda y responde los errores como process-routes.ts.
+  app.get("/processes", async (request, reply) => {
+    const parsed = searchQuerySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({
+        error: "VALIDATION",
+        message: "Revise los filtros.",
+        fieldErrors: parsed.error.issues.map((issue) => ({
+          path: issue.path.join("."),
+          message: issue.message,
+        })),
+      });
+    }
+    const { page } = parsed.data;
+    const items = SAMPLE_PROCESSES.filter((p) => matches(p, parsed.data));
+    return reply.send({
+      page,
+      pageSize: 20,
+      total: items.length,
+      items: items.slice((page - 1) * 20, page * 20),
+    });
   });
 
   app.get<{ Params: { portfolioId: string } }>("/processes/:portfolioId", async (request, reply) => {

@@ -44,6 +44,66 @@ test("la búsqueda no tiene violaciones de axe", async ({ page }) => {
   expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
 });
 
+test("filtra por ciudad, régimen y fechas, y conserva los filtros en la URL (RF-009, HU-014, HU-015)", async ({
+  page,
+}) => {
+  const search = page.getByRole("search");
+  const submit = () => page.getByRole("button", { name: "Buscar procesos" }).click();
+  const heading = page.locator("#resultados");
+
+  await page.goto("/");
+  await search.getByLabel("Ciudad o municipio").fill("Floridablanca");
+  await submit();
+  await expect(heading).toHaveText("3 procesos");
+  await expect(page).toHaveURL(/city=Floridablanca/);
+  await page.reload();
+  await expect(search.getByLabel("Ciudad o municipio")).toHaveValue("Floridablanca");
+
+  await page.goto("/");
+  await search.getByLabel("Régimen").selectOption({ label: "Solo régimen especial" });
+  await submit();
+  await expect(heading).toHaveText("1 proceso");
+  await expect(page.getByRole("article")).toContainText("Régimen especial");
+
+  await page.goto("/");
+  await search.getByLabel("Publicación desde").fill("2026-11-01");
+  await search.getByLabel("Publicación hasta").fill("2026-11-30");
+  await submit();
+  await expect(heading).toHaveText("11 procesos");
+  await expect(page).toHaveURL(/publishedFrom=2026-11-01&publishedTo=2026-11-30/);
+
+  await page.goto("/");
+  await search.getByLabel("Cierre desde").fill("2027-01-12");
+  await search.getByLabel("Cierre hasta").fill("2027-01-14");
+  await submit();
+  await expect(heading).toHaveText("3 procesos");
+  await expect(search.getByLabel("Cierre desde")).toHaveAccessibleDescription(/AAAA-MM-DD/);
+});
+
+test("asocia cada error de fecha a su campo (HU-015; WCAG 3.3.1)", async ({ page }) => {
+  await page.goto("/?publishedFrom=2026-12-15&publishedTo=2026-12-01&closingFrom=2026-13-45");
+  await expect(page.getByRole("heading", { level: 2, name: "Revise los filtros" })).toBeVisible();
+  const search = page.getByRole("search");
+  const publishedTo = search.getByLabel("Publicación hasta");
+  await expect(publishedTo).toHaveAttribute("aria-invalid", "true");
+  await expect(publishedTo).toHaveAccessibleDescription(
+    /La fecha inicial de publicación no puede ser posterior a la final\./,
+  );
+  const closingFrom = search.getByLabel("Cierre desde");
+  await expect(closingFrom).toHaveValue("2026-13-45");
+  await expect(closingFrom).toHaveAccessibleDescription(/Use una fecha válida \(AAAA-MM-DD\)\./);
+  await expect(page.getByRole("article")).toHaveCount(0);
+
+  // El resumen lleva al campo con el error.
+  await page.getByRole("link", { name: "Use una fecha válida (AAAA-MM-DD)." }).click();
+  await expect(page).toHaveURL(/#filtro-closingFrom$/);
+
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+});
+
 test("marca como texto los procesos posiblemente fuera del sector TI (RF-006, HU-012)", async ({ page }) => {
   await page.goto("/?q=numero+9");
   const card = page.getByRole("article").filter({ hasText: "Soporte de software número 9 " });

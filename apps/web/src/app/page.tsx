@@ -4,7 +4,9 @@ import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { TextField } from "@/components/ui/text-field";
 import { formatCop, formatDateTime } from "@/lib/format";
-import { SEARCH_KEYS, searchProcesses } from "@/server/licita-api";
+import { filterFieldId, groupFieldErrors, readSearchParams } from "@/features/search/filters";
+import type { SearchKey } from "@/features/search/filters";
+import { searchProcesses } from "@/server/licita-api";
 import type { ProcessSummary, SearchParams } from "@/server/licita-api";
 
 /**
@@ -38,8 +40,8 @@ export default function SearchPage({ searchParams }: PageProps) {
         Procesos de tecnología en SECOP II
       </h1>
       <p className="mt-4 max-w-prose text-lg text-tinta-suave">
-        Busque por palabras del objeto y filtre por modalidad, presupuesto o ubicación. Abra un proceso para
-        cargar su pliego y ver si su empresa cumple.
+        Busque por palabras del objeto y filtre por modalidad, régimen, presupuesto, ubicación o fechas de
+        publicación y de cierre. Abra un proceso para cargar su pliego y ver si su empresa cumple.
       </p>
       <Suspense fallback={<p className="mt-8 text-tinta-suave">Cargando la búsqueda…</p>}>
         <SearchResults searchParams={searchParams} />
@@ -49,30 +51,40 @@ export default function SearchPage({ searchParams }: PageProps) {
 }
 
 async function SearchResults({ searchParams }: PageProps) {
-  const raw = await searchParams;
-  const params: SearchParams = {};
-  for (const key of SEARCH_KEYS) {
-    const value = raw[key];
-    if (typeof value === "string" && value.trim() !== "") params[key] = value;
-  }
+  const params = readSearchParams(await searchParams);
   const result = await searchProcesses(params);
+  const errors = !result.ok && result.kind === "validation" ? groupFieldErrors(result.fieldErrors) : null;
 
   return (
     <>
-      <SearchForm params={params} />
+      <SearchForm params={params} errors={errors?.byField ?? {}} />
       {!result.ok ? (
         <section
           aria-labelledby="sin-resultados"
           className="mt-8 rounded-md border border-divisor bg-superficie p-6"
         >
           <h2 id="sin-resultados" className="text-lg font-semibold">
-            {result.kind === "validation" ? "Revise los filtros" : "No se pudo consultar la búsqueda"}
+            {errors ? "Revise los filtros" : "No se pudo consultar la búsqueda"}
           </h2>
-          <p className="mt-2 text-tinta-suave">
-            {result.kind === "validation"
-              ? result.fieldErrors.map((e) => e.message).join(" ")
-              : "La API de Licita no respondió. Verifique que esté en ejecución y vuelva a intentar."}
-          </p>
+          {errors ? (
+            <ul className="mt-2 list-disc space-y-1 pl-6 text-tinta-suave">
+              {errors.all.map(({ key, message }) => (
+                <li key={`${key ?? ""}:${message}`}>
+                  {key ? (
+                    <a href={`#${filterFieldId(key)}`} className="text-sello underline underline-offset-4">
+                      {message}
+                    </a>
+                  ) : (
+                    message
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-tinta-suave">
+              La API de Licita no respondió. Verifique que esté en ejecución y vuelva a intentar.
+            </p>
+          )}
           <Link
             href="/"
             className="mt-4 inline-flex min-h-11 items-center font-semibold text-sello underline underline-offset-4"
@@ -93,7 +105,26 @@ async function SearchResults({ searchParams }: PageProps) {
   );
 }
 
-function SearchForm({ params }: { readonly params: SearchParams }) {
+const DATE_HINT = "Formato AAAA-MM-DD, por ejemplo 2026-12-21.";
+
+function SearchForm({
+  params,
+  errors,
+}: {
+  readonly params: SearchParams;
+  readonly errors: Partial<Record<SearchKey, string>>;
+}) {
+  /** Nombre, id, valor y error de un filtro: el error queda asociado a su campo (WCAG 3.3.1). */
+  const field = (key: SearchKey) => ({
+    name: key,
+    id: filterFieldId(key),
+    defaultValue: params[key] ?? "",
+    error: errors[key],
+  });
+  const dateField = (key: SearchKey, label: string) => (
+    <TextField {...field(key)} label={label} hint={DATE_HINT} autoComplete="off" />
+  );
+
   return (
     <form
       method="get"
@@ -103,56 +134,64 @@ function SearchForm({ params }: { readonly params: SearchParams }) {
       className="mt-8 space-y-6 rounded-md border border-divisor bg-superficie p-4 sm:p-6"
     >
       <TextField
-        name="q"
+        {...field("q")}
         type="search"
         label="Palabras del objeto"
         hint="Por ejemplo: software, licencias, mesa de ayuda. No importan las tildes."
-        defaultValue={params.q ?? ""}
       />
       <div className="grid gap-6 sm:grid-cols-2">
         <SelectField
-          name="modality"
+          {...field("modality")}
           label="Modalidad"
-          defaultValue={params.modality ?? ""}
           options={[{ value: "", label: "Todas" }, ...MODALITIES.map((m) => ({ value: m, label: m }))]}
         />
-        <TextField
-          name="department"
-          label="Departamento"
-          autoComplete="off"
-          defaultValue={params.department ?? ""}
+        <SelectField
+          {...field("regime")}
+          label="Régimen"
+          options={[
+            { value: "", label: "Todos" },
+            { value: "general", label: "Solo régimen general" },
+            { value: "especial", label: "Solo régimen especial" },
+          ]}
         />
+        <TextField {...field("department")} label="Departamento" autoComplete="off" />
+        <TextField {...field("city")} label="Ciudad o municipio" autoComplete="off" />
         <TextField
-          name="minBudget"
+          {...field("minBudget")}
           inputMode="numeric"
           label="Presupuesto mínimo (COP)"
           hint="Solo números, sin puntos."
-          defaultValue={params.minBudget ?? ""}
         />
         <TextField
-          name="maxBudget"
+          {...field("maxBudget")}
           inputMode="numeric"
           label="Presupuesto máximo (COP)"
           hint="Solo números, sin puntos."
-          defaultValue={params.maxBudget ?? ""}
         />
         <TextField
-          name="unspsc"
+          {...field("unspsc")}
           inputMode="numeric"
           label="Código UNSPSC"
           hint="Segmento (43), familia (4323), clase (432332) o producto."
-          defaultValue={params.unspsc ?? ""}
-        />
-        <SelectField
-          name="open"
-          label="Fecha de cierre"
-          defaultValue={params.open ?? ""}
-          options={[
-            { value: "", label: "Todas" },
-            { value: "true", label: "Solo con cierre desde hoy" },
-          ]}
         />
       </div>
+      <fieldset className="space-y-6">
+        <legend className="text-lg font-semibold">Fechas</legend>
+        <div className="grid gap-6 sm:grid-cols-2">
+          {dateField("publishedFrom", "Publicación desde")}
+          {dateField("publishedTo", "Publicación hasta")}
+          {dateField("closingFrom", "Cierre desde")}
+          {dateField("closingTo", "Cierre hasta")}
+          <SelectField
+            {...field("open")}
+            label="Estado del cierre"
+            options={[
+              { value: "", label: "Todos" },
+              { value: "true", label: "Solo con cierre desde hoy" },
+            ]}
+          />
+        </div>
+      </fieldset>
       <div className="flex flex-wrap items-center gap-4">
         <Button type="submit">Buscar procesos</Button>
         <Link

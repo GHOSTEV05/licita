@@ -26,6 +26,17 @@ export function documentKindLabel(kind: string): string {
   return DOCUMENT_KIND_LABELS[kind] ?? "Otro documento";
 }
 
+/**
+ * Aviso junto al resultado de la compatibilidad (RNF-040; LEG-25, ADR-0013; HU-055). Va dentro de la misma
+ * sección que el resultado, no solo en el pie (WCAG 1.3.2).
+ */
+export const ESTIMATION_NOTICE =
+  "Este resultado es una estimación de Licita: no es asesoría jurídica ni garantía de habilitación. La fuente oficial es el pliego publicado en SECOP y, ante cualquier diferencia, prevalece el pliego.";
+
+/** Alcance del cálculo (ADR-0014; RF-038; HU-039): proponente individual, sin simular consorcios. */
+export const INDIVIDUAL_BIDDER_NOTICE =
+  "La compatibilidad se calcula para su empresa como proponente individual. Licita todavía no simula consorcios ni uniones temporales: esa simulación llegará en una versión posterior.";
+
 export const ANALYSIS_STATE_LABELS: Readonly<Record<AnalysisState, string>> = {
   "en-cola": "En cola: el análisis empezará en unos segundos.",
   "en-proceso": "Analizando el pliego. Puede tardar unos minutos.",
