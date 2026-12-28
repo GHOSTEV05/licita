@@ -104,6 +104,21 @@ async function ProcessSheet({ params, searchParams }: PageProps) {
         </section>
       ) : null}
 
+      {detail.possiblyOutOfSector ? (
+        <section
+          aria-labelledby="fuera-del-sector"
+          className="mt-6 rounded-md border-2 border-sin-evidencia bg-sin-evidencia-suave p-4"
+        >
+          <h2 id="fuera-del-sector" className="text-lg font-semibold text-tinta">
+            Posiblemente fuera del sector TI
+          </h2>
+          <p className="mt-1 max-w-prose text-tinta">
+            El código UNSPSC del proceso es de tecnología, pero su objeto no menciona ninguna palabra clave de
+            TI. Revise el objeto antes de dedicarle tiempo.
+          </p>
+        </section>
+      ) : null}
+
       <NewDocuments detail={detail} />
       <Facts detail={detail} analysis={analysis} />
       <Documents detail={detail} />
