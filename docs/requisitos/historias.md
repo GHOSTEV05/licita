@@ -120,7 +120,7 @@ Corte: código de la rama de integración del 2026-12-28 (commit `bb13d9c`), de 
 | [ET](#13-et--transversales-accesibilidad-confianza-datos-y-operación) Transversales | todas | todos | 9 | 8 | 1 | 4 | 3 | 2 |
 | **Total** | | | **76** | **54** | **22** | **45** | **13** | **18** |
 
-- **MVP (54).** 53 historias trazan a un RF o RNF del SRS corto que las exige y HU-006 sale de un control de seguridad de F6-T02, tarea del MVP. Hay **42 hechas, 10 parciales y 2 pendientes**: HU-012 (RF-006) y HU-071 (RNF-017). Las parciales son HU-009, HU-014, HU-015, HU-039, HU-041, HU-052, HU-055, HU-067, HU-068 y HU-075; casi todas por una desviación entre el código y el SRS ([§17.3](#173-desviaciones-entre-el-código-y-el-srs)). Es lo que queda para la demo del 10-ene o para ajustar el requisito.
+- **MVP (54).** 53 historias trazan a un RF o RNF del SRS corto que las exige y HU-006 sale de un control de seguridad de F6-T02, tarea del MVP. Hay **51 hechas, 2 parciales y 1 pendiente**: HU-071 (RNF-017). Las parciales son HU-067 y HU-075. Es lo que queda para la demo del 10-ene o para ajustar el requisito. (Actualizado el 2026-12-28 tras el tren de integración: HU-009, HU-012, HU-014, HU-015, HU-039, HU-041, HU-052, HU-055 y HU-068 pasaron a «Hecha» al corregirse las desviaciones de [§17.3](#173-desviaciones-entre-el-código-y-el-srs) en los PR #13 y #14.)
 - **Post-MVP (22).** Ninguna tiene requisito en el SRS corto. **3 ya están construidas** (HU-010, HU-060 y HU-061, de F4-T06), **3 son parciales** (HU-031, HU-042 y HU-058) y **16 están pendientes**. Ver [§16.2](#162-historias-sin-requisito-en-el-srs). Pasar cualquiera al MVP es la decisión 🔴 DH-1 ([§18](#18-decisiones-detectadas)).
 
 ---
@@ -458,7 +458,7 @@ Característica: Ingesta bajo demanda de procesos de TI
 
 Como **operador (O)**, quiero ver al terminar cada ingesta cuántos registros se leyeron, cuántos eran nuevos, cuántos se actualizaron, cuántos se descartaron y cuántos fallaron, para saber si los datos están completos.
 
-- **Alcance:** MVP · **Prioridad:** Should (SRS) · **Estado:** **Parcial**: el resumen informa recibidos, guardados, descartados y con error, pero **no separa nuevos de actualizados** (desviación DV-02)
+- **Alcance:** MVP · **Prioridad:** Should (SRS) · **Estado:** Hecha (DV-02 corregida en el PR #14: el resumen separa nuevas de actualizadas)
 - **Traza:** RF-007, RNF-006 · CU-01 · **Tarea:** F4-T04, F4-T06
 
 ```gherkin
@@ -554,7 +554,7 @@ Característica: Marcas de régimen y modalidad
 
 Como **analista (A)**, quiero que Licita marque los procesos con código de TI cuyo objeto no menciona nada de tecnología, para no perder tiempo en falsos positivos del UNSPSC.
 
-- **Alcance:** MVP · **Prioridad:** Should (SRS) · **Estado:** **Pendiente**: no existe la marca ni la lista de palabras clave (desviación DV-01; F4-T04 figura como hecha en el plan)
+- **Alcance:** MVP · **Prioridad:** Should (SRS) · **Estado:** Hecha (DV-01 corregida en el PR #14: `possiblyOutOfSector` con la lista de `packages/domain/src/sector-keywords.ts`)
 - **Traza:** RF-006 · CU-01 · fuentes-secop §7 · **Tarea:** F4-T04
 
 ```gherkin
@@ -633,7 +633,7 @@ Característica: Búsqueda por texto libre
 
 Como **analista (A)**, quiero combinar filtros por código UNSPSC, rango de presupuesto, modalidad, régimen, departamento y ciudad, para quedarme con los procesos donde mi empresa tiene opción.
 
-- **Alcance:** MVP · **Prioridad:** Must (SRS) · **Estado:** **Parcial**: la API acepta todos los filtros; el formulario web no tiene controles para **ciudad** ni **régimen** (solo por URL) (desviación DV-03)
+- **Alcance:** MVP · **Prioridad:** Must (SRS) · **Estado:** Hecha (DV-03 corregida en el PR #13: el formulario web tiene controles de ciudad y régimen)
 - **Traza:** RF-009 · CU-02 · dominio §8.3 · **Tarea:** F4-T07, F6-T03
 
 ```gherkin
@@ -678,7 +678,7 @@ Característica: Filtros combinables de la búsqueda
 
 Como **analista (A)**, quiero filtrar por rango de fecha de publicación y de cierre, para concentrarme en los procesos a los que alcanzo a presentarme.
 
-- **Alcance:** MVP · **Prioridad:** Must (SRS) · **Estado:** **Parcial**: la web solo ofrece «Solo con cierre desde hoy»; el rango de cierre funciona por URL y el de publicación no se reenvía a la API (desviación DV-03)
+- **Alcance:** MVP · **Prioridad:** Must (SRS) · **Estado:** Hecha (DV-03 corregida en el PR #13: el formulario web tiene los rangos de publicación y de cierre y los reenvía a la API)
 - **Traza:** RF-009 · CU-02 · **Tarea:** F4-T07, F6-T03
 
 ```gherkin
@@ -1640,7 +1640,7 @@ Característica: Avisos de coherencia
 
 Como **consultora (C)**, quiero ver qué dice el pliego sobre consorcios y uniones temporales, con su cita, y saber que el cálculo supone un proponente individual, para decidir si armo un consorcio por fuera de Licita.
 
-- **Alcance:** MVP · **Prioridad:** Should (RF-030) y Must (RF-038) en el SRS · **Estado:** **Parcial**: la regla se muestra con su cita y el cálculo es de proponente individual, pero la interfaz no dice que el resultado no simula consorcios ni que esa simulación llegará después, como pide ADR-0014 (desviación DV-08)
+- **Alcance:** MVP · **Prioridad:** Should (RF-030) y Must (RF-038) en el SRS · **Estado:** Hecha (DV-08 corregida en el PR #13: la ficha muestra `INDIVIDUAL_BIDDER_NOTICE`, que dice que no se simulan consorcios y que la simulación llegará después)
 - **Traza:** RF-030, RF-038 · CU-05, CU-07 · ADR-0014 · necesidad N-25 (solo como dato) · **Tarea:** F5-T06, F5-T07
 - **Prueba existente:** pruebas del esquema de extracción (`packages/domain`); falta la del texto «no simula consorcios»
 
@@ -1714,7 +1714,7 @@ Característica: Reutilizar un análisis
 
 Como **analista (A)**, quiero un mensaje claro cuando se alcanza el límite diario de análisis, para saber cuándo puedo volver a intentarlo.
 
-- **Alcance:** MVP · **Prioridad:** Must (SRS) · **Estado:** **Parcial**: el límite existe y no llama al proveedor, pero cuenta una **ventana móvil de 24 horas** y no el día calendario en hora de Colombia que pide RNF-008; en el MVP el límite por empresa y el global se aplican al mismo total (desviación DV-04)
+- **Alcance:** MVP · **Prioridad:** Must (SRS) · **Estado:** Hecha (DV-04 corregida en el PR #14: el límite cuenta el día calendario en hora de Colombia)
 - **Traza:** RNF-008, RNF-016 · CU-05 · ADR-0028 (D: 10 por empresa y 100 en total por día) · BPMN `l_gw_limit` · **Tarea:** F5-T09
 
 ```gherkin
@@ -2134,7 +2134,7 @@ Característica: Régimen especial en la compatibilidad
 
 Como **analista (A)**, quiero que Licita me advierta si, según las fechas del perfil, el RUP no estará en firme en la fecha de cierre, para no presentar una oferta que la entidad rechace por eso.
 
-- **Alcance:** MVP · **Prioridad:** Should (SRS) · **Estado:** **Parcial**: la advertencia existe (RF-047), pero escribe las fechas como «2027-01-20» y no en el formato `dd/mm/aaaa` de RNF-015 (desviación DV-09)
+- **Alcance:** MVP · **Prioridad:** Should (SRS) · **Estado:** Hecha (DV-09 corregida en el PR #14: la advertencia escribe las fechas como `dd/mm/aaaa`)
 - **Traza:** RF-047 · CU-07 · dominio §8.2.5 · **Tarea:** F5-T07
 - **Prueba existente:** `packages/domain/test/compatibility.test.ts`
 
@@ -2239,7 +2239,7 @@ Característica: Mínima cuantía
 
 Como **gerente (G)**, quiero que la compatibilidad diga claramente que es una estimación, no asesoría jurídica ni garantía de habilitación, y que el pliego prevalece, porque la responsabilidad de la oferta es mía.
 
-- **Alcance:** MVP · **Prioridad:** Must (SRS) · **Estado:** **Parcial**: la ficha y el pie dicen que es una estimación y que prevalece el pliego, pero no dicen «no es asesoría jurídica ni garantía de habilitación» (desviación DV-05)
+- **Alcance:** MVP · **Prioridad:** Must (SRS) · **Estado:** Hecha (DV-05 corregida en el PR #13: `ESTIMATION_NOTICE` dice «no es asesoría jurídica ni garantía de habilitación»; **Santiago debe validar el texto legal**)
 - **Traza:** RNF-040 · CU-07 · LEG-25, ADR-0013 · BPMN `ann_human_decision` · **Tarea:** F6-T04
 
 ```gherkin
@@ -2738,7 +2738,7 @@ Característica: Accesibilidad WCAG 2.2 AA
 
 Como **gerente (G)**, quiero ver los valores en pesos con puntos de miles y las fechas en hora de Colombia, para leer el resultado sin convertir nada.
 
-- **Alcance:** MVP · **Prioridad:** Must (SRS) · **Estado:** **Parcial**: las funciones de formato y las pantallas usan `$ 1.234.567` y `dd/mm/aaaa hh:mm`, pero la advertencia de firmeza del RUP escribe las fechas como `AAAA-MM-DD` (desviación DV-09)
+- **Alcance:** MVP · **Prioridad:** Must (SRS) · **Estado:** Hecha (DV-09 corregida en el PR #14: la advertencia de firmeza del RUP también usa `dd/mm/aaaa hh:mm`)
 - **Traza:** RNF-015 · todos los CU · **Tarea:** F6-T01
 - **Prueba existente:** pruebas de formato en `apps/web` (`lib/format`)
 
@@ -3008,13 +3008,13 @@ Estado: **H** hecha, **P** parcial, **—** pendiente. «Prueba» indica dónde 
 | HU-006 | 0 | A | — (H-15) | CU-06 | F6-T02 | H | e2e perfil | MVP |
 | HU-007 | 0 | A, C | — (H-15b) | CU-06 | por crear | — | falta | post-MVP |
 | HU-008 | 1 | O | RF-001, RF-002, RF-003, RF-049, RNF-012, RNF-018, RNF-034 | CU-01 | F4-T03, F4-T04 | H | API (SODA), dominio | MVP |
-| HU-009 | 1 | O | RF-007, RNF-006 | CU-01 | F4-T04, F4-T06 | P | parcial | MVP |
+| HU-009 | 1 | O | RF-007, RNF-006 | CU-01 | F4-T04, F4-T06 | H | API | MVP |
 | HU-010 | 1 | O | — (H-16) | CU-01 | F4-T06 | H | API (ingesta incremental) | post-MVP |
 | HU-011 | 1 | A | RF-004, RF-005, RF-010 | CU-01, CU-02 | F4-T04, F6-T03 | H | dominio; e2e búsqueda | MVP |
-| HU-012 | 1 | A | RF-006 | CU-01 | F4-T04 | — | falta | MVP |
+| HU-012 | 1 | A | RF-006 | CU-01 | F4-T04 | H | dominio; API | MVP |
 | HU-013 | 1 | A | RF-008, RNF-003 | CU-02 | F4-T07, F6-T03 | H | e2e búsqueda (rendimiento: falta) | MVP |
-| HU-014 | 1 | A | RF-009 | CU-02 | F4-T07, F6-T03 | P | API; e2e parcial | MVP |
-| HU-015 | 1 | A | RF-009 | CU-02 | F4-T07, F6-T03 | P | API; e2e parcial | MVP |
+| HU-014 | 1 | A | RF-009 | CU-02 | F4-T07, F6-T03 | H | API; web | MVP |
+| HU-015 | 1 | A | RF-009 | CU-02 | F4-T07, F6-T03 | H | API; web | MVP |
 | HU-016 | 1 | A | RF-010, RNF-015 | CU-02 | F6-T03 | H | e2e búsqueda | MVP |
 | HU-017 | 1 | A | RF-011, RNF-016 | CU-02 | F6-T03 | H | e2e búsqueda | MVP |
 | HU-018 | 1 | A, C | — (H-01) | CU-02 | F1-T09 | — | falta | post-MVP |
@@ -3038,9 +3038,9 @@ Estado: **H** hecha, **P** parcial, **—** pendiente. «Prueba» indica dónde 
 | HU-036 | 4 | A | RF-027 | CU-05 | F5-T06 | H | e2e ficha; dominio | MVP |
 | HU-037 | 4 | A | RF-028, RNF-016, RNF-019 | CU-05 | F5-T04, F5-T06 | H | API | MVP |
 | HU-038 | 4 | C | RF-029, RF-031 | CU-05 | F5-T06, F6-T04 | H | dominio; web | MVP |
-| HU-039 | 4 | C | RF-030, RF-038 | CU-05, CU-07 | F5-T06, F5-T07 | P | dominio (texto «no simula consorcios»: falta) | MVP |
+| HU-039 | 4 | C | RF-030, RF-038 | CU-05, CU-07 | F5-T06, F5-T07 | H | dominio; web | MVP |
 | HU-040 | 4 | A | RNF-010, RF-033 | CU-05 | F5-T04, F5-T06 | H | e2e ficha | MVP |
-| HU-041 | 4 | A | RNF-008, RNF-016 | CU-05 | F5-T09 | P | API (día de Bogotá: falta) | MVP |
+| HU-041 | 4 | A | RNF-008, RNF-016 | CU-05 | F5-T09 | H | API | MVP |
 | HU-042 | 4 | C | RF-033 (H-08) | CU-05 | F1-T09 | P | falta | post-MVP |
 | HU-043 | 4 | G | RNF-001 (H-08) | CU-05 | F5-T08, F1-T09 | — | falta | post-MVP |
 | HU-044 | 5 | G | RF-042, RNF-002 | CU-07 | F5-T07, F6-T04 | H | e2e ficha; dominio | MVP |
@@ -3051,10 +3051,10 @@ Estado: **H** hecha, **P** parcial, **—** pendiente. «Prueba» indica dónde 
 | HU-049 | 5 | A | RF-044 | CU-07 | F5-T07, F6-T04 | H | e2e ficha | MVP |
 | HU-050 | 5 | A | RF-045, RNF-010 | CU-06, CU-07 | F5-T07 | H | API | MVP |
 | HU-051 | 5 | C | RF-046 | CU-07 | F5-T07 | H | dominio | MVP |
-| HU-052 | 5 | A | RF-047 | CU-07 | F5-T07 | P | dominio (formato de fecha: falta) | MVP |
+| HU-052 | 5 | A | RF-047 | CU-07 | F5-T07 | H | dominio | MVP |
 | HU-053 | 5 | A | RF-048 | CU-07 | F5-T07 | H | dominio | MVP |
 | HU-054 | 5 | A | RF-043, RF-047 (H-13) | CU-07 | F1-T09, F5-T07 | — | falta | post-MVP |
-| HU-055 | 5 | G | RNF-040 | CU-07 | F6-T04 | P | falta (texto completo) | MVP |
+| HU-055 | 5 | G | RNF-040 | CU-07 | F6-T04 | H | web | MVP |
 | HU-056 | 6 | A → G | — (H-05) | — | F1-T09 | — | falta | post-MVP |
 | HU-057 | 6 | G | — (H-06, H-14) | — | F1-T09 | — | falta | post-MVP |
 | HU-058 | 7 | A | RF-044 parcial (H-07) | CU-07 | F1-T09 | P | parcial | post-MVP |
@@ -3067,7 +3067,7 @@ Estado: **H** hecha, **P** parcial, **—** pendiente. «Prueba» indica dónde 
 | HU-065 | 6 | C | — (H-12) | — | F1-T09, F7-T01 | — | falta | post-MVP |
 | HU-066 | todas | C | — (H-11) | — | F3-T06, F6-T07 | — | falta | post-MVP |
 | HU-067 | todas | A | RNF-014, RF-052, RNF-013 | CU-02 a CU-07 | F6-T01, F6-T06 | P | e2e accesibilidad y demo (Firefox: falta) | MVP |
-| HU-068 | todas | G | RNF-015 | todos | F6-T01 | P | web (formato; fechas de los avisos: falta) | MVP |
+| HU-068 | todas | G | RNF-015 | todos | F6-T01 | H | web; dominio | MVP |
 | HU-069 | todas | A | RNF-016 | todos | F6-T02 a F6-T04 | H | e2e | MVP |
 | HU-070 | 1-2 | O | RNF-039 | CU-02, CU-03 | F6-T01 | H | e2e accesibilidad (texto de la licencia) | MVP |
 | HU-071 | 1-5 | A | RNF-017 | CU-02 a CU-07 | F9-T03 | — | falta (demostración) | MVP |
@@ -3216,19 +3216,19 @@ Historias sin necesidad de personas.md: HU-006 (control de seguridad SEC-007) y 
 
 ### 17.3 Desviaciones entre el código y el SRS
 
-No son huecos del SRS, sino comportamientos que **no cumplen todavía** un requisito existente. Se reportan para que se corrija el código o se ajuste el requisito.
+No son huecos del SRS, sino comportamientos que **no cumplen todavía** un requisito existente. Se reportan para que se corrija el código o se ajuste el requisito. Actualización del 2026-12-28: DV-03, DV-05 y DV-08 se corrigieron en la web (PR #13) y DV-01, DV-02, DV-04 y DV-09 en la API y el dominio (PR #14); la columna «Qué hace el código» describe el estado anterior a la corrección.
 
-| ID | Requisito | Qué dice el SRS | Qué hace el código | Historia |
-|---|---|---|---|---|
-| DV-01 | RF-006 (Should) | Marcar «posiblemente fuera del sector» por palabras clave | No existe la marca ni la lista; F4-T04 figura como hecha en PLAN.md | HU-012 |
-| DV-02 | RF-007 (Should) | Resumen con leídos, nuevos, actualizados, descartados y errores | Recibidos, guardados, descartados y con error: no separa nuevos de actualizados | HU-009 |
-| DV-03 | RF-009 (Must) | Filtros por ciudad, régimen y rangos de publicación y de cierre | La API los acepta; la web no tiene controles para ciudad, régimen ni rangos de fecha, y no reenvía los de publicación | HU-014, HU-015 |
-| DV-04 | RNF-008 (Must) | Límite por día en `America/Bogota` | Ventana móvil de 24 horas; el límite por empresa y el global se aplican al mismo total (válido con una empresa) | HU-041 |
-| DV-05 | RNF-040 (Must) | «Estimación y no asesoría jurídica ni garantía de habilitación; la fuente oficial prevalece» | Dice «estimación» y «prevalece el pliego», pero no «no es asesoría jurídica ni garantía» | HU-055 |
-| DV-06 | RF-001 (Must) | UNSPSC principal de los segmentos 43 u 81 | Segmento 43 y familias 8111 y 8116 del 81 (🟡 ya registrada: «Filtro del sector TI») | HU-008 |
-| DV-07 | Supuesto S-05 | Un análisis procesa un PDF | El análisis toma el pliego y todas las adendas cargadas | HU-031 |
-| DV-08 | ADR-0014 (consecuencias) | «La UI indica que la simulación de consorcios llegará después» | La ficha muestra la regla de plurales, pero no dice que el cálculo es de proponente individual ni que la simulación llegará después | HU-039 |
-| DV-09 | RNF-015 (Must) | Fechas `dd/mm/aaaa hh:mm` en hora de Colombia | La advertencia de firmeza del RUP (`packages/domain/src/compatibility.ts`) escribe las fechas como `AAAA-MM-DD` | HU-052, HU-068 |
+| ID | Requisito | Qué dice el SRS | Qué hace el código | Historia | Estado |
+|---|---|---|---|---|---|
+| DV-01 | RF-006 (Should) | Marcar «posiblemente fuera del sector» por palabras clave | No existe la marca ni la lista; F4-T04 figura como hecha en PLAN.md | HU-012 | ✅ Corregida (PR #14) |
+| DV-02 | RF-007 (Should) | Resumen con leídos, nuevos, actualizados, descartados y errores | Recibidos, guardados, descartados y con error: no separa nuevos de actualizados | HU-009 | ✅ Corregida (PR #14) |
+| DV-03 | RF-009 (Must) | Filtros por ciudad, régimen y rangos de publicación y de cierre | La API los acepta; la web no tiene controles para ciudad, régimen ni rangos de fecha, y no reenvía los de publicación | HU-014, HU-015 | ✅ Corregida (PR #13) |
+| DV-04 | RNF-008 (Must) | Límite por día en `America/Bogota` | Ventana móvil de 24 horas; el límite por empresa y el global se aplican al mismo total (válido con una empresa) | HU-041 | ✅ Corregida (PR #14) |
+| DV-05 | RNF-040 (Must) | «Estimación y no asesoría jurídica ni garantía de habilitación; la fuente oficial prevalece» | Dice «estimación» y «prevalece el pliego», pero no «no es asesoría jurídica ni garantía» | HU-055 | ✅ Corregida (PR #13); Santiago debe validar el texto legal de `ESTIMATION_NOTICE` |
+| DV-06 | RF-001 (Must) | UNSPSC principal de los segmentos 43 u 81 | Segmento 43 y familias 8111 y 8116 del 81 (🟡 ya registrada: «Filtro del sector TI») | HU-008 | Abierta (🟡 registrada) |
+| DV-07 | Supuesto S-05 | Un análisis procesa un PDF | El análisis toma el pliego y todas las adendas cargadas | HU-031 | Abierta |
+| DV-08 | ADR-0014 (consecuencias) | «La UI indica que la simulación de consorcios llegará después» | La ficha muestra la regla de plurales, pero no dice que el cálculo es de proponente individual ni que la simulación llegará después | HU-039 | ✅ Corregida (PR #13) |
+| DV-09 | RNF-015 (Must) | Fechas `dd/mm/aaaa hh:mm` en hora de Colombia | La advertencia de firmeza del RUP (`packages/domain/src/compatibility.ts`) escribe las fechas como `AAAA-MM-DD` | HU-052, HU-068 | ✅ Corregida (PR #14) |
 
 ---
 
