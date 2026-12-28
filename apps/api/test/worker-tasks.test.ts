@@ -1,9 +1,10 @@
 import { parseCrontab } from "graphile-worker";
 import { describe, expect, it } from "vitest";
-import { ANALYZE_TASK, INGEST_TASK, RECOVER_TASK } from "../src/analysis/analysis-queue.ts";
+import { ANALYZE_TASK, INGEST_TASK, RECOVER_TASK, RETENTION_TASK } from "../src/analysis/analysis-queue.ts";
 import { IngestionAlreadyRunningError } from "../src/infra/secop/incremental-ingestion.ts";
 import { RECOVER_SCHEDULE, WorkerShutdownError, workerCrontab, workerTasks } from "../src/worker/tasks.ts";
 import type { IngestionErrorHandlers } from "../src/worker/tasks.ts";
+import type { RetentionReport } from "../src/retention/retention-service.ts";
 
 const ID = "8b2f6c1e-3d4a-4f5b-9c6d-7e8f9a0b1c2d";
 const report = {
@@ -22,7 +23,11 @@ const report = {
 
 function setup(
   ingest: (handlers: IngestionErrorHandlers) => Promise<typeof report>,
-  options: { analyze?: (id: string) => Promise<void>; recover?: () => Promise<number> } = {},
+  options: {
+    analyze?: (id: string) => Promise<void>;
+    recover?: () => Promise<number>;
+    retention?: () => Promise<RetentionReport>;
+  } = {},
 ) {
   const analyzed: string[] = [];
   const logs: Record<string, string | number>[] = [];
@@ -33,6 +38,7 @@ function setup(
     },
     ingest,
     ...(options.recover ? { recover: options.recover } : {}),
+    ...(options.retention ? { retention: options.retention } : {}),
     log: (fields) => logs.push(fields),
   });
   // Las tareas no usan los ayudantes de graphile-worker.
@@ -150,6 +156,50 @@ describe("tareas del trabajador (ADR-0032)", () => {
 
     const noQueue = setup(() => Promise.resolve(report));
     await expect(noQueue.tasks[RECOVER_TASK]?.(null, noQueue.helpers)).resolves.toBeUndefined();
+  });
+
+  it("la retención registra solo conteos y no hace nada sin servicio (F8-T07, SEC-110)", async () => {
+    const retentionReport: RetentionReport = {
+      dryRun: false,
+      expiredProcesses: 1,
+      skippedActiveProcesses: 0,
+      pliegoFiles: 2,
+      expiredAnalyses: 1,
+      staleAnalyses: 3,
+      storedPdfsRemoved: 2,
+    };
+    const withService = setup(() => Promise.resolve(report), {
+      retention: () => Promise.resolve(retentionReport),
+    });
+    await withService.tasks[RETENTION_TASK]?.(null, withService.helpers);
+    expect(withService.logs).toEqual([
+      {
+        msg: "retención aplicada",
+        expiredProcesses: 1,
+        skippedActiveProcesses: 0,
+        pliegoFiles: 2,
+        expiredAnalyses: 1,
+        staleAnalyses: 3,
+        storedPdfsRemoved: 2,
+      },
+    ]);
+
+    const without = setup(() => Promise.resolve(report));
+    await expect(without.tasks[RETENTION_TASK]?.(null, without.helpers)).resolves.toBeUndefined();
+    expect(without.logs).toEqual([]);
+  });
+
+  it("agrega la retención diaria al crontab y graphile-worker la acepta", () => {
+    const crontab = workerCrontab({
+      ingestionSchedule: null,
+      recover: false,
+      retentionSchedule: "0 8 * * *",
+    });
+    expect(crontab).toBe(`0 8 * * * ${RETENTION_TASK} ?max=2`);
+    expect(parseCrontab(crontab).map((item) => [item.task, item.options.maxAttempts])).toEqual([
+      [RETENTION_TASK, 2],
+    ]);
+    expect(workerCrontab({ ingestionSchedule: null, recover: false, retentionSchedule: null })).toBe("");
   });
 
   it("arma el crontab con la recuperación y la ingesta, o sin ellas", () => {

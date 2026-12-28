@@ -337,10 +337,11 @@ Fuente: [c4-componentes-trabajador.puml](diagramas/c4-componentes-trabajador.pum
 |---|---|---|---|---|
 | Arranque del trabajador | `cli/worker.ts` | Valida la configuración, abre la base (concurrencia + 2 conexiones), compone servicios, arranca graphile-worker, hace una pasada de recuperación al arrancar y cierra la base al terminar | Proceso de consola | Sin `queue`, avisa y solo hace la ingesta (no recupera análisis ajenos) |
 | Runner de graphile-worker 🟡 | librería `graphile-worker` 0.18 | Toma trabajos con `LISTEN/NOTIFY` y sondeo cada 2 s (🟡), reintenta con espera, ejecuta el crontab, migra su esquema `graphile_worker` y apaga de forma ordenada con SIGTERM | `run({ taskList, crontab, concurrency })` | Concurrencia `WORKER_CONCURRENCY` (🟡 2, máximo 8) |
-| Tareas | `worker/tasks.ts` | `analizar-pliego`, `recuperar-analisis` (`*/5 * * * *`, 🟡) e `ingesta-incremental` (`INGESTION_SCHEDULE`, 🟡 cada 6 h); `unlessAborted` convierte el aborto del apagado en `WorkerShutdownError` para que el trabajo se reintente | `workerTasks(deps)`, `workerCrontab(opciones)` | Carga útil validada con Zod (una fila de la cola no es de confianza) |
+| Tareas | `worker/tasks.ts` | `analizar-pliego`, `recuperar-analisis` (`*/5 * * * *`, 🟡), `ingesta-incremental` (`INGESTION_SCHEDULE`, 🟡 cada 6 h) y `retencion-pliegos` (`RETENTION_SCHEDULE`, 🟡 diaria a las 08:00 UTC; F8-T07); `unlessAborted` convierte el aborto del apagado en `WorkerShutdownError` para que el trabajo se reintente | `workerTasks(deps)`, `workerCrontab(opciones)` | Carga útil validada con Zod (una fila de la cola no es de confianza) |
 | Puerto `AnalysisQueue` | `analysis/analysis-queue.ts` | Encolar dentro de la transacción del análisis; saber qué análisis tienen trabajo vivo; podar los agotados | `enqueue(tx, id)`, `liveJobs(ids)`, `pruneFailed()` | `job_key` por análisis (sin duplicados); carga útil solo con el id (SEC-110) |
 | Adaptador `PostgresAnalysisQueue` | `analysis/analysis-queue.ts` | SQL sobre `graphile_worker.add_job`, `jobs` y `remove_job` | Implementa el puerto | `max_attempts` 3 (🟡) |
 | Registro de la cola | `infra/queue/graphile.ts` | Registro JSON de una línea sin la carga útil; migraciones del esquema de la cola (también las aplica `db:migrate`) | `jsonLogger`, `runQueueMigrations` | SEC-110 |
+| `RetentionService` (F8-T07) | `retention/retention-service.ts`, `cli/retention.ts` | Aplica los plazos de la §3.1 de [tratamiento-datos.md](../legal/tratamiento-datos.md#31-retención-de-los-pliegos-cargados-y-de-lo-que-se-deriva-de-ellos-sec-112): borra PDF, texto por página y análisis `PLIEGO_RETENTION_MONTHS` (🟡 12) después del cierre del proceso, y los análisis desactualizados a los `STALE_ANALYSIS_RETENTION_DAYS` (🟡 30) | `run({ dryRun })` → conteos; `planProcess` (pura); `npm run retention -w @licita/api [-- --dry-run]` | Filas en transacción bajo los candados de la carga y del inicio de análisis; archivos después del commit, bajo candado por huella; registro solo con conteos (LEG-18, SEC-112) |
 
 El puerto `AnalysisQueue` completa la tabla 5.2.2: **decisión que encapsula** [ADR-0032](../decisiones/adr/0032-cola-postgresql-con-trabajador.md) y la librería 🟡; **adaptador de pruebas**: el mismo, contra la base de pruebas (`test/analysis-queue.integration.test.ts`).
 
@@ -433,6 +434,7 @@ Se dejan anotadas para corregirlas en una tarea aparte. No se editan aquí porqu
 | 6.3 | Carga del pliego y análisis (en proceso y por la cola) | CU-04, CU-05, CU-07 | [uml-secuencia-analisis.puml](diagramas/uml-secuencia-analisis.puml), [uml-secuencia-cola.puml](diagramas/uml-secuencia-cola.puml), [uml-estados-analisis.puml](diagramas/uml-estados-analisis.puml) | Corazón del producto: costo, citas y asincronía |
 | 6.4 | Ingesta incremental (manual y programada) | CU-01, RF-001 a RF-007 | — | Única escritura masiva de datos públicos |
 | 6.5 | Apagado, caída y recuperación | RNF-019, RNF-020 | [uml-secuencia-cola.puml](diagramas/uml-secuencia-cola.puml) (últimos dos bloques) | Fiabilidad al desplegar (QS-08) |
+| 6.6 | Retención de pliegos y análisis (F8-T07) | LEG-18, SEC-112 | — | Único borrado automático de datos con contenido personal (Ley 1581, art. 4 lit. b) |
 
 ### 6.1 Arranque
 
@@ -497,6 +499,19 @@ Fuente: [uml-secuencia-cola.puml](diagramas/uml-secuencia-cola.puml). Puntos cla
 | Trabajo agotado (3 intentos) | — | `recoverOrphaned` marca el análisis `interrupted` porque ya no tiene trabajo vivo, y `pruneFailed` borra el trabajo |
 | SODA o el LLM caídos | La ficha sale sin documentos nuevos; el análisis termina `fallido` con motivo (`provider-error`) | Igual |
 
+### 6.6 Retención de pliegos y análisis (F8-T07)
+
+1. Se dispara desde el crontab del trabajador (`retencion-pliegos`, `RETENTION_SCHEDULE` 🟡 `0 8 * * *` en UTC, 2 intentos; `off` la desactiva) o a mano con `npm run retention -w @licita/api [-- --dry-run]`. Corre en los dos modos de ejecución; necesita el mismo `PDF_STORE_DIR` que la API (en Compose, el volumen `licita-pliegos` está montado en `api` y en `worker`).
+2. `RetentionService` calcula los cortes con el reloj inyectado: hoy menos `PLIEGO_RETENTION_MONTHS` meses de calendario y hoy menos `STALE_ANALYSIS_RETENTION_DAYS` días (plazos 🟡 ⚖ hasta F7-T06, ADR-0019).
+3. Busca los procesos candidatos: los que tienen PDF o análisis y cuya **fecha de cierre** (🟡 `processes.closing_at`, cierre de la recepción de ofertas; si falta, la última carga de PDF o el último análisis) es anterior al corte, y los que tienen un análisis terminado anterior al corte de desactualizados con PDF cambiados después.
+4. Por cada proceso abre una transacción, toma el candado del proceso (`licita:pliego:<id>`, el de la carga) y el de inicio de análisis, vuelve a leer y decide con `planProcess` (función pura):
+   - **Tope vencido:** borra todas las filas de `pliego_files` (con el texto por página) y todos los análisis (con la extracción y los fragmentos citados). Si hay un análisis `en-cola` o `en-proceso`, salta el proceso y lo reintenta al día siguiente. Quedan el proceso y la lista de documentos de SECOP (datos públicos sin contenido del pliego).
+   - **Análisis desactualizado** (sus huellas no son las de los PDF actuales, la misma regla que la ficha): lo borra si lleva más del plazo desactualizado, contado desde la carga más antigua de los PDF actuales posterior al análisis.
+5. Después del commit, por cada huella liberada toma el candado `licita:pdf:<huella>` y borra el archivo del almacén si ninguna fila la usa ya (otro proceso pudo cargar el mismo PDF). Un archivo ausente no es un error.
+6. Registra solo conteos (procesos vencidos y saltados, PDF, análisis vencidos y desactualizados, archivos liberados). Con `--dry-run` solo cuenta.
+
+Límite conocido: la caché de extracción en memoria (RIE-05) de cada proceso no se invalida al borrar; se pierde al reiniciar. La caché persistente por huella (ADR-0031) deberá borrarse en este mismo paso.
+
 ---
 
 ## 7. Vista de despliegue
@@ -514,8 +529,8 @@ La demo corre en un solo equipo. La meta de F3-T07 es que **db, api, worker y we
 | Nodo | Artefacto o imagen | Puerto | Datos | Notas |
 |---|---|---|---|---|
 | `db` | `pgvector/pgvector:pg18` (🟡) | `127.0.0.1:55432 → 5432` | Volumen `licita-db`: esquemas `public` y `graphile_worker` | Credenciales de desarrollo «licita» solo locales (AM-10); `healthcheck` con `pg_isready` |
-| `api` | `@licita/api`, `node src/server.ts` | 3001 (solo para la web) | Almacén de PDF en `PDF_STORE_DIR` (🟡 `data/pliegos`): necesita un volumen propio | Única que escribe el almacén. El trabajador no lo necesita: lee el texto por página de la base |
-| `worker` | `@licita/api`, `node src/cli/worker.ts` | ninguno | — | `ANALYSIS_EXECUTION` debe tener **el mismo valor** que en `api` (RIE-01) |
+| `api` | `@licita/api`, `node src/server.ts` | 3001 (solo para la web) | Almacén de PDF en `PDF_STORE_DIR` (🟡 `data/pliegos`): necesita un volumen propio | Única que guarda PDF en el almacén |
+| `worker` | `@licita/api`, `node src/cli/worker.ts` | ninguno | El mismo almacén de PDF que `api` (volumen compartido) | `ANALYSIS_EXECUTION` debe tener **el mismo valor** que en `api` (RIE-01). Analiza con el texto por página de la base; solo borra PDF del almacén en la retención (F8-T07, §6.6) |
 | `web` | `@licita/web`, `next start` | `127.0.0.1:3000` | — | Único puerto que usa la persona; llama a la API con `LICITA_API_URL` |
 
 **Configuración:** variables de entorno con los nombres de `.env.example` (el `.env` real no se versiona). Por defecto, `LLM_PROVIDER=fake` y `ANALYSIS_EXECUTION=in-process`: la demo corre sin red al LLM y sin gasto.
@@ -669,7 +684,7 @@ Los ADR de negocio y legales sin efecto directo en la estructura (0007 precios, 
 
 - `DocumentParser` (ADR-0002) se llama `PdfReader` en el código; `FileStorage` (diagramas antiguos) se llama `PdfStore`. No cambia ninguna decisión (DIF-03, DIF-05).
 - La compatibilidad no se guarda: se calcula al leer con el perfil actual (RF-045).
-- El trabajador no toca el almacén de PDF: trabaja con el texto por página guardado en la base.
+- El trabajador analiza con el texto por página guardado en la base; del almacén de PDF solo borra, en la retención (F8-T07, §6.6).
 
 ### 9.4 Decisiones abiertas que afectan a la arquitectura
 

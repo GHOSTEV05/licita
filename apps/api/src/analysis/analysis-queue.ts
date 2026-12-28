@@ -13,6 +13,8 @@ import type { Database } from "../infra/db/client.ts";
 export const ANALYZE_TASK = "analizar-pliego";
 export const INGEST_TASK = "ingesta-incremental";
 export const RECOVER_TASK = "recuperar-analisis";
+/** Retención de pliegos y análisis (F8-T07); la tarea vive en `worker/tasks.ts`. */
+export const RETENTION_TASK = "retencion-pliegos";
 /** 🟡 PROVISIONAL: intentos de un análisis. Solo se repite si el trabajador se cae o se apaga a mitad de camino. */
 export const ANALYZE_MAX_ATTEMPTS = 3;
 const JOB_KEY_PREFIX = "analisis:";

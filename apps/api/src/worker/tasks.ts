@@ -1,14 +1,15 @@
 /**
  * Tareas del trabajador (ADR-0032, F3-T07): el análisis encolado por la API, la recuperación de análisis
- * huérfanos y la ingesta incremental periódica. La carga útil se valida: en la cola solo hay ids, pero una fila
+ * huérfanos, la ingesta incremental periódica y la retención diaria de pliegos y análisis (F8-T07). La carga útil se valida: en la cola solo hay ids, pero una fila
  * de la tabla de trabajos no es de confianza.
  */
 import type { JobHelpers, Task, TaskList } from "graphile-worker";
 import { z } from "zod";
-import { ANALYZE_TASK, INGEST_TASK, RECOVER_TASK } from "../analysis/analysis-queue.ts";
+import { ANALYZE_TASK, INGEST_TASK, RECOVER_TASK, RETENTION_TASK } from "../analysis/analysis-queue.ts";
 import { safeErrorFields } from "../app.ts";
 import { IngestionAlreadyRunningError } from "../infra/secop/incremental-ingestion.ts";
 import type { IngestionRunReport } from "../infra/secop/incremental-ingestion.ts";
+import type { RetentionReport } from "../retention/retention-service.ts";
 
 const analyzePayload = z.object({ analysisId: z.uuid() });
 
@@ -34,6 +35,8 @@ export interface WorkerDependencies {
   readonly ingest: (handlers: IngestionErrorHandlers) => Promise<IngestionRunReport>;
   /** Marca los análisis huérfanos (`AnalysisService.recoverOrphaned`). Sin ella, la tarea no hace nada. */
   readonly recover?: () => Promise<number>;
+  /** Aplica la retención (`RetentionService.run`). Sin ella, la tarea no hace nada. */
+  readonly retention?: () => Promise<RetentionReport>;
   readonly log: (fields: Record<string, string | number>) => void;
 }
 
@@ -121,21 +124,44 @@ export function workerTasks(deps: WorkerDependencies): TaskList {
     }
   };
 
-  return { [ANALYZE_TASK]: analyze, [RECOVER_TASK]: recover, [INGEST_TASK]: ingest };
+  // Solo conteos: ningún id, huella ni contenido de los pliegos borrados (SEC-110).
+  const retention: Task = async () => {
+    if (!deps.retention) return;
+    const report = await deps.retention();
+    deps.log({
+      msg: "retención aplicada",
+      expiredProcesses: report.expiredProcesses,
+      skippedActiveProcesses: report.skippedActiveProcesses,
+      pliegoFiles: report.pliegoFiles,
+      expiredAnalyses: report.expiredAnalyses,
+      staleAnalyses: report.staleAnalyses,
+      storedPdfsRemoved: report.storedPdfsRemoved,
+    });
+  };
+
+  return {
+    [ANALYZE_TASK]: analyze,
+    [RECOVER_TASK]: recover,
+    [INGEST_TASK]: ingest,
+    [RETENTION_TASK]: retention,
+  };
 }
 
 /**
- * Crontab del trabajador: la recuperación de análisis huérfanos (si `recover` está activo) y la ingesta (si
- * `ingestionSchedule` no es `null`).
+ * Crontab del trabajador: la recuperación de análisis huérfanos (si `recover` está activo), la ingesta (si
+ * `ingestionSchedule` no es `null`) y la retención (si `retentionSchedule` no es `null` ni falta).
  */
 export function workerCrontab(options: {
   readonly ingestionSchedule: string | null;
   readonly recover: boolean;
+  readonly retentionSchedule?: string | null;
 }): string {
   const lines: string[] = [];
   // ?max=1: si falla, la siguiente ejecución programada (5 min después) lo vuelve a intentar.
   if (options.recover) lines.push(`${RECOVER_SCHEDULE} ${RECOVER_TASK} ?max=1`);
   // ?max=2: si falla (SODA caído), un reintento; la siguiente ejecución programada continúa donde quedó.
   if (options.ingestionSchedule !== null) lines.push(`${options.ingestionSchedule} ${INGEST_TASK} ?max=2`);
+  // ?max=2: es idempotente; si falla, un reintento, y lo que quede lo borra la ejecución del día siguiente.
+  if (options.retentionSchedule) lines.push(`${options.retentionSchedule} ${RETENTION_TASK} ?max=2`);
   return lines.join("\n");
 }

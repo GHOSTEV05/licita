@@ -13,7 +13,8 @@
     "pdf:inspect": "node src/cli/pdf.ts",
     "evals": "node src/cli/evals.ts",
     "ingest": "node src/cli/ingest.ts",
-    "worker": "node src/cli/worker.ts"
+    "worker": "node src/cli/worker.ts",
+    "retention": "node src/cli/retention.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
