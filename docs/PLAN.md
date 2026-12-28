@@ -96,7 +96,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 ## Infraestructura e ingesta
 
 - [ ] **F3-T06** Autenticación y multi-tenant (cuenta, empresas, usuarios, roles) según ASVS L2. dep: F3-T04, F2-T06
-- [ ] **F3-T07** Contenedores de la app y entorno de staging. dep: F3-T03
+- [~] **F3-T07** Contenedores de la app y entorno de staging. dep: F3-T03 *(2026-12-28: avance: cola de ADR-0032 implementada (graphile-worker, trabajador `npm run worker -w @licita/api`, recuperación de análisis huérfanos y reintento al apagar), con las pruebas de integración en verde contra PostgreSQL; faltan el Dockerfile, el servicio del trabajador en docker-compose y el entorno de staging)*
 - [x] **F4-T06** Programación de la ingesta incremental y detección de adendas. dep: F4-T05 (2026-12-19: `runIngestion` con registro en `ingestion_runs`, procesos seguidos y aviso en la ficha; sin descarga de PDF, ADR-0029)
 
 ## Motor de IA
