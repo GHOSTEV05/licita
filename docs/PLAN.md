@@ -132,7 +132,7 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 
 ## Material de portafolio
 
-- [ ] **F9-T01** Caso de estudio técnico (problema, arquitectura, decisiones, evals, costos, lecciones) en `docs/portafolio/caso-de-estudio.md`. dep: F5-T08
+- [x] **F9-T01** Caso de estudio técnico (problema, arquitectura, decisiones, evals, costos, lecciones) en `docs/portafolio/caso-de-estudio.md`. dep: F5-T08 *(2026-12-28: con enlaces a ADR, código, evals y auditorías y el diagrama C4 de contenedores; la exactitud y el costo real quedan «pendiente de medir» hasta F5-T01 y F5-T09)*
 - [ ] **F9-T04** Artículo/post técnico (extracción con citas sobre pliegos colombianos). dep: F9-T01
 
 ---
