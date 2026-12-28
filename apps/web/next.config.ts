@@ -34,7 +34,12 @@ const SECURITY_HEADERS = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
 ];
 
+// La imagen de contenedor (Dockerfile, etapa «web») pide la salida autónoma: un servidor mínimo con solo las
+// dependencias que usa. En desarrollo y en el CI se mantiene `next start` (la salida autónoma lo desaconseja).
+const standalone = process.env["NEXT_OUTPUT"] === "standalone";
+
 const nextConfig: NextConfig = {
+  ...(standalone ? { output: "standalone" as const } : {}),
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,

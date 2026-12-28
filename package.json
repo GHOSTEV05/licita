@@ -22,6 +22,9 @@
     "coverage": "node scripts/run-vitest.mjs run --coverage",
     "db:up": "docker compose up -d --wait db",
     "db:down": "docker compose down",
+    "demo:up": "docker compose --profile demo up -d --build --wait",
+    "demo:down": "docker compose --profile demo down",
+    "demo:logs": "docker compose --profile demo logs -f api worker web",
     "db:setup": "npm run db:up && npm run db:migrate -w @licita/api && npm run db:seed -w @licita/api",
     "build:web": "npm run build -w @licita/web",
     "test:e2e": "npm run test:e2e -w @licita/web"

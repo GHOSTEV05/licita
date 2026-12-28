@@ -1,0 +1,42 @@
+# Contexto de las imágenes (Dockerfile): solo el código y los manifiestos que se copian.
+# Secretos: nunca entran en una imagen.
+.env
+.env.*
+**/.env
+**/.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+credentials*.json
+service-account*.json
+secrets/
+
+# Historial, herramientas y dependencias locales (se instalan con npm ci dentro de la imagen).
+.git
+.githooks
+.github
+.claude
+**/node_modules
+**/.next
+**/coverage
+**/dist
+**/*.tsbuildinfo
+**/test-results
+**/playwright-report
+
+# Pliegos cargados, datos locales, evals y fixtures (no forman parte de la app).
+**/data
+data
+evals
+licita-evals
+fixtures
+docs
+test
+**/test
+**/e2e
+**/*.test.ts
+**/*.test.tsx
+*.log
