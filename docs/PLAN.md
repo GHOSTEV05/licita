@@ -91,12 +91,12 @@ Cada tarea tiene un ID, dependencias (`dep:`) y criterios de aceptación (CA). L
 - [x] **F2-T08** Gestión de riesgos de IA (referencia ISO/IEC 42001 + NIST AI RMF: gobernar, mapear, medir, gestionar) en `docs/ia/gestion-riesgos-ia.md`. dep: F2-T07 *(2026-12-19: funciones GOBERNAR, MAPEAR, MEDIR y GESTIONAR; registro RIA-01 a RIA-12; métricas con umbrales; respuesta a incidentes; correspondencia con el Anexo A de ISO/IEC 42001)*
 - [x] **F2-T09** Estrategia de pruebas ISO/IEC/IEEE 29119 en `docs/calidad/estrategia-pruebas.md`. dep: F2-T04 *(2026-12-19: riesgos de producto RP-01 a RP-10, niveles, técnicas de 29119-4, entornos y datos, criterios de salida, métricas, protocolo de evals y brechas)*
 - [x] **F2-T10** Contrato API OpenAPI 3.1 en `docs/api/openapi.yaml` (puede generarse desde los esquemas de Fastify). dep: F2-T03 *(2026-12-20: escrito a mano, porque las rutas validan con Zod y no declaran esquemas de Fastify; `redocly lint` sin errores; diferencias API-01 a API-15 en `docs/api/README.md`)*
-- [ ] **F2-T11** arc42 secciones 6-12, C4 nivel 3 y diagrama de despliegue. dep: F2-T02
+- [x] **F2-T11** arc42 secciones 6-12, C4 nivel 3 y diagrama de despliegue. dep: F2-T02 *(2026-12-28: arc42 §6 a §12; C4 nivel 3 del trabajador y de la web; despliegue local (Docker Compose) y PaaS objetivo (ADR-0009, ADR-0017) en `uml-despliegue.puml`; secuencia de la cola; riesgos RIE-01 a RIE-10 y deuda DT-01 a DT-10 en §11)*
 
 ## Infraestructura e ingesta
 
 - [ ] **F3-T06** Autenticación y multi-tenant (cuenta, empresas, usuarios, roles) según ASVS L2. dep: F3-T04, F2-T06
-- [~] **F3-T07** Contenedores de la app y entorno de staging. dep: F3-T03 *(2026-12-28: avance: cola de ADR-0032 implementada (graphile-worker, trabajador `npm run worker -w @licita/api`, recuperación de análisis huérfanos y reintento al apagar), con las pruebas de integración en verde contra PostgreSQL; faltan el Dockerfile, el servicio del trabajador en docker-compose y el entorno de staging)*
+- [~] **F3-T07** Contenedores de la app y entorno de staging. dep: F3-T03 *(2026-12-28: avance: cola de ADR-0032 implementada (graphile-worker, trabajador `npm run worker -w @licita/api`, recuperación de análisis huérfanos y reintento al apagar), con las pruebas de integración en verde contra PostgreSQL; faltan el Dockerfile, el servicio del trabajador en docker-compose y el entorno de staging)* CA adicionales (arc42 §11): mismo `ANALYSIS_EXECUTION` en api y worker (RIE-01); `HOST` y lista blanca de `Host` configurables para la red de Compose (RIE-02); volumen de `PDF_STORE_DIR` en api (RIE-04).
 - [x] **F4-T06** Programación de la ingesta incremental y detección de adendas. dep: F4-T05 (2026-12-19: `runIngestion` con registro en `ingestion_runs`, procesos seguidos y aviso en la ficha; sin descarga de PDF, ADR-0029)
 
 ## Motor de IA

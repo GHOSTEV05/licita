@@ -1,0 +1,118 @@
+@startuml uml-secuencia-cola
+' UML 2.5.1 — Diagrama de secuencia: análisis encolado, ejecución en el trabajador, apagado y recuperación
+' (ANALYSIS_EXECUTION=queue; ADR-0032, F3-T07). Complementa uml-secuencia-analisis.puml, que dibuja el modo
+' in-process y deja la cola como «futuro».
+' Fecha: 2026-12-28. Fuente: apps/api/src/analysis/analysis-service.ts (start, execute, recoverOrphaned, #run),
+' analysis/analysis-queue.ts (PostgresAnalysisQueue), worker/tasks.ts (workerTasks, unlessAborted,
+' workerCrontab), cli/worker.ts, composition.ts. La librería graphile-worker es PROVISIONAL.
+' Descrito en docs/arquitectura/arc42.md, sección 6.3.
+
+autonumber
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam responseMessageBelowArrow true
+skinparam note {
+  BackgroundColor #FFF8DC
+  BorderColor #B8A04A
+}
+
+title Licita — Análisis por la cola en PostgreSQL (UML 2.5.1, ADR-0032)
+
+participant "Servidor de la web\n(actions.ts)" as web
+box "Proceso de la API" #F5F8FC
+  participant "Rutas\n(analysis-routes.ts)" as rutas
+  participant "AnalysisService\n(API)" as svcApi
+  participant "PostgresAnalysisQueue\n(API)" as qApi
+end box
+database "PostgreSQL\n(analyses, graphile_worker.jobs)" as db
+box "Proceso del trabajador (cli/worker.ts)" #F4FAF2
+  participant "Runner de\ngraphile-worker" as runner
+  participant "Tareas\n(worker/tasks.ts)" as tasks
+  participant "AnalysisService\n(trabajador)" as svcW
+  participant "PliegoAnalyzer\n+ LlmClient" as analyzer
+end box
+
+== Encolado (en la API) ==
+web -> rutas : POST /processes/{portfolioId}/analyses
+rutas -> svcApi : start(portfolioId)
+note right of svcApi
+  Las validaciones previas (proceso, modalidad,
+  pliego, análisis ya completado) son las de
+  uml-secuencia-analisis.puml.
+end note
+svcApi -> db : BEGIN; pg_advisory_xact_lock(...)
+svcApi -> db : SELECT análisis activo del proceso; conteo del límite diario
+alt ya hay uno en curso o se alcanzó el límite
+  svcApi -> db : COMMIT (sin insertar)
+  svcApi --> rutas : already-running | limit-reached
+  rutas --> web : 202 con el mismo id | 429
+else se puede iniciar
+  svcApi -> db : INSERT analyses (status: en-cola)
+  svcApi -> qApi : enqueue(tx, analysisId)
+  qApi -> db : SELECT graphile_worker.add_job('analizar-pliego',\n{analysisId}, max_attempts => 3, job_key => 'analisis:<id>')
+  svcApi -> db : COMMIT
+  note right of db
+    Análisis y trabajo se confirman juntos:
+    si la transacción se deshace, no queda
+    un trabajo huérfano. NOTIFY despierta
+    al trabajador.
+  end note
+  svcApi --> rutas : {kind: started, id, status: en-cola}
+  rutas --> web : 202 {id, status: en-cola}
+end
+
+== Ejecución (en el trabajador) ==
+db -->> runner : NOTIFY (o sondeo cada 2 s)
+runner -> db : toma y bloquea el trabajo (locked_at, attempts + 1)
+runner -> tasks : analizar-pliego(payload, helpers.abortSignal)
+alt la carga útil no es {analysisId: uuid}
+  tasks -> tasks : registra «trabajo de análisis inválido» y termina sin reintento
+else carga útil válida
+  tasks -> svcW : execute(analysisId)
+  svcW -> db : SELECT estado, proceso, huellas, modalidad
+  alt no existe o ya está completado / fallido
+    svcW --> tasks : (nada que hacer; idempotente)
+  else en-cola o en-proceso (incluye un reintento)
+    svcW -> db : UPDATE status = en-proceso, started_at
+    alt LLM_PROVIDER=fake
+      svcW -> db : UPDATE fallido, motivo ai-disabled
+    else proveedor real
+      svcW -> db : SELECT texto por página de pliego_files
+      svcW -> analyzer : analyze(documentos, modalidad)
+      analyzer --> svcW : outcome (completado o fallido con motivo)
+      svcW -> db : UPDATE completado (extracción, verificación, uso) | fallido (motivo)
+    end
+    note right of svcW
+      Cualquier excepción del análisis se guarda como
+      fallido «provider-error» y el trabajo termina bien:
+      graphile solo reintenta si el proceso se apaga o muere.
+    end note
+    svcW --> tasks : ok
+  end
+  tasks --> runner : ok
+  runner -> db : borra el trabajo terminado
+end
+
+== Apagado ordenado (SIGTERM de un despliegue) ==
+runner -> runner : deja de tomar trabajos
+runner ->> tasks : abortSignal (5 s después)
+tasks --> runner : WorkerShutdownError
+runner -> db : marca el intento fallido; reintento con espera\n(si attempts < max_attempts)
+note over runner, svcW
+  El análisis sigue «en-proceso»; el próximo trabajador vuelve a ejecutar
+  execute(id), que lo repite desde el principio. Cada reintento puede llamar
+  al LLM sin descontar del cupo diario (SEC-118, deuda DT-03 de §11).
+end note
+
+== Recuperación (crontab */5 min y al arrancar) ==
+loop cada 5 minutos (recuperar-analisis ?max=1)
+  runner -> tasks : recuperar-analisis
+  tasks -> svcW : recoverOrphaned(45 min)
+  svcW -> db : SELECT análisis en-cola o en-proceso
+  svcW -> db : liveJobs(ids): trabajos con intentos pendientes o bloqueados
+  svcW -> db : UPDATE fallido «interrupted» si no tienen trabajo vivo\no llevan en-proceso más de 45 min (PROVISIONAL)
+  svcW -> db : pruneFailed(): remove_job de los que agotaron intentos
+  svcW --> tasks : n marcados
+end
+
+@enduml
