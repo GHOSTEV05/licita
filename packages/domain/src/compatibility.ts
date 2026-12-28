@@ -618,10 +618,11 @@ export function computeCompatibility(input: CompatibilityInput): CompatibilityRe
       "Proceso de régimen especial: la entidad no se rige por el Decreto 1082. Licita solo aplica las reglas que el pliego cita; confirme los factores legales en el documento.",
     );
   }
-  const closing = closingDateOf(extraction, statusOf) ?? process.closingDate;
-  if (closing !== undefined && profile.rup.finalityDate > closing.slice(0, 10)) {
+  const closing = colombianDateTime(closingDateOf(extraction, statusOf) ?? process.closingDate);
+  // Se compara con la fecha del cierre en Colombia: un cierre a las 20:00 (−05:00) es del día siguiente en UTC.
+  if (closing !== null && profile.rup.finalityDate > closing.isoDate) {
     warnings.push(
-      `Su RUP queda en firme el ${profile.rup.finalityDate}, después del cierre (${closing.slice(0, 10)}): podría no estar en firme al presentar la oferta.`,
+      `Su RUP queda en firme el ${calendarDate(profile.rup.finalityDate)}, después del cierre (${closing.text}): podría no estar en firme al presentar la oferta.`,
     );
   }
 
@@ -637,6 +638,35 @@ export function computeCompatibility(input: CompatibilityInput): CompatibilityRe
     missing,
     warnings,
   };
+}
+
+const BOGOTA_PARTS = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Bogota",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** Fecha de calendario «AAAA-MM-DD» escrita «dd/mm/aaaa» (RNF-015). */
+function calendarDate(isoDate: string): string {
+  const [year, month, day] = isoDate.split("-");
+  return `${day ?? ""}/${month ?? ""}/${year ?? ""}`;
+}
+
+/**
+ * Fecha y hora ISO 8601 con zona en hora de Colombia: la fecha «AAAA-MM-DD» para comparar y el texto
+ * «dd/mm/aaaa hh:mm» (RNF-015). `null` si no hay fecha o no se puede leer.
+ */
+function colombianDateTime(value: string | undefined): { isoDate: string; text: string } | null {
+  if (value === undefined) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const parts = Object.fromEntries(BOGOTA_PARTS.formatToParts(date).map((part) => [part.type, part.value]));
+  const isoDate = `${parts["year"] ?? ""}-${parts["month"] ?? ""}-${parts["day"] ?? ""}`;
+  return { isoDate, text: `${calendarDate(isoDate)} ${parts["hour"] ?? ""}:${parts["minute"] ?? ""}` };
 }
 
 function closingDateOf(
