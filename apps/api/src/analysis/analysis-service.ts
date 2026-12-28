@@ -16,7 +16,7 @@ import type {
   PliegoExtraction,
   PliegoPage,
 } from "@licita/domain";
-import { and, count, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { PliegoAnalyzer } from "../ai/pliego-analyzer.ts";
 import type { AnalysisQueue } from "./analysis-queue.ts";
 import { safeErrorFields } from "../app.ts";
@@ -69,8 +69,15 @@ const FAILURE_MESSAGES: Record<string, string> = {
   refused: "El proveedor de IA no analizó este documento.",
   truncated: "El pliego es demasiado extenso para analizarlo completo en una sola pasada.",
   "provider-error": "El servicio de IA no respondió. Intente de nuevo más tarde.",
-  interrupted: "El análisis se interrumpió (la API se reinició). Inícielo de nuevo.",
+  interrupted: "El análisis se interrumpió (se reinició el servicio). Inícielo de nuevo.",
 };
+
+/**
+ * 🟡 PROVISIONAL: un análisis «en-proceso» desde hace más de esto se da por perdido (el trabajador murió de golpe y
+ * graphile-worker no libera su trabajo hasta 4 h después). Cubre el plazo del cliente del LLM (10 min) con sus
+ * dos reintentos.
+ */
+export const DEFAULT_STUCK_AFTER_MS = 45 * 60_000;
 
 export interface AnalysisServiceOptions {
   readonly db: Database;
@@ -274,6 +281,44 @@ export class AnalysisService {
       })
       .where(inArray(analyses.status, ["en-cola", "en-proceso"]))
       .returning({ id: analyses.id });
+    return rows.length;
+  }
+
+  /**
+   * Con la cola (ADR-0032; lo programa el trabajador): marca «interrumpidos» los análisis activos que nadie va a
+   * terminar, para que no bloqueen el proceso para siempre. Son los que no tienen un trabajo vivo en la cola
+   * (agotó sus intentos, o el análisis se creó sin cola) y los «en-proceso» desde hace más de `stuckAfterMs`.
+   * Después borra los trabajos que agotaron sus intentos. Devuelve cuántos análisis marcó.
+   */
+  async recoverOrphaned(stuckAfterMs: number = DEFAULT_STUCK_AFTER_MS): Promise<number> {
+    const { db, queue } = this.#options;
+    if (!queue) throw new Error("recoverOrphaned requiere la cola (ANALYSIS_EXECUTION=queue).");
+    const active = await db
+      .select({ id: analyses.id })
+      .from(analyses)
+      .where(inArray(analyses.status, ["en-cola", "en-proceso"]));
+    const live = await queue.liveJobs(active.map((row) => row.id));
+    const orphaned = active.map((row) => row.id).filter((id) => !live.has(id));
+    const stuckBefore = new Date(this.#now().getTime() - stuckAfterMs);
+    // La condición de estado se repite en el UPDATE: si el análisis terminó entre las dos lecturas, no se toca.
+    const rows = await db
+      .update(analyses)
+      .set({
+        status: "fallido",
+        failureReason: "interrupted",
+        completedAt: this.#now(),
+        updatedAt: this.#now(),
+      })
+      .where(
+        or(
+          orphaned.length > 0
+            ? and(inArray(analyses.id, orphaned), inArray(analyses.status, ["en-cola", "en-proceso"]))
+            : sql`false`,
+          and(eq(analyses.status, "en-proceso"), lt(analyses.startedAt, stuckBefore)),
+        ),
+      )
+      .returning({ id: analyses.id });
+    await queue.pruneFailed();
     return rows.length;
   }
 
