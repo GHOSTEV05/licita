@@ -86,7 +86,19 @@ describe("loadConfig", () => {
       "api",
       "web.local",
     ]);
-    for (const value of ["*", "api:3001", "evil example", "*.example", "-api"]) {
+    for (const value of [
+      "*",
+      "api:3001",
+      "evil example",
+      "*.example",
+      "-api",
+      "api.",
+      "0.0.0.0",
+      "169.254.169.254",
+      "192.168.1.20",
+      "::1",
+      "123",
+    ]) {
       expect(configError({ API_ALLOWED_HOSTS: value }).variables).toEqual(["API_ALLOWED_HOSTS"]);
     }
   });
