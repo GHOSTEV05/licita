@@ -1,7 +1,40 @@
-# Servicios locales para la demo del MVP (F3-T04).
+# Servicios locales para la demo del MVP (F3-T04, F3-T07).
 # 🟡 PROVISIONAL (solo desarrollo local): usuario y contraseña por defecto "licita". El puerto queda ligado a
 # 127.0.0.1, así que la base no es accesible desde la red (modelo de amenazas, AM-05). En cualquier
 # despliegue se usan credenciales gestionadas por el PaaS (ADR-0009), nunca estas.
+#
+# Dos formas de uso:
+#   - Desarrollo (`npm run db:setup`): solo `db`; la API y la web corren con `npm run dev`.
+#   - Demo con Docker (`npm run demo:up`, perfil «demo»): además `migrate`, `api`, `worker` y `web`.
+#     Web en http://127.0.0.1:3000 (LICITA_WEB_PORT). La API no publica puerto.
+#
+# Red de la demo: la API escucha en la red privada de Compose (HOST=0.0.0.0 con el opt-in explícito
+# API_ALLOW_NON_LOOPBACK=true; SEC-008) pero **no publica puerto**: solo la alcanzan los contenedores de este
+# proyecto. Acepta `Host: api` además de loopback (API_ALLOWED_HOSTS; AM-20). El único puerto publicado es el de
+# la web, y solo en 127.0.0.1 del anfitrión.
+#
+# Variables: no hay secretos aquí. El proveedor de IA es "fake" por defecto (sin gasto). Para usar Claude se
+# exportan LLM_PROVIDER, LLM_MODEL_ANALYSIS y ANTHROPIC_API_KEY en la terminal (o en .env, que Compose lee
+# para sustituir variables); ver .env.example.
+
+x-app-env: &app-env
+  NODE_ENV: production
+  # El host «db» es el servicio de abajo; no se toma DATABASE_URL de .env (apunta a 127.0.0.1 del anfitrión).
+  DATABASE_URL: postgres://${POSTGRES_USER:-licita}:${POSTGRES_PASSWORD:-licita}@db:5432/${POSTGRES_DB:-licita}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+  LLM_MODEL_ANALYSIS: ${LLM_MODEL_ANALYSIS:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  LLM_EFFORT: ${LLM_EFFORT:-medium}
+  LLM_MAX_OUTPUT_TOKENS: ${LLM_MAX_OUTPUT_TOKENS:-16000}
+  ANALYSIS_LIMIT_PER_COMPANY_PER_DAY: ${ANALYSIS_LIMIT_PER_COMPANY_PER_DAY:-10}
+  ANALYSIS_LIMIT_GLOBAL_PER_DAY: ${ANALYSIS_LIMIT_GLOBAL_PER_DAY:-100}
+  # 🟡 PROVISIONAL (la demo en Docker tiene trabajador): los análisis van a la cola (ADR-0032). Va en el ancla
+  # para que `api` y `worker` tengan siempre el mismo valor: con el trabajador en «queue» y la API en
+  # «in-process», recoverOrphaned marcaría como interrumpidos los análisis que ejecuta la API.
+  ANALYSIS_EXECUTION: ${DEMO_ANALYSIS_EXECUTION:-queue}
+  SECOP_SODA_APP_TOKEN: ${SECOP_SODA_APP_TOKEN:-}
+
 services:
   db:
     image: pgvector/pgvector:pg18
@@ -19,5 +52,89 @@ services:
       timeout: 3s
       retries: 30
 
+  # Migraciones y empresa de ejemplo (idempotentes) antes de arrancar la API y el trabajador.
+  migrate:
+    profiles: [demo]
+    build: { context: ., target: api }
+    image: licita-api:local
+    environment: *app-env
+    command: ["sh", "-c", "node src/cli/db.ts migrate && node src/cli/db.ts seed"]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    profiles: [demo]
+    build: { context: ., target: api }
+    image: licita-api:local
+    environment:
+      <<: *app-env
+      # 🟡 PROVISIONAL (solo contenedores): escucha en la red de Compose, sin puerto publicado.
+      HOST: 0.0.0.0
+      API_ALLOW_NON_LOOPBACK: "true"
+      API_ALLOWED_HOSTS: api
+    # Solo la API guarda y borra los PDF; el trabajador lee el texto por página de la base.
+    volumes:
+      - licita-pliegos:/data/pliegos
+    expose: ["3001"]
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    # Límite duro de memoria (SEC-108; pdfjs-reader.ts: el vigía tolera 1 GB de crecimiento por lectura y una
+    # sola asignación enorme puede adelantársele). 🟡 PROVISIONAL (ajustar con mediciones): 1,5 GB, sin swap.
+    mem_limit: ${LICITA_API_MEM_LIMIT:-1536m}
+    memswap_limit: ${LICITA_API_MEM_LIMIT:-1536m}
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    restart: unless-stopped
+    stop_grace_period: 15s
+
+  worker:
+    profiles: [demo]
+    image: licita-api:local
+    pull_policy: never
+    environment:
+      <<: *app-env
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+      # 🟡 PROVISIONAL: ingesta incremental cada 6 h (consulta datos.gov.co); «off» la desactiva.
+      INGESTION_SCHEDULE: ${INGESTION_SCHEDULE:-0 */6 * * *}
+    command: ["node", "src/cli/worker.ts"]
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    # 🟡 PROVISIONAL: sin healthcheck (el trabajador no tiene puerto HTTP); si el proceso cae, Docker lo reinicia.
+    healthcheck: { disable: true }
+    mem_limit: ${LICITA_WORKER_MEM_LIMIT:-1g}
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    restart: unless-stopped
+    # El trabajador aborta los análisis en curso 5 s después de SIGTERM para que se reintenten (ADR-0032).
+    stop_grace_period: 15s
+
+  web:
+    profiles: [demo]
+    build: { context: ., target: web }
+    image: licita-web:local
+    environment:
+      # El servidor de Next llama a la API por la red de Compose; el navegador nunca la llama (AM-05).
+      LICITA_API_URL: http://api:3001
+    ports:
+      - "127.0.0.1:${LICITA_WEB_PORT:-3000}:3000"
+    depends_on:
+      api: { condition: service_healthy }
+    mem_limit: ${LICITA_WEB_MEM_LIMIT:-768m}
+    read_only: true
+    # Next escribe su caché en .next/cache; con el sistema de archivos de solo lectura va a memoria.
+    tmpfs: [/tmp, "/app/apps/web/.next/cache:uid=1000,gid=1000"]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    restart: unless-stopped
+
 volumes:
   licita-db:
+  # Almacén local de los PDF cargados (PDF_STORE_DIR=/data/pliegos; no se sirve por HTTP, RNF-023).
+  licita-pliegos:

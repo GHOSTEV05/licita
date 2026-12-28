@@ -1,6 +1,7 @@
 import type { CompanyProfile } from "@licita/domain";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.ts";
+import { LOOPBACK_HOSTNAMES } from "../src/http/request-guards.ts";
 import { CompanyProfileService } from "../src/companies/profile-service.ts";
 import { SAMPLE_COMPANY_ID, sampleCompany, sampleProfile } from "../src/infra/db/sample-company.ts";
 import { InMemoryCompanyProfileRepository } from "./support/in-memory-profile-repository.ts";
@@ -209,6 +210,20 @@ describe("defensas de la API local (SEC-001, SEC-004; AM-20)", () => {
       expect(repository.saves).toBe(0);
     },
   );
+
+  it("con una lista blanca ampliada acepta solo los nombres añadidos (docker-compose.yml: «api»)", async () => {
+    const composeApp = buildApp({
+      profileService: new CompanyProfileService(repository, sampleProfile),
+      allowedHostnames: [...LOOPBACK_HOSTNAMES, "api"],
+    });
+    const status = async (host: string) =>
+      (await composeApp.inject({ method: "GET", url, headers: { host } })).statusCode;
+    expect(await status("api:3001")).toBe(200);
+    expect(await status("127.0.0.1:3001")).toBe(200);
+    expect(await status("api.evil.example:3001")).toBe(421);
+    expect(await status("evil.example:3001")).toBe(421);
+    await composeApp.close();
+  });
 
   it("rechaza peticiones que el navegador marca como de otro sitio", async () => {
     const response = await app.inject({ method: "GET", url, headers: { "sec-fetch-site": "cross-site" } });

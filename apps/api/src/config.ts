@@ -9,9 +9,14 @@
 import { z } from "zod";
 
 const LLM_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+const LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "::1"];
+// Etiquetas DNS en minúsculas (RFC 1123); sin puerto, sin «*» y sin IP de comodín.
+const HOSTNAME =
+  /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
 
 const intFromEnv = (min: number) => z.coerce.number().int().min(min);
-const optionalSecret = z
+// Vacío cuenta como ausente: `.env.example` y docker-compose.yml dejan estas variables en blanco.
+const optionalText = z
   .string()
   .trim()
   .min(1)
@@ -22,13 +27,27 @@ const EnvSchema = z
   .object({
     NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
     // Sin inicio de sesión (AM-05) la API solo puede escuchar en loopback (auditoría 2026-12-15, SEC-008).
-    // Cambiará con F6-T07, que agrega autenticación.
-    HOST: z
+    // Cambiará con F6-T07, que agrega autenticación. La única excepción es explícita: en la red privada de
+    // Docker Compose (sin puerto publicado) se escucha en todas las interfaces con API_ALLOW_NON_LOOPBACK=true.
+    HOST: z.string().trim().min(1).default("127.0.0.1"),
+    // 🟡 PROVISIONAL (nombre y forma reversibles): opt-in para escuchar fuera de loopback, solo para contenedores.
+    API_ALLOW_NON_LOOPBACK: z.enum(["true", "false"]).default("false"),
+    // 🟡 PROVISIONAL: nombres de host que se aceptan en la cabecera `Host` además de loopback (AM-20), separados
+    // por comas; p. ej. «api», el nombre del servicio en docker-compose.yml. Sin comodines.
+    API_ALLOWED_HOSTS: z
       .string()
-      .min(1)
-      .default("127.0.0.1")
-      .refine((host) => ["127.0.0.1", "localhost", "::1"].includes(host), {
-        error: "debe ser 127.0.0.1, localhost o ::1 mientras la API no tenga inicio de sesión",
+      .trim()
+      .default("")
+      .transform((value) =>
+        value === ""
+          ? []
+          : value
+              .split(",")
+              .map((h) => h.trim().toLowerCase())
+              .filter((h) => h !== ""),
+      )
+      .refine((hosts) => hosts.every((h) => HOSTNAME.test(h)), {
+        error: "debe ser una lista de nombres de host separados por comas, sin puertos ni comodines",
       }),
     PORT: intFromEnv(1).max(65535).default(3001),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
@@ -40,10 +59,10 @@ const EnvSchema = z
 
     // Motor de IA (ADR-0028: los valores por defecto de los límites son 🟡 PROVISIONALES).
     LLM_PROVIDER: z.enum(["fake", "anthropic"]).default("fake"),
-    LLM_MODEL_ANALYSIS: z.string().trim().min(1).optional(),
+    LLM_MODEL_ANALYSIS: optionalText,
     LLM_EFFORT: z.enum(LLM_EFFORTS).default("medium"),
     LLM_MAX_OUTPUT_TOKENS: intFromEnv(256).max(128_000).default(16_000),
-    ANTHROPIC_API_KEY: optionalSecret,
+    ANTHROPIC_API_KEY: optionalText,
     ANALYSIS_LIMIT_PER_COMPANY_PER_DAY: intFromEnv(0).default(10),
     ANALYSIS_LIMIT_GLOBAL_PER_DAY: intFromEnv(0).default(100),
 
@@ -69,9 +88,18 @@ const EnvSchema = z
 
     // Datos abiertos de SECOP II (docs/datos/fuentes-secop.md).
     SECOP_SODA_BASE_URL: z.url({ protocol: /^https$/ }).default("https://www.datos.gov.co/resource"),
-    SECOP_SODA_APP_TOKEN: optionalSecret,
+    SECOP_SODA_APP_TOKEN: optionalText,
   })
   .superRefine((env, ctx) => {
+    if (!LOOPBACK_HOSTS.includes(env.HOST) && env.API_ALLOW_NON_LOOPBACK !== "true") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["HOST"],
+        message:
+          "debe ser 127.0.0.1, localhost o ::1 mientras la API no tenga inicio de sesión " +
+          "(en contenedores sin puerto publicado: API_ALLOW_NON_LOOPBACK=true)",
+      });
+    }
     if (env.LLM_PROVIDER === "anthropic") {
       if (!env.LLM_MODEL_ANALYSIS) {
         ctx.addIssue({
@@ -94,7 +122,13 @@ export type LlmEffort = (typeof LLM_EFFORTS)[number];
 
 export interface AppConfig {
   readonly env: "development" | "test" | "production";
-  readonly server: { readonly host: string; readonly port: number; readonly logLevel: string };
+  readonly server: {
+    readonly host: string;
+    readonly port: number;
+    readonly logLevel: string;
+    /** Nombres de host aceptados en `Host` además de loopback (API_ALLOWED_HOSTS). */
+    readonly extraAllowedHosts: readonly string[];
+  };
   readonly database: { readonly url: string };
   readonly llm:
     | { readonly provider: "fake"; readonly effort: LlmEffort; readonly maxOutputTokens: number }
@@ -143,7 +177,7 @@ export function loadConfig(source: Readonly<Record<string, string | undefined>>)
 
   return Object.freeze({
     env: e.NODE_ENV,
-    server: { host: e.HOST, port: e.PORT, logLevel: e.LOG_LEVEL },
+    server: { host: e.HOST, port: e.PORT, logLevel: e.LOG_LEVEL, extraAllowedHosts: e.API_ALLOWED_HOSTS },
     database: { url: e.DATABASE_URL },
     llm,
     limits: {

@@ -3,6 +3,7 @@ import { createServices } from "./composition.ts";
 import { LocalPdfStore } from "./documents/pdf-store.ts";
 import { PliegoUploadService } from "./documents/pliego-upload.ts";
 import { ConfigError, loadConfig, redactConfig } from "./config.ts";
+import { LOOPBACK_HOSTNAMES } from "./http/request-guards.ts";
 import { openDatabase } from "./infra/db/client.ts";
 import { PdfjsReader } from "./infra/pdf/pdfjs-reader.ts";
 import { syncProcessDocuments } from "./infra/secop/process-ingestion.ts";
@@ -34,6 +35,7 @@ if (config.analysis.execution === "in-process") await analysisService.recoverInt
 const soda = new SodaClient({ baseUrl: config.secop.sodaBaseUrl, appToken: config.secop.appToken });
 const app = buildApp({
   logger: { level: config.server.logLevel },
+  allowedHostnames: [...LOOPBACK_HOSTNAMES, ...config.server.extraAllowedHosts],
   profileService,
   pliegos: { service: pliegoService, maxBytes: config.pdf.maxBytes },
   analysisService,
