@@ -18,6 +18,13 @@ export default defineConfig({
       include: ["apps/*/src/**/*.ts", "packages/*/src/**/*.ts"],
       exclude: ["apps/*/src/server.ts"],
       reporter: ["text", "html"],
+      // RNF-032: el CI falla si baja la cobertura de las reglas que deciden el veredicto (🟡 PROVISIONAL: 80 % de
+      // líneas; hoy compatibility.ts está en ~92 %, citations.ts en 100 % y grounding.ts en ~98 %).
+      thresholds: {
+        "packages/domain/src/compatibility.ts": { lines: 80 },
+        "packages/domain/src/citations.ts": { lines: 80 },
+        "packages/domain/src/grounding.ts": { lines: 80 },
+      },
     },
   },
 });

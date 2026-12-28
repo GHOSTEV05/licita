@@ -64,8 +64,8 @@ jobs:
       - name: Fixtures sin datos personales (ADR-0021)
         run: npm run verify:fixtures
 
-      - name: Pruebas
-        run: npm test
+      - name: Pruebas con cobertura (umbral de RNF-032 en vitest.config.ts)
+        run: npm run coverage
 
   secrets:
     name: Escaneo de secretos
