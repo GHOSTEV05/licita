@@ -57,9 +57,9 @@ Cada cita es `{ "document": "<key>", "page": 34, "section": "4.2.1", "quote": "�
 - [ ] Están todas las adendas publicadas hasta el cierre.
 - [ ] Cada requisito y cada factor tiene al menos una cita con página.
 - [ ] Ninguna cita contiene datos de personas sin redactar.
-- [ ] El archivo pasa la validación del runner (F5-T08), que se encargará de verificar el formato.
+- [ ] El archivo pasa la validación del runner: `npm run evals` en modo oráculo da 100 % y no informa problemas de la anotación ([README](README.md#runner-de-evals-f5-t08)).
 
-## 6. Cómo se medirá (F5-T08)
+## 6. Cómo se mide (F5-T08)
 
 - **Campos simples** (presupuesto, fechas): coincidencia exacta tras normalizar.
 - **Requisitos y factores:** precisión y exhaustividad, emparejando por tipo y regla. Un requisito financiero acierta si coinciden el indicador, el comparador y el umbral.

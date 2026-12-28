@@ -1,0 +1,249 @@
+{
+  "formatVersion": 1,
+  "_comment": "EJEMPLO FICTICIO para probar el runner de evals (F5-T08). No corresponde a ningún proceso real.",
+  "process": {
+    "portfolioId": "CO1.BDOS.0000001",
+    "modality": "Selección Abreviada de Menor Cuantía"
+  },
+  "documents": [
+    {
+      "key": "pliego",
+      "role": "pliego-definitivo",
+      "fileName": "PLIEGO DEFINITIVO EJEMPLO.pdf",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "pages": 9
+    },
+    {
+      "key": "adenda-1",
+      "role": "adenda",
+      "fileName": "ADENDA 1 EJEMPLO.pdf",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "pages": 1
+    }
+  ],
+  "extraction": {
+    "schemaVersion": 1,
+    "budget": {
+      "totalCop": 480000000,
+      "citations": [
+        {
+          "document": "pliego",
+          "page": 4,
+          "quote": "El presupuesto oficial estimado es de CUATROCIENTOS OCHENTA MILLONES DE PESOS ($480.000.000) M/CTE, incluido IVA.",
+          "section": "1.6"
+        }
+      ]
+    },
+    "schedule": [
+      {
+        "kind": "pliego-definitivo",
+        "value": "2026-12-01T18:00:00-05:00",
+        "citations": [
+          {
+            "document": "pliego",
+            "page": 3,
+            "quote": "Publicación del pliego de condiciones definitivo: 1 de diciembre de 2026 a las 6:00 p. m.",
+            "section": "1.4"
+          }
+        ]
+      },
+      {
+        "kind": "cierre",
+        "value": "2026-12-18T10:00:00-05:00",
+        "citations": [
+          {
+            "document": "adenda-1",
+            "page": 1,
+            "quote": "Presentación de ofertas: 18 de diciembre de 2026 hasta las 10:00 a. m."
+          }
+        ]
+      }
+    ],
+    "requirements": [
+      {
+        "id": "R-01",
+        "type": "juridico",
+        "description": "Certificado de existencia y representación legal, RUT y antecedentes",
+        "citations": [
+          {
+            "document": "pliego",
+            "page": 5,
+            "quote": "El proponente deberá aportar el certificado de existencia y representación legal, el RUT y el certificado de antecedentes.",
+            "section": "2"
+          }
+        ]
+      },
+      {
+        "id": "R-02",
+        "type": "financiero",
+        "description": "Índice de liquidez mayor o igual a 1,5",
+        "rule": {
+          "indicator": "liquidityIndex",
+          "comparator": ">=",
+          "threshold": 1.5,
+          "unit": "ratio"
+        },
+        "citations": [
+          {
+            "document": "pliego",
+            "page": 6,
+            "quote": "Índice de liquidez: mayor o igual a 1,5",
+            "section": "3"
+          }
+        ]
+      },
+      {
+        "id": "R-03",
+        "type": "financiero",
+        "description": "Índice de endeudamiento menor o igual a 0,6",
+        "rule": {
+          "indicator": "debtRatio",
+          "comparator": "<=",
+          "threshold": 0.6,
+          "unit": "ratio"
+        },
+        "citations": [
+          {
+            "document": "pliego",
+            "page": 6,
+            "quote": "Índice de endeudamiento: menor o igual a 0,6",
+            "section": "3"
+          }
+        ]
+      },
+      {
+        "id": "R-04",
+        "type": "financiero",
+        "description": "Cobertura de intereses mayor o igual a 2; indeterminada cumple",
+        "rule": {
+          "indicator": "interestCoverage",
+          "comparator": ">=",
+          "threshold": 2,
+          "unit": "ratio",
+          "undeterminedPasses": true
+        },
+        "citations": [
+          {
+            "document": "pliego",
+            "page": 6,
+            "quote": "Razón de cobertura de intereses: mayor o igual a 2. Los proponentes cuyos gastos de intereses sean cero (0) cumplen el indicador.",
+            "section": "3"
+          }
+        ]
+      },
+      {
+        "id": "R-05",
+        "type": "organizacional",
+        "description": "Rentabilidad del patrimonio mayor o igual a 0,05",
+        "rule": {
+          "indicator": "returnOnEquity",
+          "comparator": ">=",
+          "threshold": 0.05,
+          "unit": "ratio"
+        },
+        "citations": [
+          {
+            "document": "pliego",
+            "page": 7,
+            "quote": "Rentabilidad del patrimonio: mayor o igual a 0,05",
+            "section": "3.2"
+          }
+        ]
+      },
+      {
+        "id": "R-06",
+        "type": "experiencia",
+        "description": "Máximo 3 contratos en las clases 81111500 u 81112200 que sumen el 100 % del presupuesto",
+        "experience": {
+          "unspscClasses": ["81111500", "81112200"],
+          "classMatch": "any",
+          "minValue": 1,
+          "valueBasis": "percent-budget",
+          "maxContracts": 3
+        },
+        "citations": [
+          {
+            "document": "pliego",
+            "page": 8,
+            "quote": "El proponente deberá acreditar máximo tres (3) contratos inscritos en el RUP en alguna de las clases 811115 u 811122, cuya sumatoria sea igual o superior al 100% del presupuesto oficial expresado en SMMLV.",
+            "section": "4"
+          }
+        ]
+      }
+    ],
+    "scoringFactors": [
+      {
+        "id": "F-01",
+        "type": "precio",
+        "maxPoints": 49.75,
+        "citations": [
+          {
+            "document": "pliego",
+            "page": 9,
+            "quote": "Precio: hasta cuarenta y nueve coma setenta y cinco (49,75) puntos.",
+            "section": "5"
+          }
+        ]
+      },
+      {
+        "id": "F-02",
+        "type": "calidad",
+        "maxPoints": 40,
+        "citations": [
+          {
+            "document": "pliego",
+            "page": 9,
+            "quote": "Calidad: hasta cuarenta (40) puntos.",
+            "section": "5"
+          }
+        ]
+      },
+      {
+        "id": "F-03",
+        "type": "industria-nacional",
+        "maxPoints": 10,
+        "citations": [
+          {
+            "document": "pliego",
+            "page": 9,
+            "quote": "Apoyo a la industria nacional: hasta diez (10) puntos.",
+            "section": "5"
+          }
+        ]
+      },
+      {
+        "id": "F-04",
+        "type": "mipyme",
+        "maxPoints": 0.25,
+        "citations": [
+          {
+            "document": "pliego",
+            "page": 9,
+            "quote": "Se otorgará un puntaje adicional de 0,25 puntos a las Mipymes.",
+            "section": "5"
+          }
+        ]
+      }
+    ],
+    "totalPoints": {
+      "value": 100,
+      "citations": [
+        {
+          "document": "pliego",
+          "page": 9,
+          "quote": "El puntaje máximo total es de cien (100) puntos.",
+          "section": "5"
+        }
+      ]
+    },
+    "pluralBidders": null,
+    "warnings": []
+  },
+  "annotation": {
+    "annotator": "XX",
+    "date": "2026-12-28",
+    "minutes": 0,
+    "origin": "humana"
+  },
+  "notes": "La adenda 1 movió el cierre del 16 al 18 de diciembre."
+}
