@@ -11,6 +11,7 @@
     "db:migrate": "node src/cli/db.ts migrate",
     "db:seed": "node src/cli/db.ts seed",
     "pdf:inspect": "node src/cli/pdf.ts",
+    "evals": "node src/cli/evals.ts",
     "ingest": "node src/cli/ingest.ts",
     "worker": "node src/cli/worker.ts"
   },
