@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ANALYZE_TASK, INGEST_TASK, RECOVER_TASK } from "../src/analysis/analysis-queue.ts";
 import { IngestionAlreadyRunningError } from "../src/infra/secop/incremental-ingestion.ts";
 import { RECOVER_SCHEDULE, WorkerShutdownError, workerCrontab, workerTasks } from "../src/worker/tasks.ts";
+import type { IngestionErrorHandlers } from "../src/worker/tasks.ts";
 
 const ID = "8b2f6c1e-3d4a-4f5b-9c6d-7e8f9a0b1c2d";
 const report = {
@@ -10,6 +11,8 @@ const report = {
   since: new Date("2026-12-01"),
   received: 3,
   saved: 2,
+  inserted: 1,
+  updated: 1,
   discarded: 1,
   failed: 0,
   followedSynced: 1,
@@ -18,7 +21,7 @@ const report = {
 };
 
 function setup(
-  ingest: () => Promise<typeof report>,
+  ingest: (handlers: IngestionErrorHandlers) => Promise<typeof report>,
   options: { analyze?: (id: string) => Promise<void>; recover?: () => Promise<number> } = {},
 ) {
   const analyzed: string[] = [];
@@ -51,8 +54,50 @@ describe("tareas del trabajador (ADR-0032)", () => {
     const { tasks, logs, helpers } = setup(() => Promise.resolve(report));
     await tasks[INGEST_TASK]?.(null, helpers);
     expect(logs).toEqual([
-      { msg: "ingesta completada", saved: 2, failed: 0, followedSynced: 1, newDocuments: 1 },
+      {
+        msg: "ingesta completada",
+        received: 3,
+        inserted: 1,
+        updated: 1,
+        discarded: 1,
+        failed: 0,
+        followedSynced: 1,
+        followedFailed: 0,
+        newDocuments: 1,
+      },
     ]);
+  });
+
+  it("registra los errores por fila y de los procesos seguidos solo con campos seguros (SEC-119)", async () => {
+    // Un error de la base de datos lleva la fila en el mensaje y en los parámetros: no debe llegar al registro.
+    const dbError = Object.assign(new Error("insert into processes values ('dato privado')"), {
+      code: "22P05",
+      parameters: ["dato privado"],
+    });
+    const { tasks, logs, helpers } = setup((handlers) => {
+      handlers.onRowError("CO1.BDOS.1", dbError);
+      handlers.onFollowError("CO1.BDOS.2", new TypeError("fetch failed", { cause: { code: "ECONNRESET" } }));
+      return Promise.resolve({ ...report, failed: 1, followedFailed: 1 });
+    });
+    await tasks[INGEST_TASK]?.(null, helpers);
+    expect(logs.slice(0, 2)).toEqual([
+      {
+        level: "error",
+        msg: "proceso no guardado",
+        portfolioId: "CO1.BDOS.1",
+        errorName: "Error",
+        errorCode: "22P05",
+      },
+      {
+        level: "error",
+        msg: "documentos del proceso seguido no consultados",
+        portfolioId: "CO1.BDOS.2",
+        errorName: "TypeError",
+        causeCode: "ECONNRESET",
+      },
+    ]);
+    expect(logs[2]).toMatchObject({ msg: "ingesta completada", failed: 1, followedFailed: 1 });
+    expect(JSON.stringify(logs)).not.toContain("dato privado");
   });
 
   it("una ingesta ya en curso no es un fallo; otro error sí se propaga para reintentar", async () => {

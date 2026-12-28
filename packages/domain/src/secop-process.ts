@@ -2,6 +2,7 @@
  * Normalización de procesos y documentos de SECOP II (F4-T04) según docs/datos/ocds-mapeo.md.
  * Funciones puras: reciben una fila de la API SODA (columnas de la lista blanca) y devuelven el modelo de Licita.
  */
+import { isPossiblyOutOfSector } from "./sector-keywords.ts";
 import { isItSector, parseUnspscCode } from "./unspsc.ts";
 
 export type SodaRecord = Readonly<Record<string, unknown>>;
@@ -22,6 +23,8 @@ export interface NormalizedProcess {
   readonly unspscMain: string | null;
   readonly unspscAdditional: readonly string[];
   readonly isItSector: boolean;
+  /** RF-006: ni el nombre ni la descripción tienen una palabra clave de TI (se marca, no se descarta). */
+  readonly possiblyOutOfSector: boolean;
   readonly basePriceCop: number | null;
   readonly phase: string | null;
   readonly status: string | null;
@@ -140,6 +143,7 @@ export function normalizeSecopProcess(row: SodaRecord): NormalizedProcess | null
     .map((code) => parseUnspscCode(code.trim()))
     .filter((code) => code !== null);
   const nit = text(row["nit_entidad"])?.replace(/\D/g, "") ?? "";
+  const description = text(row["descripci_n_del_procedimiento"], 20_000);
 
   return {
     portfolioId,
@@ -150,13 +154,14 @@ export function normalizeSecopProcess(row: SodaRecord): NormalizedProcess | null
     department: text(row["departamento_entidad"]),
     city: text(row["ciudad_entidad"]),
     title,
-    description: text(row["descripci_n_del_procedimiento"], 20_000),
+    description,
     modality,
     isSpecialRegime: isSpecialRegimeModality(modality),
     isAnalyzable: isAnalyzableModality(modality),
     unspscMain: main?.product ?? null,
     unspscAdditional: additional.map((code) => code.product),
     isItSector: [main, ...additional].some((code) => code !== null && isItSector(code)),
+    possiblyOutOfSector: isPossiblyOutOfSector(title, description),
     basePriceCop: money(row["precio_base"]),
     phase: text(row["fase"]),
     status: text(row["estado_del_procedimiento"]),

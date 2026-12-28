@@ -57,6 +57,13 @@
       "when": 1797657464945,
       "tag": "0007_ingesta_incremental",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798484192573,
+      "tag": "0008_desviaciones_srs",
+      "breakpoints": true
     }
   ]
 }

@@ -29,10 +29,15 @@ const fixture = (name: string) =>
     unknown
   >[];
 
-function fakeSoda(datasets: Record<string, Record<string, unknown>[]>): SodaClient {
+/** SODA simulado; los conjuntos de `failing` no responden (sin red). */
+function fakeSoda(
+  datasets: Record<string, Record<string, unknown>[]>,
+  failing: readonly string[] = [],
+): SodaClient {
   const fakeFetch = (input: string | URL | Request): Promise<Response> => {
     const target = new URL(input instanceof Request ? input.url : input);
     const id = target.pathname.split("/").pop()?.replace(".json", "") ?? "";
+    if (failing.includes(id)) return Promise.reject(new Error("sin red"));
     const limit = Number(target.searchParams.get("$limit"));
     const offset = Number(target.searchParams.get("$offset"));
     const rows = (datasets[id] ?? []).slice(offset, offset + limit);
@@ -40,7 +45,12 @@ function fakeSoda(datasets: Record<string, Record<string, unknown>[]>): SodaClie
       new Response(JSON.stringify(rows), { headers: { "content-type": "application/json" } }),
     );
   };
-  return new SodaClient({ baseUrl: "https://www.datos.gov.co/resource", fetch: fakeFetch, pageSize: 2 });
+  return new SodaClient({
+    baseUrl: "https://www.datos.gov.co/resource",
+    fetch: fakeFetch,
+    sleep: () => Promise.resolve(),
+    pageSize: 2,
+  });
 }
 
 const DOCUMENTS = fixture("documentos-de-un-proceso.json");
@@ -118,7 +128,15 @@ describe.skipIf(!isTestDatabase)("ingesta incremental (integración, F4-T06)", (
 
     const runs = await handle.db.select().from(ingestionRuns).orderBy(desc(ingestionRuns.startedAt));
     expect(runs.map((r) => r.status)).toEqual(["completada", "completada"]);
-    expect(runs[1]).toMatchObject({ received: 1, saved: 1, discarded: 0, failed: 0 });
+    expect(runs[1]).toMatchObject({
+      received: 1,
+      saved: 1,
+      inserted: 1,
+      updated: 0,
+      discarded: 0,
+      failed: 0,
+    });
+    expect(runs[0]).toMatchObject({ received: 1, saved: 1, inserted: 0, updated: 1, followedFailed: 0 });
   });
 
   it("detecta una adenda nueva de un proceso seguido y deja de avisarla cuando se carga", async () => {
@@ -154,6 +172,25 @@ describe.skipIf(!isTestDatabase)("ingesta incremental (integración, F4-T06)", (
       sections: [],
     });
     expect((await getProcessDetail(handle.db, PORTFOLIO))?.newDocuments).toEqual([]);
+  });
+
+  it("cuenta, avisa y guarda los procesos seguidos cuya lista de documentos falla (SEC-119)", async () => {
+    await followedProcess();
+    // Los procesos responden; la lista de documentos no.
+    const client = fakeSoda({ "p6dx-8zbt": [PROCESS] }, ["dmgg-8hin"]);
+    const failures: string[] = [];
+    const report = await runIngestion(handle.db, client, {
+      now: at(NOW),
+      onFollowError: (portfolioId) => failures.push(portfolioId),
+    });
+    expect(report).toMatchObject({ followedSynced: 0, followedFailed: 1 });
+    expect(failures).toEqual([PORTFOLIO]);
+    const [last] = await handle.db
+      .select()
+      .from(ingestionRuns)
+      .orderBy(desc(ingestionRuns.startedAt))
+      .limit(1);
+    expect(last).toMatchObject({ status: "completada", followedFailed: 1 });
   });
 
   it("no vuelve a consultar procesos cerrados", async () => {

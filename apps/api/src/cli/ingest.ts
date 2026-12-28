@@ -49,7 +49,7 @@ try {
         },
       });
       console.warn(
-        `Desde ${report.since.toISOString()}. Recibidas: ${String(report.received)}. Guardadas: ${String(report.saved)}. Descartadas (fuera de TI o incompletas): ${String(report.discarded)}. Con error: ${String(report.failed)}.`,
+        `Desde ${report.since.toISOString()}. Leídas: ${String(report.received)}. Nuevas: ${String(report.inserted)}. Actualizadas: ${String(report.updated)}. Descartadas (fuera de TI o incompletas): ${String(report.discarded)}. Con error: ${String(report.failed)}.`,
       );
       console.warn(
         `Procesos seguidos consultados: ${String(report.followedSynced)} (con error: ${String(report.followedFailed)}). Documentos nuevos (adendas o pliego definitivo): ${String(report.newDocuments)}.`,

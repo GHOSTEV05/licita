@@ -49,6 +49,7 @@ package "Procesos de SECOP II (datos públicos compartidos)" {
     unspscMain : string [0..1]
     unspscAdditional : string [*]
     isItSector : boolean
+    possiblyOutOfSector : boolean
     basePriceCop : decimal [0..1]
     phase : string [0..1]
     status : string [0..1]
