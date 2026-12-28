@@ -72,6 +72,10 @@ const EnvSchema = z
     // Ejecución del análisis (ADR-0032). 🟡 PROVISIONAL: «in-process» por defecto para la demo local (un solo
     // proceso); «queue» encola en PostgreSQL y lo ejecuta el trabajador (`npm run worker`).
     ANALYSIS_EXECUTION: z.enum(["in-process", "queue"]).default("in-process"),
+    // 🟡 PROVISIONAL: plazo de un análisis en minutos (SEC-118). Al vencer se aborta la llamada al LLM y el análisis
+    // falla con `provider-error`. Máximo 40: debe quedar por debajo de los 45 min tras los que la recuperación da
+    // por perdido un análisis «en-proceso» (`DEFAULT_STUCK_AFTER_MS`), para no marcar uno que aún corre.
+    ANALYSIS_TIMEOUT_MINUTES: intFromEnv(1).max(40).default(20),
     // 🟡 PROVISIONAL: trabajos simultáneos del trabajador (bajo: limita costo y carga sobre PostgreSQL).
     WORKER_CONCURRENCY: intFromEnv(1).max(8).default(2),
     // 🟡 PROVISIONAL: ingesta incremental cada 6 horas (formato crontab de 5 campos); «off» la desactiva.
@@ -161,7 +165,11 @@ export interface AppConfig {
   readonly limits: { readonly analysesPerCompanyPerDay: number; readonly analysesGlobalPerDay: number };
   readonly pdf: { readonly maxBytes: number; readonly maxPages: number; readonly storeDir: string };
   readonly secop: { readonly sodaBaseUrl: string; readonly appToken: string | undefined };
-  readonly analysis: { readonly execution: "in-process" | "queue" };
+  readonly analysis: {
+    readonly execution: "in-process" | "queue";
+    /** Plazo de cada análisis (ANALYSIS_TIMEOUT_MINUTES), en milisegundos. */
+    readonly timeoutMs: number;
+  };
   readonly worker: {
     readonly concurrency: number;
     readonly ingestionSchedule: string | null;
@@ -210,7 +218,7 @@ export function loadConfig(source: Readonly<Record<string, string | undefined>>)
     },
     pdf: { maxBytes: e.PDF_MAX_BYTES, maxPages: e.PDF_MAX_PAGES, storeDir: e.PDF_STORE_DIR },
     secop: { sodaBaseUrl: e.SECOP_SODA_BASE_URL, appToken: e.SECOP_SODA_APP_TOKEN },
-    analysis: { execution: e.ANALYSIS_EXECUTION },
+    analysis: { execution: e.ANALYSIS_EXECUTION, timeoutMs: e.ANALYSIS_TIMEOUT_MINUTES * 60_000 },
     worker: {
       concurrency: e.WORKER_CONCURRENCY,
       ingestionSchedule: e.INGESTION_SCHEDULE === "off" ? null : e.INGESTION_SCHEDULE,

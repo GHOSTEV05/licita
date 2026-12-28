@@ -35,6 +35,7 @@ export function createServices(config: AppConfig, db: Database) {
       const result = await profileService.get(SAMPLE_COMPANY_ID);
       return result.kind === "ok" ? result.view.profile : null;
     },
+    timeoutMs: config.analysis.timeoutMs,
     ...(config.analysis.execution === "queue" ? { queue: new PostgresAnalysisQueue(db) } : {}),
   });
   return { profileService, analysisService };

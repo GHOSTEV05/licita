@@ -32,10 +32,22 @@ export interface StructuredResult<T> {
   readonly usage: LlmUsage;
 }
 
+/** Opciones de una llamada, aparte de la petición: no forman parte de la clave de caché. */
+export interface LlmCallOptions {
+  /**
+   * Cancela la llamada (plazo del trabajo o apagado del trabajador; SEC-118). El cliente la pasa al proveedor y
+   * rechaza la promesa en cuanto se aborta.
+   */
+  readonly signal?: AbortSignal;
+}
+
 export interface LlmClient {
   /** Identificador del modelo configurado; forma parte de la clave de caché. */
   readonly model: string;
-  generateStructured<T>(request: StructuredRequest<T>): Promise<StructuredResult<T>>;
+  generateStructured<T>(
+    request: StructuredRequest<T>,
+    options?: LlmCallOptions,
+  ): Promise<StructuredResult<T>>;
 }
 
 /** El proveedor se negó a responder por política de seguridad. */

@@ -198,6 +198,8 @@ Decisiones reversibles tomadas por Claude con un default. Puedes cambiarlas cuan
 | 2026-12-28 | «Desactualizado desde» | La carga del primer PDF vigente posterior al análisis; si no hay, la fecha del análisis (conserva de más, nunca de menos) | `apps/api/src/retention/retention-service.ts` | F7-T06 |
 | 2026-12-28 | Horario de la retención | `RETENTION_SCHEDULE=0 8 * * *` UTC (03:00 en Colombia); `off` la desactiva | `apps/api/src/config.ts` | Al desplegar (F8-T03) |
 | 2026-12-28 | Caché de extracción fuera de la retención | La caché en memoria (RIE-05) no se limpia al borrar; se pierde al reiniciar | arc42 §6.6, `docs/legal/tratamiento-datos.md` §3.1 | Cuando la caché sea persistente (ADR-0031): la retención debe borrarla |
+| 2026-12-28 | Reintentos del análisis tras llamar al LLM (SEC-118) | No se reintenta: `analyses.llm_called_at` hace que un reintento quede `interrupted`, así cada análisis gasta como mucho un intento del cupo | `apps/api/src/analysis/analysis-service.ts` | Si los cortes a mitad de llamada son frecuentes: contar intentos en el cupo y reintentar si queda |
+| 2026-12-28 | Plazo por análisis | `ANALYSIS_TIMEOUT_MINUTES=20` (máx. 40, por debajo del vigía de 45 min) | `apps/api/src/config.ts`, `.env.example` | Al medir la duración real con la API (F5-T09) |
 
 ## Resueltas
 

@@ -6,7 +6,7 @@
  * El almacén persistente (tabla de análisis) llega con F5-T06; aquí están el puerto y la versión en memoria.
  */
 import { createHash } from "node:crypto";
-import type { LlmClient, StructuredRequest, StructuredResult } from "./llm-client.ts";
+import type { LlmCallOptions, LlmClient, StructuredRequest, StructuredResult } from "./llm-client.ts";
 
 export interface AnalysisCacheKeyParts {
   /** SHA-256 en hexadecimal de la entrada (documentos y páginas enviadas). */
@@ -52,6 +52,14 @@ export interface CachedResult<T> extends StructuredResult<T> {
   readonly fromCache: boolean;
 }
 
+export interface GenerateOptions extends LlmCallOptions {
+  /**
+   * Se espera justo antes de llamar al LLM (no si responde la caché). El análisis lo usa para dejar constancia
+   * de que el intento gastó: un reintento no vuelve a llamar (SEC-118). Si rechaza, no se llama.
+   */
+  readonly beforeLlmCall?: () => Promise<void>;
+}
+
 /**
  * Devuelve el análisis en caché si existe (validándolo de nuevo con el esquema actual); si no, llama al LLM
  * y guarda el resultado. Los errores del LLM no se guardan.
@@ -61,6 +69,7 @@ export async function generateWithCache<T>(
   cache: AnalysisCache,
   input: { readonly sha256: string; readonly schemaVersion: number },
   request: StructuredRequest<T>,
+  options: GenerateOptions = {},
 ): Promise<CachedResult<T>> {
   const key = analysisCacheKey({
     inputSha256: input.sha256,
@@ -73,7 +82,10 @@ export async function generateWithCache<T>(
     const parsed = request.schema.safeParse(cached.output);
     if (parsed.success) return { ...cached, output: parsed.data, fromCache: true };
   }
-  const result = await llm.generateStructured(request);
+  const { signal, beforeLlmCall } = options;
+  signal?.throwIfAborted();
+  await beforeLlmCall?.();
+  const result = await llm.generateStructured(request, signal ? { signal } : {});
   await cache.set(key, result);
   return { ...result, fromCache: false };
 }

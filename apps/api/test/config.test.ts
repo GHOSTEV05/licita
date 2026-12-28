@@ -54,6 +54,16 @@ describe("loadConfig", () => {
     expect(configError({ INGESTION_SCHEDULE: "cada hora" }).variables).toEqual(["INGESTION_SCHEDULE"]);
   });
 
+  it("lee el plazo de cada análisis con su valor 🟡 por defecto y lo deja bajo el vigía de 45 min (SEC-118)", () => {
+    expect(loadConfig({}).analysis.timeoutMs).toBe(20 * 60_000);
+    expect(loadConfig({ ANALYSIS_TIMEOUT_MINUTES: "5" }).analysis.timeoutMs).toBe(5 * 60_000);
+    expect(configError({ ANALYSIS_TIMEOUT_MINUTES: "0" }).variables).toEqual(["ANALYSIS_TIMEOUT_MINUTES"]);
+    expect(configError({ ANALYSIS_TIMEOUT_MINUTES: "45" }).variables).toEqual(["ANALYSIS_TIMEOUT_MINUTES"]);
+    expect(configError({ ANALYSIS_TIMEOUT_MINUTES: "rápido" }).variables).toEqual([
+      "ANALYSIS_TIMEOUT_MINUTES",
+    ]);
+  });
+
   it("lee los plazos de retención con sus valores 🟡 por defecto (F8-T07, tratamiento-datos §3.1)", () => {
     expect(loadConfig({}).retention).toEqual({ pliegoRetentionMonths: 12, staleAnalysisRetentionDays: 30 });
     const config = loadConfig({ PLIEGO_RETENTION_MONTHS: "6", STALE_ANALYSIS_RETENTION_DAYS: "7" });
