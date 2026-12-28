@@ -6,6 +6,7 @@
  *   forma explícita con LLM_PROVIDER=anthropic, y entonces el modelo y la clave son obligatorios.
  * - Si falta o es inválida una variable, `loadConfig` lanza `ConfigError` con el nombre de cada variable.
  */
+import { isIP } from "node:net";
 import { z } from "zod";
 
 const LLM_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -46,8 +47,10 @@ const EnvSchema = z
               .map((h) => h.trim().toLowerCase())
               .filter((h) => h !== ""),
       )
-      .refine((hosts) => hosts.every((h) => HOSTNAME.test(h)), {
-        error: "debe ser una lista de nombres de host separados por comas, sin puertos ni comodines",
+      // Sin literales IP (SEC-127): una última etiqueta numérica no es un nombre de host (RFC 1123 §2.1).
+      .refine((hosts) => hosts.every((h) => HOSTNAME.test(h) && isIP(h) === 0 && !/(^|\.)\d+$/.test(h)), {
+        error:
+          "debe ser una lista de nombres de host separados por comas, sin puertos, comodines ni direcciones IP",
       }),
     PORT: intFromEnv(1).max(65535).default(3001),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),

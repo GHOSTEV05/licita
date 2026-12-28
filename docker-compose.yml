@@ -13,18 +13,32 @@
 # proyecto. Acepta `Host: api` además de loopback (API_ALLOWED_HOSTS; AM-20). El único puerto publicado es el de
 # la web, y solo en 127.0.0.1 del anfitrión.
 #
-# Variables: no hay secretos aquí. El proveedor de IA es "fake" por defecto (sin gasto). Para usar Claude se
-# exportan LLM_PROVIDER, LLM_MODEL_ANALYSIS y ANTHROPIC_API_KEY en la terminal (o en .env, que Compose lee
-# para sustituir variables); ver .env.example.
+# Variables: no hay secretos aquí. El proveedor de IA es "fake" por defecto (sin gasto). La demo usa variables
+# propias con prefijo DEMO_ (DEMO_LLM_PROVIDER, DEMO_LLM_MODEL_ANALYSIS, DEMO_ANTHROPIC_API_KEY): un .env de
+# desarrollo con LLM_PROVIDER=anthropic no hace que la demo gaste créditos (SEC-124). Ver .env.example.
+#
+# Requisito en Linux: Docker Engine 28 o posterior. Las versiones anteriores dejaban llegar desde la misma red a
+# puertos no publicados por la IP del bridge (SEC-122). La red de Compose no reemplaza al inicio de sesión
+# (F3-T06): no ejecute la demo en redes en las que no confía con datos reales.
 
-x-app-env: &app-env
+x-db-env: &db-env
   NODE_ENV: production
   # El host «db» es el servicio de abajo; no se toma DATABASE_URL de .env (apunta a 127.0.0.1 del anfitrión).
   DATABASE_URL: postgres://${POSTGRES_USER:-licita}:${POSTGRES_PASSWORD:-licita}@db:5432/${POSTGRES_DB:-licita}
   LOG_LEVEL: ${LOG_LEVEL:-info}
-  LLM_PROVIDER: ${LLM_PROVIDER:-fake}
-  LLM_MODEL_ANALYSIS: ${LLM_MODEL_ANALYSIS:-}
-  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+
+# Endurecimiento común de los contenedores de la app.
+x-hardening: &hardening
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+
+x-app-env: &app-env
+  <<: *db-env
+  LLM_PROVIDER: ${DEMO_LLM_PROVIDER:-fake}
+  LLM_MODEL_ANALYSIS: ${DEMO_LLM_MODEL_ANALYSIS:-}
+  ANTHROPIC_API_KEY: ${DEMO_ANTHROPIC_API_KEY:-}
   LLM_EFFORT: ${LLM_EFFORT:-medium}
   LLM_MAX_OUTPUT_TOKENS: ${LLM_MAX_OUTPUT_TOKENS:-16000}
   ANALYSIS_LIMIT_PER_COMPANY_PER_DAY: ${ANALYSIS_LIMIT_PER_COMPANY_PER_DAY:-10}
@@ -57,10 +71,14 @@ services:
     profiles: [demo]
     build: { context: ., target: api }
     image: licita-api:local
-    environment: *app-env
+    # Solo la base y el registro: las migraciones no necesitan la clave del LLM ni el token de SODA (SEC-123).
+    environment: *db-env
     command: ["sh", "-c", "node src/cli/db.ts migrate && node src/cli/db.ts seed"]
     depends_on:
       db: { condition: service_healthy }
+    mem_limit: 512m
+    memswap_limit: 512m
+    <<: *hardening
     restart: "no"
 
   api:
@@ -107,6 +125,7 @@ services:
     # 🟡 PROVISIONAL: sin healthcheck (el trabajador no tiene puerto HTTP); si el proceso cae, Docker lo reinicia.
     healthcheck: { disable: true }
     mem_limit: ${LICITA_WORKER_MEM_LIMIT:-1g}
+    memswap_limit: ${LICITA_WORKER_MEM_LIMIT:-1g}
     read_only: true
     tmpfs: [/tmp]
     security_opt: [no-new-privileges:true]
@@ -127,6 +146,7 @@ services:
     depends_on:
       api: { condition: service_healthy }
     mem_limit: ${LICITA_WEB_MEM_LIMIT:-768m}
+    memswap_limit: ${LICITA_WEB_MEM_LIMIT:-768m}
     read_only: true
     # Next escribe su caché en .next/cache; con el sistema de archivos de solo lectura va a memoria.
     tmpfs: [/tmp, "/app/apps/web/.next/cache:uid=1000,gid=1000"]
